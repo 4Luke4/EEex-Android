@@ -20,10 +20,14 @@ to `home:/override/dialog.tlk` for any language without its own file. The 2.7.3.
 SoD) lack it. Backporting it is the first planned hook because it gives mods a clean, supported way
 to replace strings without touching game data.
 
-1. ❓ Locate in `libBaldursGate.so` the code that opens `dialog.tlk` (symbol search first, byte pattern
-   second; see InfinityLoader-Android ADR-0001).
-2. ❓ Confirm what `home:/` maps to on Android in these builds.
-3. ⬜ Hook the lookup so that the two override paths are tried first.
+1. ✅ Locate in `libBaldursGate.so` the code that opens `dialog.tlk`: `CTlkTable::AddTlkFile(int, CString const&)`,
+   exported on all four ABIs (no byte pattern needed). Static analysis only; evidence in
+   [InfinityLoader-Android ADR-0002](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0002-dialog-tlk-hook-target.md).
+2. ❓ Confirm what `home:/` maps to on Android in these builds. Statically it is whatever
+   `CPlatform::GetWriteableDirectory()` returns (and `install:/` is `GetDataDirectory()`); the concrete
+   path needs a device.
+3. ⬜ Hook the lookup so that the two override paths are tried first (design and open questions: ADR-0002;
+   needs the AArch64 hook backend and the language string, see below).
 4. ⬜ Verify on device with a modified `dialog.tlk` for every 2.7.3.2 game.
 
 ## Milestone 1 - first code in the game

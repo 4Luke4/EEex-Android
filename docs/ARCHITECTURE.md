@@ -30,6 +30,15 @@ entry **first** in the engine library's dependency list in our host test against
 so EEex also precedes the engine's other dependencies. That this ordering behaves identically on a
 device is **pending** (first device test).
 
+## First tweak: `dialog.tlk` override (design, not yet implemented)
+
+Static analysis (InfinityLoader-Android [ADR-0002](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0002-dialog-tlk-hook-target.md)) shows the 2.7.3.2 engine loads its text
+tables in `CBaldurChitin::LoadDialogFiles()`, which calls `CTlkTable::AddTlkFile(slot, path)` for
+`install:/dialog.tlk` (slot 0) and `install:/dialogf.tlk` (slot 1). The tweak will hook `AddTlkFile` and
+try, in order, `home:/override/<LANG>/<file>`, `home:/override/<file>` and finally the original path,
+which is the lookup order PST:EE 3.2.x uses. The four 2.7.3.2 games share one library per ABI, so one
+target covers all of them. Open points (device paths, source of `<LANG>`) are listed in the ADR.
+
 ## Why the patcher drops ABIs
 
 An APK may ship four architectures. A device picks the first one it supports. If an ABI had no patched

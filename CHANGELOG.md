@@ -22,5 +22,7 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - Nix development shell with `hk` hooks, CI, Conventional Commits enforcement, Dependabot with safe
   auto-merge, and a two-step SemVer release workflow that refuses to publish APK/AAB/OBB files.
 - Patching guide, architecture notes and ADR-0001.
+- Documented the hook target and lookup order of the first tweak (`dialog.tlk` override), based on
+  InfinityLoader-Android ADR-0002.
 
 [Unreleased]: https://github.com/4Luke4/EEex-Android/compare/318dc34...HEAD
