@@ -104,6 +104,9 @@ jobs:
       - name: Tooling unit tests (release, patcher end-to-end, API registry)
         run: nix develop -c python3 -m unittest discover -s tools/tests -t tools -v
 
+      - name: Host unit tests (dialog.tlk override logic)
+        run: nix develop -c tools/run_host_tests.sh
+
       - name: API registry is valid
         run: nix develop -c python3 tools/check_api.py
 

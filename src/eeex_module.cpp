@@ -9,15 +9,18 @@
 //   3. Our constructor below runs next and registers `eeex_init` with the loader.
 //      Because the loader is already started, it calls eeex_init immediately.
 //
-// CURRENT STATUS: SCAFFOLD. Engine bindings and the Lua API are not implemented, so
-// eeex_init deliberately returns a NON-ZERO code. The loader logs that and carries on
-// without the module, i.e. the game starts exactly as the unmodified game would.
-// Returning 0 here before the bindings exist would claim a capability we do not have.
+// CURRENT STATUS
+//   * Tweak 1 (dialog.tlk override, tlk_override.cpp) is implemented for AArch64.
+//   * The EEex Lua API is NOT implemented yet (ROADMAP Milestone 2). The log says so explicitly.
+// RETURN VALUE of eeex_init: 0 when the tweak is active or deliberately not needed (the engine
+// already has the feature); non-zero when it could not be installed, so the loader logs that the
+// module is not fully functional and the game runs with whatever was (not) installed.
 #include <android/log.h>
 
 #include <cstdint>
 
 #include "infinityloader/loader.h"
+#include "tlk_override.h"
 #include "version.h"
 
 namespace {
@@ -27,6 +30,8 @@ constexpr const char* kTag = "EEex";
 /// Value reported when the module cannot do its job yet. Mirrors
 /// il::Status::NotImplemented (= 1) from InfinityLoader-Android's status.h.
 constexpr int32_t kNotImplemented = 1;
+/// Reported when the tweak could not be installed although the architecture is supported.
+constexpr int32_t kFailed = 6;  // il::Status::SystemError (InfinityLoader-Android status.h)
 
 int32_t eeex_init(const il_host_info* host) {
     __android_log_print(ANDROID_LOG_INFO, kTag, "EEex-Android %s: loader %s (ABI %u)",
@@ -39,8 +44,19 @@ int32_t eeex_init(const il_host_info* host) {
                             host->abi_version, IL_ABI_VERSION);
         return kNotImplemented;
     }
-    __android_log_print(ANDROID_LOG_WARN, kTag, "EEex API is not implemented yet; running vanilla");
-    return kNotImplemented;
+    __android_log_print(ANDROID_LOG_WARN, kTag, "EEex Lua API is not implemented yet");
+
+    switch (eeex::tlk::install_tlk_override(host)) {
+        case eeex::tlk::InstallResult::Installed:
+        case eeex::tlk::InstallResult::NotNeeded:
+            return 0;
+        case eeex::tlk::InstallResult::Unsupported:
+            return kNotImplemented;
+        case eeex::tlk::InstallResult::Failed:
+        case eeex::tlk::InstallResult::IncompatibleLoader:
+            break;
+    }
+    return kFailed;
 }
 
 // Runs when the library is loaded (see .init_array; explained in
