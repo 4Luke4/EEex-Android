@@ -79,7 +79,14 @@ Scopes: `patcher`, `api`, `lua`, `module`, `ci`, `nix`, `release`, `docs`, `deps
 
 ## 7. Dependencies and Dependabot
 
-Weekly updates for GitHub Actions and the Nix flake (3-day cooldown); patch/minor updates auto-merge once
-all checks are green, majors need a human. To pin a dependency add an `ignore:` entry with a comment in
+Dependabot proposes GitHub Actions and Nix flake updates weekly, waiting 3 days after each release.
+`dependabot-automerge.yml` merges a PR automatically **only if** every check is green **and** the
+Dependabot commit message carries `update-type: version-update:semver-patch` or `semver-minor` for every
+dependency. Majors, PRs without that metadata (we have not verified that `flake.lock` bumps carry it, so
+assume they do not and expect to merge them by hand), and PRs labelled `no-automerge` wait for a human.
+hk and its schema are pinned together: when a flake bump changes hk, update both package URLs in
+`hk.pkl` (CI's *hk binary matches the schema* step says so).
+
+To pin a dependency add an `ignore:` entry with a comment in
 `.github/dependabot.yml`; to keep one PR out of auto-merge add the `no-automerge` label. The NDK /
 build-tools versions are pinned in `flake.nix` and bumped by hand.
