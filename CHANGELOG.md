@@ -10,6 +10,8 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.1] - 2026-12-09
+
 ### Added
 
 - `tools/patch_apk.py`: Termux/Python patcher that verifies a supported game APK, adds `libEEex.so`
@@ -27,10 +29,12 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - First tweak: `dialog.tlk` override for the 2.7.3.2 builds on arm64-v8a (hooks `CTlkTable::AddTlkFile`; tries
   `home:/override/<LANG>/` then `home:/override/` before the original path). Not installed on builds that already
   implement it (PST). Engine-independent logic with host unit tests (`tools/run_host_tests.sh`); ADR-0002.
+- **BREAKING** **tweak:** dialog.tlk override for 2.7.3.2 builds (arm64-v8a) (#3)
 
 ### Changed
 
 - **BREAKING** Vendored loader C ABI is now version 2 (service table `il_api`); requires an InfinityLoader-Android
   build with ABI 2.
 
-[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/318dc34...HEAD
+[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.1...HEAD
+[0.1.0-alpha.1]: https://github.com/4Luke4/EEex-Android/releases/tag/v0.1.0-alpha.1
