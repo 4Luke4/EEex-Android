@@ -18,7 +18,7 @@
 | Native module entry | `src/eeex_module.cpp` | implemented; reports `NotImplemented` |
 | Link-time import stub for the loader | `src/loader_import_stub.c` | implemented; never shipped |
 | Loader C ABI header | `include/infinityloader/loader.h` | vendored copy (ABI 1) |
-| Lua API registry | `api/eeex_api.json` | 893 entries, 0 implemented |
+| Lua API registry | `api/eeex_api.json` | 1,053 entries, 0 implemented |
 | Engine bindings, Lua bridge | - | not started (blocked on the loader's hook backends) |
 
 ## Why libEEex.so depends on the loader (and the game on libEEex.so)

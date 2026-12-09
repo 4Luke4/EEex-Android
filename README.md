@@ -46,10 +46,13 @@ first, and what is not yet verified - is **[docs/PATCHING.md](docs/PATCHING.md)*
 
 ## API compatibility
 
-[`api/eeex_api.json`](api/eeex_api.json) lists every global Lua function of upstream EEex (names and
-parameter lists only; 893 entries, 541 public) with an implementation status.
+[`api/eeex_api.json`](api/eeex_api.json) records the Lua function names of upstream EEex that mods can call
+(names and parameter lists only) with an implementation status: 893 functions defined in Lua, 62 aliases
+and 98 functions that upstream Lua calls but defines nowhere in Lua (probably native; parameters unknown;
+a lower bound). 695 of the 1,053 entries are public.
 `python3 tools/check_api.py` validates it and prints coverage (currently 0 % implemented). The registry
-does not yet cover engine userdata types and fields; see the ROADMAP.
+does not yet cover engine userdata types and fields, native functions that upstream
+Lua never calls itself, or the type aliases of `EEex_Alias.lua`; see the ROADMAP.
 
 ## Building (contributors)
 

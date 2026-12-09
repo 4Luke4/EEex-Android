@@ -18,7 +18,7 @@ from pathlib import Path
 
 REGISTRY = Path(__file__).resolve().parent.parent / "api" / "eeex_api.json"
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:[.:][A-Za-z_][A-Za-z0-9_]*)*$")
-FIELDS = {"name", "params", "file", "documented", "visibility", "status"}
+FIELDS = {"name", "params", "file", "documented", "visibility", "source", "alias_of", "status"}
 
 
 def validate(registry: dict) -> list[str]:
@@ -39,8 +39,16 @@ def validate(registry: dict) -> list[str]:
             problems.append(f"{label}: unknown status '{function['status']}'")
         if function["visibility"] not in ("public", "private"):
             problems.append(f"{label}: unknown visibility '{function['visibility']}'")
-        if not all(isinstance(p, str) and p for p in function["params"]):
+        source = function["source"]
+        if source not in registry.get("sources", []):
+            problems.append(f"{label}: unknown source '{source}'")
+        if source == "called-only":
+            if function["params"] is not None:
+                problems.append(f"{label}: called-only entries must have params null (unknown)")
+        elif not isinstance(function["params"], list) or not all(isinstance(p, str) and p for p in function["params"]):
             problems.append(f"{label}: malformed params")
+        if (source == "alias") != (function["alias_of"] is not None):
+            problems.append(f"{label}: alias_of must be set exactly for alias entries")
     if not registry.get("functions"):
         problems.append("registry contains no functions")
     return problems
@@ -70,7 +78,8 @@ def main() -> int:
                 continue
             if args.documented and not f["documented"]:
                 continue
-            print(f"{f['name']}({', '.join(f['params'])})")
+            params = "?" if f["params"] is None else ", ".join(f["params"])
+            print(f"{f['name']}({params})")
         return 0
 
     public = [f for f in functions if f["visibility"] == "public"]

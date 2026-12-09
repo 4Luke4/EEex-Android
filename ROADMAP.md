@@ -9,7 +9,7 @@ dependent work starts; this project does not guess.
 - ✅ Nix shell, hooks, CI, release automation, Dependabot.
 - ✅ Patcher: verify → patch → align → sign → verify (tested on a host with a synthetic APK and once
   against a real 2.7.3.2 APK; **not** installed on a device).
-- ✅ API registry (893 functions, 541 public) with coverage reporting.
+- ✅ API registry (1,053 names: 893 Lua, 62 aliases, 98 called-only; 695 public) with coverage reporting.
 
 ## Milestone 0 - the very first tweak: Planescape-style `dialog.tlk` override on 2.7.3.2
 
@@ -38,9 +38,13 @@ to replace strings without touching game data.
 7. ⬜ Lua bridge on top of the engine's own Lua (depends on InfinityLoader-Android Milestone 3).
 8. ⬜ Implement the registry bottom-up, starting with the upstream-documented functions
    (`python3 tools/check_api.py --list unimplemented --public --documented`).
-9. ❓ Engine userdata types/fields exposed to Lua (e.g. sprite members): needs structure layouts derived
-   from the game libraries; not covered by the registry yet.
-10. ❓ **Assembly-level hooks.** Upstream `EEex_HookBeforeCall` & co. take x86 assembly. That cannot run
+9. ❓ Engine userdata types/fields exposed to Lua (e.g. sprite members, the type aliases in upstream's
+   `EEex_Alias.lua`): needs structure layouts derived from the game libraries; not covered by the
+   registry yet.
+10. ❓ The 98 `called-only` registry names (e.g. `EEex_Malloc`, `EEex_BAnd`) are defined outside upstream's
+    Lua; their parameters and semantics must come from documentation or observed behaviour, and mods may
+    call native functions that upstream Lua never calls (the list is a lower bound).
+11. ❓ **Assembly-level hooks.** Upstream `EEex_HookBeforeCall` & co. take x86 assembly. That cannot run
     on ARM. Decide, with mod authors, on an architecture-neutral replacement and document which
     mods are affected.
 
