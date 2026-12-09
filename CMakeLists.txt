@@ -18,8 +18,12 @@ endif()
 string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" EEEX_VERSION_CORE "${EEEX_VERSION}")
 project(EEexAndroid VERSION ${EEEX_VERSION_CORE} LANGUAGES C CXX)
 
-if(NOT ANDROID)
-    message(FATAL_ERROR "EEex-Android only builds for Android. Use tools/build_android.sh.")
+# The module itself only builds for Android (tools/build_android.sh). The engine-independent logic
+# (src/tlk_paths.*) additionally has host unit tests: tools/run_host_tests.sh sets EEEX_BUILD_TESTS.
+option(EEEX_BUILD_TESTS "Build the host unit tests (no Android module)" OFF)
+if(NOT ANDROID AND NOT EEEX_BUILD_TESTS)
+    message(FATAL_ERROR "EEex-Android only builds for Android. Use tools/build_android.sh "
+                        "(or -DEEEX_BUILD_TESTS=ON for the host unit tests).")
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -30,6 +34,23 @@ set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
 configure_file(cmake/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h" @ONLY)
+
+# ---- Engine-independent logic (host + Android) ------------------------------------
+add_library(eeex_core STATIC src/tlk_paths.cpp)
+target_include_directories(eeex_core PUBLIC src)
+target_compile_options(eeex_core PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
+
+if(EEEX_BUILD_TESTS)
+    enable_testing()
+    add_executable(test_tlk_paths tests/test_tlk_paths.cpp)
+    target_link_libraries(test_tlk_paths PRIVATE eeex_core)
+    target_compile_options(test_tlk_paths PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME tlk_paths COMMAND test_tlk_paths)
+endif()
+
+if(NOT ANDROID)
+    return()  # host test build: nothing below is buildable off-device
+endif()
 
 # ---- Import stub for libInfinityLoader.so -----------------------------------
 # libEEex.so calls il_register_module(), which lives in InfinityLoader-Android's
@@ -45,11 +66,11 @@ target_include_directories(infinityloader_import_stub PRIVATE include)
 target_compile_options(infinityloader_import_stub PRIVATE -fvisibility=default)
 
 # ---- The module ---------------------------------------------------------------
-add_library(eeex SHARED src/eeex_module.cpp)
+add_library(eeex SHARED src/eeex_module.cpp src/tlk_override.cpp)
 set_target_properties(eeex PROPERTIES OUTPUT_NAME "EEex")
 target_include_directories(eeex PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(eeex PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
-target_link_libraries(eeex PRIVATE infinityloader_import_stub log)
+target_link_libraries(eeex PRIVATE eeex_core infinityloader_import_stub log)
 target_link_options(eeex PRIVATE
     -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384
     -Wl,--no-undefined -Wl,--build-id=sha1)

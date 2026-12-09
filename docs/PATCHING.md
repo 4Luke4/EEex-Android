@@ -104,7 +104,8 @@ adb logcat -s EEex InfinityLoader
 ```
 
 Expected today: `InfinityLoader <version> starting`, then `EEex-Android <version>: loader ...` and
-`EEex API is not implemented yet; running vanilla`. No such lines mean the libraries were not loaded:
+`EEex Lua API is not implemented yet`, followed on supported arm64-v8a builds by `dialog.tlk override installed`
+(or a line naming why it was not installed). The Lua API itself is not implemented yet. No such lines mean the libraries were not loaded:
 open an issue with the full log.
 
 ## 9. Installing mods
@@ -113,6 +114,15 @@ After the patched APK is installed, install mods with WeiDU as usual. A native A
 Termux: <https://github.com/4Luke4/weidu/blob/android/.github/workflows/android-aarch64-termux.yml>.
 Mods that call EEex functions will only work once the corresponding function is implemented; check
 [`api/eeex_api.json`](../api/eeex_api.json) or run `python3 tools/check_api.py`.
+
+## 9b. Replacing game text (`dialog.tlk` override, 2.7.3.2 builds, arm64-v8a)
+
+Once the first tweak is active, the game looks for `override/<LANG>/dialog.tlk` and then
+`override/dialog.tlk` inside the game's writable data directory (the engine's `home:/`) before it falls
+back to its own file; `dialogf.tlk` works the same way. When an override is used, `adb logcat -s EEex` shows
+`dialog.tlk override loaded: <path>`. The exact directory `home:/` maps to on Android, and the value of
+`<LANG>`, are **(unverified)** until the first device test; check the log line for the path actually used.
+The file must be a valid `TLK ` file, otherwise the game silently uses the next candidate.
 
 ## 10. Troubleshooting
 

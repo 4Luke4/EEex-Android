@@ -23,6 +23,7 @@ nested `CLAUDE.md` of the directory you touch.
 | Path | Read when | Nested guide |
 | --- | --- | --- |
 | `src/`, `include/` | native module, loader ABI | [src/CLAUDE.md](src/CLAUDE.md) |
+| `tests/` | host unit tests for engine-independent logic | [tests/CLAUDE.md](tests/CLAUDE.md) |
 | `api/` | Lua API registry | [api/CLAUDE.md](api/CLAUDE.md) |
 | `tools/` | patcher, API/release/lint tooling, tests | [tools/CLAUDE.md](tools/CLAUDE.md) |
 | `docs/` | patching guide, ADRs | [docs/CLAUDE.md](docs/CLAUDE.md) |
@@ -37,5 +38,6 @@ Other key files: `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `VERSION`, `flake.ni
 nix develop -c hk check --all
 nix develop -c python3 -m unittest discover -s tools/tests -t tools
 nix develop -c tools/build_android.sh
+nix develop -c tools/run_host_tests.sh   # host unit tests (tests/)
 python3 tools/check_api.py
 ```
