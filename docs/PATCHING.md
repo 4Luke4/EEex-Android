@@ -4,7 +4,9 @@
 > verifies (v1, v2 and v3 signatures) and whose engine library lists `libEEex.so` as a dependency. A patched
 > Baldur's Gate: EE 2.7.3.2 was installed on **one** arm64 phone (Android 14) and reaches its main menu with
 > the loader and EEex running ([ADR-0005 in InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0005-keep-exec-while-patching.md)).
-> The other four games and other devices are untested, and the EEex API itself is not implemented, so a
+> **This needs an InfinityLoader-Android build newer than `v0.1.0-alpha.1`: the released `v0.1.0-alpha.1`
+> loader crashes the game at start-up** (fixed in InfinityLoader-Android ADR-0005). The other four games and
+> other devices are untested, and the EEex API itself is not implemented, so a
 > patched game currently runs vanilla. Items marked **(unverified)** below have not been confirmed.
 
 ## 1. What this does
@@ -144,4 +146,5 @@ The file must be a valid `TLK ` file, otherwise the game silently uses the next 
 | `<lib> is not a arm64-v8a library` | you mixed libraries of different architectures |
 | Android: "App not installed" | the original is still installed (uninstall it), or a split APK was used |
 | `INSTALL_FAILED_USER_RESTRICTED` from `adb install` (Xiaomi/MIUI) | enable Developer options > *Install via USB* and accept the prompt on the phone, then retry |
+| Game closes on start with a `libBaldursGate.so (CTlkTable::CTlkTable()+0)` SIGSEGV backtrace | you used the `v0.1.0-alpha.1` `libInfinityLoader`; use a newer build |
 | Game closes on start | capture `adb logcat`; report it - this is exactly what the first device test must reveal |
