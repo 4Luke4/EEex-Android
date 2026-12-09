@@ -8,7 +8,7 @@ dependent work starts; this project does not guess.
 
 - ✅ Nix shell, hooks, CI, release automation, Dependabot.
 - ✅ Patcher: verify → patch → align → sign → verify (tested on a host with a synthetic APK and once
-  against a real 2.7.3.2 APK; **not** installed on a device).
+  against a real 2.7.3.2 APK; installed on one device, see Milestone 1).
 - ✅ API registry (1,053 names: 893 Lua, 62 aliases, 10 nested, 88 called-only; 696 public) with coverage reporting.
 
 ## Milestone 0 - the very first tweak: Planescape-style `dialog.tlk` override on 2.7.3.2
@@ -27,17 +27,18 @@ to replace strings without touching game data.
    opens `home:/X` with a plain `open(2)` on `<GetWriteableDirectory()>X` (ADR-0002 fact 6-7); the concrete
    path needs a device. `install:/` requests go through a separate, not yet analysed helper first (ADR-0002 fact 6).
 3. 🚧 Hook the lookup so that the two override paths are tried first: implemented for arm64-v8a with host unit tests
-   ([ADR-0002](docs/adr/0002-dialog-tlk-override.md)). ❓ Not run on a device; other ABIs wait for their hook backends.
+   ([ADR-0002](docs/adr/0002-dialog-tlk-override.md)). ✅ The hook installs on a device (BG:EE 2.7.3.2, logcat `dialog.tlk override installed`); ❓ loading a user file is not verified; other ABIs wait for their hook backends.
 4. ⬜ Verify on device with a modified `dialog.tlk` for every 2.7.3.2 game (if the game ships `dialogf.tlk`, override
    that too). Also add a host test of the replacement's control flow with fake engine function pointers
    (ADR-0002 "Known gaps").
 
 ## Milestone 1 - first code in the game
 
-5. ❓ Confirm a patched APK installs and starts on a device (Play licensing/billing classes exist in the
+5. 🚧 Confirm a patched APK installs and starts on a device (Play licensing/billing classes exist in the
    APKs) and that `libEEex.so` and `libInfinityLoader.so` are loaded (logcat shows `EEex` and
-   `InfinityLoader` lines).
-6. ❓ Confirm where the games keep saves/config, and document the exact backup procedure.
+   `InfinityLoader` lines). ✅ BG:EE 2.7.3.2, one arm64 phone, Android 14: installs, starts, both libraries
+   load, main menu reached. ❓ BG2, IWD, SoD, PST and other devices.
+6. 🚧 Confirm where the games keep saves/config, and document the exact backup procedure. Verified so far: the OBB files live in `Android/obb/<package>/` and are deleted on uninstall (BG:EE); `Android/data/<package>/files` held only `bgLog.txt`; saves are still unlocated.
 
 ## Milestone 2 - Lua API
 

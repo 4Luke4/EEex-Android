@@ -1,6 +1,6 @@
 # ADR-0002: The `dialog.tlk` override tweak (first tweak, 2.7.3.2 builds)
 
-- **Status:** Proposed. Static analysis, host unit tests and 4-ABI builds only; **never run on a device**.
+- **Status:** Proposed. Static analysis, host unit tests and 4-ABI builds only; the hook was installed on one device (BG:EE 2.7.3.2, logcat `dialog.tlk override installed`) but loading a user file is **not yet verified**.
 - **Date:** 2026-12-09
 - **Deciders:** project maintainer
 - **Relates to:** InfinityLoader-Android ADR-0002 (hook target), ADR-0003 (AArch64 backend), ADR-0004
