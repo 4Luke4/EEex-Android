@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "_comment": "Facts verified from the APKs analysed for this project (package name and versionCode via `android analyze`, SHA-256 via sha256sum). The patcher refuses any APK whose SHA-256 is not listed unless --allow-unverified is passed.",
+  "game_library": "libBaldursGate.so",
+  "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+  ],
+  "games": [
+    {
+      "id": "bg1",
+      "title": "Baldur's Gate: Enhanced Edition",
+      "package": "com.beamdog.baldursgateenhancededition",
+      "versions": [
+        {
+          "version": "2.7.3.2",
+          "version_code": 6466,
+          "apk_sha256": "da82e99f13c5ddcc4a7b4e542103ac467ce047a18ae1898cc0ee6fc7cf5332e6",
+          "analysed_file": "Baldur's Gate_2.7.3.2.apk"
+        }
+      ]
+    },
+    {
+      "id": "bg2",
+      "title": "Baldur's Gate II: Enhanced Edition",
+      "package": "com.beamdog.baldursgateIIenhancededition",
+      "versions": [
+        {
+          "version": "2.7.3.2",
+          "version_code": 6136,
+          "apk_sha256": "de639f9e14add02aa461b8e846c51205c0acaf781141655397539beadaf879bf",
+          "analysed_file": "Baldur's Gate II_2.7.3.2.apk"
+        }
+      ]
+    },
+    {
+      "id": "iwd",
+      "title": "Icewind Dale: Enhanced Edition",
+      "package": "com.beamdog.icewinddale",
+      "versions": [
+        {
+          "version": "2.7.3.2",
+          "version_code": 5846,
+          "apk_sha256": "46271ab7e75fbc1f7fee3a2697d8de353bb55091498c67f281f72d41fb688ebb",
+          "analysed_file": "Icewind Dale_2.7.3.2.apk"
+        }
+      ]
+    },
+    {
+      "id": "sod",
+      "title": "Siege of Dragonspear",
+      "package": "com.beamdog.siegeofdragonspear",
+      "versions": [
+        {
+          "version": "2.7.3.2",
+          "version_code": 3986,
+          "apk_sha256": "578c5ccbb50602c23c6dad30bf2182af915d531d883738d9f1c3de3328fa0069",
+          "analysed_file": "Siege of Dragonspear_2.7.3.2.apk"
+        }
+      ]
+    },
+    {
+      "id": "pst",
+      "title": "Planescape: Torment: Enhanced Edition",
+      "package": "com.beamdog.pstee",
+      "versions": [
+        {
+          "version": "3.2.2.0",
+          "version_code": 916,
+          "apk_sha256": "a254015632d1f4baf434d9c869955dadafb774ecefef5d6607251f5a8cad1e5b",
+          "analysed_file": "Planescape Torment_ Enhanced Edition_3.2.2.0.apk"
+        }
+      ]
+    }
+  ]
+}

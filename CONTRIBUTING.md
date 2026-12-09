@@ -1,0 +1,92 @@
+# Contributing
+
+Thank you for helping. This is a **source-available, proprietary** project (see
+[LICENSE.md](LICENSE.md)); contributions are accepted under section 6 of that license. The same rules
+as [InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android/blob/main/CONTRIBUTING.md)
+apply; the essentials are repeated here.
+
+## 1. Clean-room rule (most important)
+
+Upstream [EEex](https://github.com/Bubb13/EEex) and
+[InfinityLoader](https://github.com/Bubb13/InfinityLoader) carry **no license**: all rights are reserved
+by their author. Therefore:
+
+- **Never copy, translate or paraphrase upstream code or comments** - not a helper, not a comment. Do not
+  paste upstream code into issues, PRs or AI prompts.
+- What **is** allowed, and required for mod compatibility, is the **public interface**: Lua function
+  *names*, *parameter lists* and *documented behaviour*. `tools/extract_api.py` records exactly that
+  (and nothing else) into `api/eeex_api.json`.
+- Implementation comes from your own analysis of the game libraries, recorded with evidence in `docs/adr/`.
+  **Never guess, speculate or hard-code**; mark unverified facts as pending.
+- Never commit game files (APK, AAB, OBB, game libraries) or signing keys. Hooks, CI and the release
+  workflow all reject them.
+
+## 2. Set-up and commands
+
+```sh
+git clone git@github.com:4Luke4/EEex-Android.git && cd EEex-Android
+nix develop            # pinned toolchain, hk git hooks, commit template
+```
+
+| Task | Command |
+| --- | --- |
+| All lint hooks (same as CI) | `nix develop -c hk check --all` |
+| Auto-fix formatting | `nix develop -c hk fix --all` |
+| Python tests (patcher end-to-end, API registry, release tooling) | `nix develop -c python3 -m unittest discover -s tools/tests -t tools` |
+| API registry validation / coverage | `python3 tools/check_api.py` |
+| Android build, all ABIs | `nix develop -c tools/build_android.sh` |
+
+Tools are never installed globally: add anything new to `flake.nix` in its own PR.
+
+## 3. Implementing an EEex function
+
+1. Pick an entry: `python3 tools/check_api.py --list unimplemented --public --documented`.
+2. Implement it with the **same name and parameters** as the registry entry.
+3. Set its `status` in `api/eeex_api.json` to `implemented`; to `verified` only after it was checked on a
+   device against a real mod. `python3 tools/check_api.py` must pass.
+4. Never rename functions or change parameter order: mods depend on them.
+
+## 4. Commit messages (Conventional Commits 1.0.0)
+
+`<type>(<scope>)[!]: <imperative summary>`; the template `.gitmessage` is installed by the dev shell and CI
+(`commitlint.yml`) checks the PR title and every commit (Dependabot is exempt).
+
+| Type | Version effect |
+| --- | --- |
+| `feat` | minor |
+| `fix`, `perf`, `revert` | patch |
+| `refactor`, `docs`, `style`, `test`, `build`, `ci`, `chore` | none |
+| `!` or `BREAKING CHANGE:` | major (minor while `0.y.z`) |
+
+Scopes: `patcher`, `api`, `lua`, `module`, `ci`, `nix`, `release`, `docs`, `deps`.
+
+## 5. Code standards
+
+- Comment for the next reverse engineer: every source file explains what it does and *why*.
+- C++20, no exceptions/RTTI in native code; stubs fail loudly (`NotImplemented`), never fake success.
+- Python: stdlib only in `tools/patch_apk.py` (it must run in plain Termux); everything has tests.
+- `include/infinityloader/loader.h` is a vendored copy of the loader's C ABI; change it only together
+  with InfinityLoader-Android, in a `feat!` commit.
+
+## 6. Pull requests, versions, releases
+
+1. Keep CI green, request review from CODEOWNERS, use a Conventional PR title.
+2. Releases are automated and maintainer-only: *Actions → Release* with `mode=prepare` (optionally a
+   pre-release series `alpha|beta|rc`) computes the next [SemVer](https://semver.org/spec/v2.0.0.html)
+   from the commits, updates `VERSION` + `CHANGELOG.md` and opens a PR; after merging it, run the
+   workflow with `mode=publish`. `tools/release.py check` fails CI if `VERSION` and the changelog drift.
+3. Release assets: `libEEex-<abi>.so`, `patch_apk.py`, `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
+
+## 7. Dependencies and Dependabot
+
+Dependabot proposes GitHub Actions and Nix flake updates weekly, waiting 3 days after each release.
+`dependabot-automerge.yml` merges a PR automatically **only if** every check is green **and** the
+Dependabot commit message carries `update-type: version-update:semver-patch` or `semver-minor` for every
+dependency. Majors, PRs without that metadata (we have not verified that `flake.lock` bumps carry it, so
+assume they do not and expect to merge them by hand), and PRs labelled `no-automerge` wait for a human.
+hk and its schema are pinned together: when a flake bump changes hk, update both package URLs in
+`hk.pkl` (CI's *hk binary matches the schema* step says so).
+
+To pin a dependency add an `ignore:` entry with a comment in
+`.github/dependabot.yml`; to keep one PR out of auto-merge add the `no-automerge` label. The NDK /
+build-tools versions are pinned in `flake.nix` and bumped by hand.

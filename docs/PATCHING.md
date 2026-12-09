@@ -1,0 +1,125 @@
+# Patching your game with EEex-Android (Termux + Python)
+
+> **Honest status.** The patcher is tested on a Linux host: it produces an APK that `apksigner`
+> verifies (v1, v2 and v3 signatures) and whose engine library lists `libEEex.so` as a dependency. It has
+> **not been installed on a device yet**, and the EEex API itself is not implemented, so a patched game
+> currently runs vanilla. Items marked **(unverified)** below have not been confirmed.
+
+## 1. What this does
+
+You own an Enhanced Edition APK. `patch_apk.py` copies it, changes the game's native library so that it
+also loads `libEEex.so` (which loads `libInfinityLoader.so` first), adds those libraries, removes Beamdog's
+signature and signs the result with **your own key**. Nothing is uploaded; nothing is downloaded by the
+script. WeiDU plays no part in this - it is only used *after* patching, to install mods.
+
+Supported builds (exact files, identified by SHA-256 in [`tools/games.json`](../tools/games.json)):
+
+| Game | Version |
+| --- | --- |
+| Baldur's Gate: EE, Baldur's Gate II: EE, Icewind Dale: EE, Siege of Dragonspear | 2.7.3.2 |
+| Planescape: Torment: EE | 3.2.2.0 |
+
+Any other build is refused unless you pass `--allow-unverified` (at your own risk).
+
+## 2. Before you start - read this
+
+1. **The patched app is signed by you, not Beamdog.** Android will not install it over the original.
+   You must **uninstall the original first**, which deletes the game's app data.
+2. **Back up your saves first.** Where the games keep saves on Android **(unverified)**: most likely
+   `Android/data/<package>/files` in shared storage (packages are in the table in the README). Copy that
+   folder somewhere safe *before* uninstalling. On Android 11+ regular file managers and Termux cannot
+   read `Android/data`; use a file manager that supports it or a computer over USB.
+3. **Keep your signing key.** It is created once at `~/.eeex/eeex.keystore` (+ `.pass`). Updating the
+   patched game later requires the *same key*; if you lose it, you must uninstall again.
+4. **Play licensing.** The APKs contain Google Play billing/licensing code. Whether a re-signed APK
+   starts normally **(unverified)** is the first thing the first device test will establish.
+5. This modifies a copy of a game you bought. Do not share the patched APK. See [LICENSE.md](../LICENSE.md).
+
+## 3. Prepare Termux
+
+Install [Termux](https://termux.dev) (see its site for the currently recommended source), then:
+
+```sh
+pkg update
+pkg install python patchelf apksigner     # apksigner pulls in the JDK (keytool)
+termux-setup-storage                       # lets Termux read /sdcard (Downloads)
+```
+
+These package names exist in `termux/termux-packages`. `apksigner` depends on `openjdk-21`, which
+provides `keytool`.
+
+## 4. Get the game APK
+
+Use the single APK of a supported build. Ways to obtain it from your own device **(unverified in
+Termux)**: `pm path <package>` prints the installed APK path (the package names are in the README);
+copy that file to `~/game.apk`. If your game is installed as split APKs (a list of several paths), this
+patcher cannot use it yet; use an APK exporter that merges them or the standalone APK you purchased.
+
+## 5. Get the libraries
+
+You need **two** sets of release assets (one library per CPU architecture each):
+
+| From | Files |
+| --- | --- |
+| EEex-Android release | `libEEex-<abi>.so`, `patch_apk.py`, `games.json`, `SHA256SUMS` |
+| InfinityLoader-Android release | `libInfinityLoader-<abi>.so`, `SHA256SUMS` |
+
+Put them in one directory, e.g. `~/eeex-libs`, and keep `patch_apk.py` and `games.json` together:
+
+```sh
+mkdir -p ~/eeex && cd ~/eeex          # patch_apk.py + games.json here
+mkdir -p ~/eeex-libs                  # the .so files here
+sha256sum -c SHA256SUMS               # run next to each downloaded SHA256SUMS; every line must say OK
+```
+
+> While the repositories are private, release assets need an authenticated download (for example the
+> `gh` CLI, `pkg install gh`, then `gh release download`).
+
+## 6. Patch and sign
+
+```sh
+cd ~/eeex
+python patch_apk.py --dry-run --apk ~/game.apk --libs ~/eeex-libs   # check everything first
+python patch_apk.py           --apk ~/game.apk --libs ~/eeex-libs --out ~/patched.apk
+```
+
+What you should see: `recognised: <game> <version>`, the list of patched ABIs, the new `DT_NEEDED` list
+(starting with `libEEex.so`), `Verified using v1/v2/v3 scheme ... true`, and `DONE`. Any failure prints
+what went wrong and how to fix it (unknown APK, wrong-architecture library, missing tool, ...).
+
+Useful options: `--abis arm64-v8a` (patch only the ABIs your phone uses; other ABIs are removed),
+`--keystore PATH`, `--skip-sign`, `--allow-unverified`. Run with `--help` for all.
+
+## 7. Install
+
+1. Back up saves (section 2), then uninstall the original game.
+2. Open `~/patched.apk` from a file manager (copy it to `/sdcard/Download` first) and allow
+   "install unknown apps" for that file manager when asked.
+3. Start the game. Right now you should get the **vanilla** game; that means the patch is harmless.
+
+## 8. Check that EEex loaded (needs a computer with `adb`)
+
+```sh
+adb logcat -s EEex InfinityLoader
+```
+
+Expected today: `InfinityLoader <version> starting`, then `EEex-Android <version>: loader ...` and
+`EEex API is not implemented yet; running vanilla`. No such lines mean the libraries were not loaded:
+open an issue with the full log.
+
+## 9. Installing mods
+
+After the patched APK is installed, install mods with WeiDU as usual. A native Android WeiDU build for
+Termux: <https://github.com/4Luke4/weidu/blob/android/.github/workflows/android-aarch64-termux.yml>.
+Mods that call EEex functions will only work once the corresponding function is implemented; check
+[`api/eeex_api.json`](../api/eeex_api.json) or run `python3 tools/check_api.py`.
+
+## 10. Troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| `required tool 'patchelf' was not found` | `pkg install patchelf` (similarly `apksigner`) |
+| `this APK is not a known supported build` | different version/source; use a supported build |
+| `<lib> is not a arm64-v8a library` | you mixed libraries of different architectures |
+| Android: "App not installed" | the original is still installed (uninstall it), or a split APK was used |
+| Game closes on start | capture `adb logcat`; report it - this is exactly what the first device test must reveal |

@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and this
+project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
+
+`VERSION` and the newest release section below are kept in sync by `tools/release.py` (CI fails if
+they drift). While the version is `0.y.z` the public API is not stable.
+
+## [Unreleased]
+
+### Added
+
+- `tools/patch_apk.py`: Termux/Python patcher that verifies a supported game APK, adds `libEEex.so`
+  to the engine library, aligns and re-signs the APK with a locally generated key.
+- `tools/games.json`: the five supported game builds (package, version code, APK SHA-256).
+- `api/eeex_api.json` and `tools/check_api.py`: registry of 1,053 upstream EEex Lua names (893 Lua definitions,
+  62 aliases, 10 nested, 88 called-only/probably-native; 696 public) with implementation status and coverage reporting.
+- Native module skeleton `libEEex.so` that registers with InfinityLoader-Android and reports
+  `NotImplemented` (the game runs vanilla) until the engine bindings exist.
+- Nix development shell with `hk` hooks, CI, Conventional Commits enforcement, Dependabot with safe
+  auto-merge, and a two-step SemVer release workflow that refuses to publish APK/AAB/OBB files.
+- Patching guide, architecture notes and ADR-0001.
+
+[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/318dc34...HEAD

@@ -1,1 +1,80 @@
 # EEex-Android
+
+[![CI](https://github.com/4Luke4/EEex-Android/actions/workflows/ci.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/ci.yml)
+[![Commit messages](https://github.com/4Luke4/EEex-Android/actions/workflows/commitlint.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/commitlint.yml)
+[![Release](https://github.com/4Luke4/EEex-Android/actions/workflows/release.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/release.yml)
+![License: source-available](https://img.shields.io/badge/license-source--available%20(proprietary)-red)
+![Platform](https://img.shields.io/badge/platform-Android%205.0%2B-3DDC84?logo=android&logoColor=white)
+![Installer](https://img.shields.io/badge/installer-Termux%20%2B%20Python-black?logo=termux&logoColor=white)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-FE5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/en/v1.0.0/)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog%201.1.0-E05735)](https://keepachangelog.com/en/1.1.0/)
+[![SemVer](https://img.shields.io/badge/semver-2.0.0-3F4551)](https://semver.org/spec/v2.0.0.html)
+[![Built with Nix](https://img.shields.io/badge/built%20with-Nix-5277C3?logo=nixos&logoColor=white)](https://nixos.org)
+
+> **Status: early scaffold - the EEex API is not implemented yet.** What exists and works on a host
+> machine: the APK patcher/re-signer, the API compatibility registry, the native module skeleton, CI and
+> release automation. A patched game currently **runs vanilla** and logs that EEex is not implemented.
+> Nothing has been tested on a device yet. See [ROADMAP.md](ROADMAP.md).
+
+EEex-Android is an **original, native Android implementation of the EEex Lua API** for Beamdog's
+Enhanced Edition games, so that existing [WeiDU](https://weidu.org) mods that call `EEex_*` functions
+(for example `EEex_Area_GetVisible()`) can run on the Android builds. It sits on top of
+[InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android), which finds and hooks engine
+functions.
+
+| Game | Version | Package |
+| --- | --- | --- |
+| Baldur's Gate: EE | 2.7.3.2 | `com.beamdog.baldursgateenhancededition` |
+| Baldur's Gate II: EE | 2.7.3.2 | `com.beamdog.baldursgateIIenhancededition` |
+| Icewind Dale: EE | 2.7.3.2 | `com.beamdog.icewinddale` |
+| Siege of Dragonspear | 2.7.3.2 | `com.beamdog.siegeofdragonspear` |
+| Planescape: Torment: EE | 3.2.2.0 | `com.beamdog.pstee` |
+
+## How you install it (Termux + Python, **not** WeiDU)
+
+Unlike upstream EEex, EEex-Android is **not installed with WeiDU**. You patch your own legally purchased
+APK on the phone with a Python script in [Termux](https://termux.dev), re-sign it with your own key, and
+install the result. WeiDU is used *afterwards*, only to install mods on top of the patched game.
+
+```sh
+pkg install python patchelf apksigner          # in Termux
+python patch_apk.py --apk Game.apk --libs ~/eeex-libs   # verifies, patches, signs
+```
+
+The complete, step-by-step guide - including what to back up, why you must uninstall the original
+first, and what is not yet verified - is **[docs/PATCHING.md](docs/PATCHING.md)**.
+
+## API compatibility
+
+[`api/eeex_api.json`](api/eeex_api.json) records the Lua function names of upstream EEex that mods can call
+(names and parameter lists only) with an implementation status: 893 functions defined in Lua, 62 aliases,
+10 indented (nested) Lua definitions, and 88 functions that upstream Lua calls but defines nowhere in Lua (probably native; parameters unknown;
+a lower bound). 696 of the 1,053 entries are public.
+`python3 tools/check_api.py` validates it and prints coverage (currently 0 % implemented). The registry
+does not yet cover engine userdata types and fields, native functions that upstream
+Lua never calls itself, or the type aliases of `EEex_Alias.lua`; see the ROADMAP.
+
+## Building (contributors)
+
+```sh
+nix develop                                   # pinned toolchain (first run downloads ~1 GB)
+nix develop -c tools/build_android.sh         # libEEex.so for the 4 ABIs, structurally verified
+nix develop -c python3 -m unittest discover -s tools/tests -t tools   # incl. patcher end-to-end test
+nix develop -c hk check --all                 # all linters (same as CI)
+```
+
+| Path | Purpose |
+| --- | --- |
+| `src/`, `include/` | native module (`libEEex.so`) and the vendored loader C ABI header |
+| `api/` | Lua API compatibility registry |
+| `tools/` | `patch_apk.py` (user-facing), `games.json`, API/release/lint tooling and tests |
+| `docs/` | patching guide, architecture, decision records |
+
+AI-assisted contributors: start at [CLAUDE.md](CLAUDE.md).
+
+## Legal
+
+**Source-available, not open source** - see [LICENSE.md](LICENSE.md). No game files are distributed; you
+patch your own copy. Releases contain only this project's libraries, the patcher and checksums. Not
+affiliated with Beamdog. This is an independent implementation; no upstream EEex code is used
+([CONTRIBUTING.md](CONTRIBUTING.md) §1).
