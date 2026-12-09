@@ -28,7 +28,9 @@ to replace strings without touching game data.
    path needs a device. `install:/` requests go through a separate, not yet analysed helper first (ADR-0002 fact 6).
 3. 🚧 Hook the lookup so that the two override paths are tried first: implemented for arm64-v8a with host unit tests
    ([ADR-0002](docs/adr/0002-dialog-tlk-override.md)). ❓ Not run on a device; other ABIs wait for their hook backends.
-4. ⬜ Verify on device with a modified `dialog.tlk` for every 2.7.3.2 game.
+4. ⬜ Verify on device with a modified `dialog.tlk` for every 2.7.3.2 game (if the game ships `dialogf.tlk`, override
+   that too). Also add a host test of the replacement's control flow with fake engine function pointers
+   (ADR-0002 "Known gaps").
 
 ## Milestone 1 - first code in the game
 

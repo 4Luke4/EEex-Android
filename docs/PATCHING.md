@@ -104,7 +104,7 @@ adb logcat -s EEex InfinityLoader
 ```
 
 Expected today: `InfinityLoader <version> starting`, then `EEex-Android <version>: loader ...` and
-`EEex Lua API is not implemented yet`, followed on supported 64-bit builds by `dialog.tlk override installed`
+`EEex Lua API is not implemented yet`, followed on supported arm64-v8a builds by `dialog.tlk override installed`
 (or a line naming why it was not installed). The Lua API itself is not implemented yet. No such lines mean the libraries were not loaded:
 open an issue with the full log.
 

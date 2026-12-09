@@ -48,10 +48,18 @@ python3 -I tools/analyze_lib.py --abi arm64-v8a --game Gate_2.7 disasm --symbol 
    layout were not analysed, and the loader's other backends return NotImplemented (ADR-0003).
 5. All lookups happen before any code is changed; a missing symbol leaves the game untouched.
 6. The `CString` of a *successful* override path is intentionally never destroyed (fact 6 does not prove
-   the helper behind `Open` keeps no reference to the path): at most two small allocations per process.
+   the helper behind `Open` keeps no reference to the path): at most two small allocations per `LoadDialogFiles` run (whether it can run more than once, e.g. on a language change, is **unverified**).
    Failed attempts are destroyed (the engine already freed their `CFileView`).
 7. The replacement writes no heap memory of its own: candidates live in fixed 512-byte buffers and a
    result that would not fit is rejected, never truncated.
+
+## Known gaps
+
+- The replacement's control flow (try order, first success wins, destructor only on failures, original
+  called last with the unchanged path) has no automated test yet; it needs fake engine function pointers
+  behind a seam. Follow-up (ROADMAP). The gate and path logic it relies on are tested.
+- If `libBaldursGate.so` cannot be found while loading, the first log line says so (the hook target is
+  resolved before the gate probe, because NotFound is ambiguous between a missing module and a missing symbol).
 
 ## Pending (needs a device)
 

@@ -85,7 +85,8 @@ int add_tlk_file_replacement(void* self, int slot, const CString* path) {
                                 candidates[i].text, slot);
             // Deliberately NOT destroyed: we have not proven that the engine does not keep the path
             // after a successful open (the deeper open helper was not fully traced). The cost is
-            // one small allocation per successful override, at most two per process.
+            // one small allocation per successful override, at most two per LoadDialogFiles run
+            // (whether it can run more than once is unverified).
             return 1;
         }
         // A failed attempt: the engine destroyed its CFileView, so nothing refers to the string.
@@ -115,7 +116,22 @@ InstallResult install_tlk_override(const il_host_info* host) noexcept {
 #else
     const il_api* api = host->api;
 
-    // 3. Is the feature already native? (PST) Then hooking would apply it twice.
+    // 3. Prove the engine library is findable by resolving the hook target FIRST. NotFound is
+    //    ambiguous (module missing vs symbol missing); the gate below reads NotFound as "not PST",
+    //    so it must only run once the module is known to be present.
+    void* target = nullptr;
+    std::size_t target_size = 0;
+    const int32_t target_rc =
+        api->resolve_symbol(kEngineLib, kSymAddTlkFile, &target, &target_size);
+    if (target_rc != 0) {
+        __android_log_print(ANDROID_LOG_ERROR, kTag,
+                            "dialog.tlk override: engine library %s or symbol %s not found (status "
+                            "%d); see InfinityLoader-Android ADR-0004 (lookup during load)",
+                            kEngineLib, kSymAddTlkFile, target_rc);
+        return InstallResult::Failed;
+    }
+
+    // 3b. Is the feature already native? (PST) Then hooking would apply it twice.
     void* marker = nullptr;
     const GateDecision gate =
         decide_gate(api->resolve_symbol(kEngineLib, kSymNativeMarker, &marker, nullptr));
@@ -130,10 +146,8 @@ InstallResult install_tlk_override(const il_host_info* host) noexcept {
         return InstallResult::Failed;
     }
 
-    // 4. Resolve everything BEFORE changing any code, so a missing symbol leaves the game
+    // 4. Resolve the rest BEFORE changing any code, so a missing symbol leaves the game
     // untouched.
-    void* target = nullptr;
-    std::size_t target_size = 0;
     void* ctor = nullptr;
     void* dtor = nullptr;
     void* get_language = nullptr;
@@ -142,7 +156,6 @@ InstallResult install_tlk_override(const il_host_info* host) noexcept {
         void** out;
         std::size_t* size;
     } wanted[] = {
-        {kSymAddTlkFile, &target, &target_size},
         {kSymCStringCtor, &ctor, nullptr},
         {kSymCStringDtor, &dtor, nullptr},
         {kSymGetLanguage, &get_language, nullptr},
