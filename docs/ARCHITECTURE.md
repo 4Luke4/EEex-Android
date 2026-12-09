@@ -30,7 +30,7 @@ entry **first** in the engine library's dependency list in our host test against
 so EEex also precedes the engine's other dependencies. That this ordering behaves identically on a
 device is **pending** (first device test).
 
-## First tweak: `dialog.tlk` override (implemented for AArch64, not yet run on a device)
+## First tweak: `dialog.tlk` override (implemented for AArch64; hook installs on a device, user-file loading not yet verified)
 
 The 2.7.3.2 engine loads its text tables in `CBaldurChitin::LoadDialogFiles()`, which calls
 `CTlkTable::AddTlkFile(slot, path)` for `install:/dialog.tlk` (slot 0) and `install:/dialogf.tlk` (slot 1).
