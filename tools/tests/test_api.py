@@ -21,7 +21,7 @@ def entry(name="EEex_Area_GetVisible", **overrides):
 def registry(*functions):
     return {
         "statuses": ["unimplemented", "implemented", "verified"],
-        "sources": ["lua", "alias", "called-only"],
+        "sources": ["lua", "lua-nested", "alias", "called-only"],
         "functions": list(functions),
     }
 

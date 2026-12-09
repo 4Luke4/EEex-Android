@@ -22,6 +22,7 @@ STATUS FIELD
     tools/check_api.py enforces the vocabulary and reports coverage.
 
 SOURCES OF AN ENTRY (`source` field)
+    lua-nested   same, but indented (inside a wrapper function or `if`); local functions excluded.
     lua          defined by a global `function EEex_X(...)` / `EEex_X = function(...)` in upstream Lua.
     alias        `EEex_Old = EEex_New` style assignment; `alias_of` names the target. Old names
                  are what existing mods may call, so they are part of the contract.
@@ -48,7 +49,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SOURCES = ("lua", "alias", "called-only")
+SOURCES = ("lua", "lua-nested", "alias", "called-only")
 REGISTRY = Path(__file__).resolve().parent.parent / "api" / "eeex_api.json"
 
 # Only definitions that start in column 0 are global API; indented ones are nested helpers.
@@ -59,6 +60,14 @@ DEFINITION_RE = re.compile(
     r"|(?P<n2>(?:EEex_|B3)[\w.]*)\s*=\s*function\s*\((?P<p2>[^)]*)\))",
     re.MULTILINE,
 )
+# Same definitions but INDENTED (inside `(function() ... end)()` wrappers or `if` blocks). They
+# are still globals unless declared `local`, which is checked separately.
+NESTED_RE = re.compile(
+    r"^[ \t]+(?:function\s+(?P<n1>(?:EEex_|B3)[\w.:]*)\s*\((?P<p1>[^)]*)\)"
+    r"|(?P<n2>(?:EEex_|B3)[\w.]*)\s*=\s*function\s*\((?P<p2>[^)]*)\))",
+    re.MULTILINE,
+)
+LOCAL_RE = re.compile(r"^[ \t]*local\s+(?:function\s+)?((?:EEex_|B3)\w*)", re.MULTILINE)
 # `EEex_Old = EEex_New` (a plain alias; the right-hand side is a name, not a call/function).
 ALIAS_RE = re.compile(
     r"^(?P<new>(?:EEex_|B3)[\w.]*)[ \t]*=[ \t]*(?P<old>(?:EEex_|B3)[\w.]*)[ \t]*(?:--.*)?$", re.MULTILINE
@@ -101,6 +110,14 @@ def extract(upstream: Path) -> list[dict]:
             params = [p.strip() for p in (match["p1"] if match["n1"] else match["p2"]).split(",") if p.strip()]
             if name not in functions:  # first definition wins; later ones are overrides/patches
                 functions[name] = entry(name, params, path.name, name in documented, "lua")
+    # 1b. Indented definitions of names that are not `local` anywhere (locals are not API).
+    local_names = {m.group(1) for text in texts.values() for m in LOCAL_RE.finditer(text)}
+    for path, text in texts.items():
+        for match in NESTED_RE.finditer(text):
+            name = match["n1"] or match["n2"]
+            params = [p.strip() for p in (match["p1"] if match["n1"] else match["p2"]).split(",") if p.strip()]
+            if name not in functions and name not in local_names:
+                functions[name] = entry(name, params, path.name, False, "lua-nested")
     # 2. Aliases (only when the target is a known function or another alias).
     for path, text in texts.items():
         for match in ALIAS_RE.finditer(text):
@@ -112,7 +129,7 @@ def extract(upstream: Path) -> list[dict]:
     for path, text in texts.items():
         for match in CALL_RE.finditer(text):
             name = match.group(1)
-            if name not in functions:
+            if name not in functions and name not in local_names:
                 functions[name] = entry(name, None, path.name, False, "called-only")
     return sorted(functions.values(), key=lambda f: f["name"])
 

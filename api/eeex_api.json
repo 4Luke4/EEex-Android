@@ -11,6 +11,7 @@
  ],
  "sources": [
   "lua",
+  "lua-nested",
   "alias",
   "called-only"
  ],
@@ -1801,11 +1802,14 @@
   },
   {
    "name": "EEex_Debug_Hook_LogAction",
-   "params": null,
-   "file": "EEex_Debug_Patch.lua",
+   "params": [
+    "aiBase",
+    "bFromAIBase"
+   ],
+   "file": "EEex_Debug.lua",
    "documented": false,
    "visibility": "public",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
@@ -1833,11 +1837,14 @@
   },
   {
    "name": "EEex_Debug_Private_LogEventTrigger",
-   "params": null,
-   "file": "EEex_AIBase.lua",
+   "params": [
+    "aiBase",
+    "trigger"
+   ],
+   "file": "EEex_Debug.lua",
    "documented": false,
    "visibility": "private",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
@@ -1932,6 +1939,16 @@
    "documented": false,
    "visibility": "public",
    "source": "called-only",
+   "alias_of": null,
+   "status": "unimplemented"
+  },
+  {
+   "name": "EEex_EngineLua_OnUIFunctionsLoaded",
+   "params": [],
+   "file": "EEex_EngineLua_Patch.lua",
+   "documented": false,
+   "visibility": "public",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
@@ -2066,16 +2083,6 @@
    "documented": false,
    "visibility": "public",
    "source": "lua",
-   "alias_of": null,
-   "status": "unimplemented"
-  },
-  {
-   "name": "EEex_Fix_Private_InitializeSignedSplprotStatBitmap",
-   "params": null,
-   "file": "EEex_Fix.lua",
-   "documented": false,
-   "visibility": "private",
-   "source": "called-only",
    "alias_of": null,
    "status": "unimplemented"
   },
@@ -3145,71 +3152,71 @@
   },
   {
    "name": "EEex_HookIntegrityWatchdog_DefaultIgnoreStack",
-   "params": null,
+   "params": [],
    "file": "EEex_Assembly_x86-64.lua",
    "documented": false,
    "visibility": "public",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
   {
    "name": "EEex_HookIntegrityWatchdog_DefaultIgnoreStackForInstance",
-   "params": null,
+   "params": [],
    "file": "EEex_Assembly_x86-64.lua",
    "documented": false,
    "visibility": "public",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
   {
    "name": "EEex_HookIntegrityWatchdog_HookExit",
-   "params": null,
+   "params": [],
    "file": "EEex_Assembly_x86-64.lua",
    "documented": false,
    "visibility": "public",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
   {
    "name": "EEex_HookIntegrityWatchdog_IgnoreRegisters",
-   "params": null,
+   "params": [],
    "file": "EEex_Assembly_x86-64.lua",
    "documented": false,
    "visibility": "public",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
   {
    "name": "EEex_HookIntegrityWatchdog_IgnoreRegistersForInstance",
-   "params": null,
+   "params": [],
    "file": "EEex_Assembly_x86-64.lua",
    "documented": false,
    "visibility": "public",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
   {
    "name": "EEex_HookIntegrityWatchdog_IgnoreStackSizes",
-   "params": null,
-   "file": "B3EmptyContainer.lua",
+   "params": [],
+   "file": "EEex_Assembly_x86-64.lua",
    "documented": false,
    "visibility": "public",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },
   {
    "name": "EEex_HookIntegrityWatchdog_IgnoreStackSizesForInstance",
-   "params": null,
-   "file": "EEex_HookIntegrityWatchdog.lua",
+   "params": [],
+   "file": "EEex_Assembly_x86-64.lua",
    "documented": false,
    "visibility": "public",
-   "source": "called-only",
+   "source": "lua-nested",
    "alias_of": null,
    "status": "unimplemented"
   },

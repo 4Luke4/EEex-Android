@@ -16,7 +16,7 @@ they drift). While the version is `0.y.z` the public API is not stable.
   to the engine library, aligns and re-signs the APK with a locally generated key.
 - `tools/games.json`: the five supported game builds (package, version code, APK SHA-256).
 - `api/eeex_api.json` and `tools/check_api.py`: registry of 1,053 upstream EEex Lua names (893 Lua definitions,
-  62 aliases, 98 called-only/probably-native; 695 public) with implementation status and coverage reporting.
+  62 aliases, 10 nested, 88 called-only/probably-native; 696 public) with implementation status and coverage reporting.
 - Native module skeleton `libEEex.so` that registers with InfinityLoader-Android and reports
   `NotImplemented` (the game runs vanilla) until the engine bindings exist.
 - Nix development shell with `hk` hooks, CI, Conventional Commits enforcement, Dependabot with safe
