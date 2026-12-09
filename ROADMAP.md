@@ -23,9 +23,9 @@ to replace strings without touching game data.
 1. ✅ Locate in `libBaldursGate.so` the code that opens `dialog.tlk`: `CTlkTable::AddTlkFile(int, CString const&)`,
    exported on all four ABIs (no byte pattern needed). Static analysis only; evidence in
    [InfinityLoader-Android ADR-0002](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0002-dialog-tlk-hook-target.md).
-2. ❓ Confirm what `home:/` maps to on Android in these builds. Statically it is whatever
-   `CPlatform::GetWriteableDirectory()` returns (and `install:/` is `GetDataDirectory()`); the concrete
-   path needs a device.
+2. ❓ Confirm what `home:/` maps to on Android in these builds. Statically, `CFileView::Open`
+   opens `home:/X` with a plain `open(2)` on `<GetWriteableDirectory()>X` (ADR-0002 fact 6-7); the concrete
+   path needs a device. `install:/` files are first served from the game's resource index.
 3. ⬜ Hook the lookup so that the two override paths are tried first (design and open questions: ADR-0002;
    needs the AArch64 hook backend and the language string, see below).
 4. ⬜ Verify on device with a modified `dialog.tlk` for every 2.7.3.2 game.
