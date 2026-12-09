@@ -1,0 +1,51 @@
+# Roadmap
+
+Status legend: ✅ done · 🚧 in progress · ⬜ planned · ❓ needs verification first.
+No dates are promised. Every ❓ item is a fact to confirm on a device or in the game libraries before
+dependent work starts; this project does not guess.
+
+## Foundation
+
+- ✅ Nix shell, hooks, CI, release automation, Dependabot.
+- ✅ Patcher: verify → patch → align → sign → verify (tested on a host with a synthetic APK and once
+  against a real 2.7.3.2 APK; **not** installed on a device).
+- ✅ API registry (893 functions, 541 public) with coverage reporting.
+
+## Milestone 0 - the very first tweak: Planescape-style `dialog.tlk` override on 2.7.3.2
+
+PST:EE 3.2.1/3.2.2 added a mod-friendly text override (announced by the Beamdog developers in the
+[3.2 update thread](https://forums.beamdog.com/discussion/comment/1226325/), and stated to be coming
+to IE 2.8): the game reads `home:/override/<LANG>/dialog.tlk` for the selected language and falls back
+to `home:/override/dialog.tlk` for any language without its own file. The 2.7.3.2 builds (BG, BG2, IWD,
+SoD) lack it. Backporting it is the first planned hook because it gives mods a clean, supported way
+to replace strings without touching game data.
+
+1. ❓ Locate in `libBaldursGate.so` the code that opens `dialog.tlk` (symbol search first, byte pattern
+   second; see InfinityLoader-Android ADR-0001).
+2. ❓ Confirm what `home:/` maps to on Android in these builds.
+3. ⬜ Hook the lookup so that the two override paths are tried first.
+4. ⬜ Verify on device with a modified `dialog.tlk` for every 2.7.3.2 game.
+
+## Milestone 1 - first code in the game
+
+5. ❓ Confirm a patched APK installs and starts on a device (Play licensing/billing classes exist in the
+   APKs) and that `libEEex.so` and `libInfinityLoader.so` are loaded (logcat shows `EEex` and
+   `InfinityLoader` lines).
+6. ❓ Confirm where the games keep saves/config, and document the exact backup procedure.
+
+## Milestone 2 - Lua API
+
+7. ⬜ Lua bridge on top of the engine's own Lua (depends on InfinityLoader-Android Milestone 3).
+8. ⬜ Implement the registry bottom-up, starting with the upstream-documented functions
+   (`python3 tools/check_api.py --list unimplemented --public --documented`).
+9. ❓ Engine userdata types/fields exposed to Lua (e.g. sprite members): needs structure layouts derived
+   from the game libraries; not covered by the registry yet.
+10. ❓ **Assembly-level hooks.** Upstream `EEex_HookBeforeCall` & co. take x86 assembly. That cannot run
+    on ARM. Decide, with mod authors, on an architecture-neutral replacement and document which
+    mods are affected.
+
+## Later
+
+- ⬜ `patch_apk.py --download` to fetch libraries from releases (needs public releases or a token).
+- ⬜ Optional GUI-less one-liner bootstrap script for Termux.
+- ⬜ Release provenance/attestation, performance budget tests.
