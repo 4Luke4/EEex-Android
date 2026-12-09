@@ -25,7 +25,7 @@ to replace strings without touching game data.
    [InfinityLoader-Android ADR-0002](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0002-dialog-tlk-hook-target.md).
 2. ❓ Confirm what `home:/` maps to on Android in these builds. Statically, `CFileView::Open`
    opens `home:/X` with a plain `open(2)` on `<GetWriteableDirectory()>X` (ADR-0002 fact 6-7); the concrete
-   path needs a device. `install:/` files are first served from the game's resource index.
+   path needs a device. `install:/` requests go through a separate, not yet analysed helper first (ADR-0002 fact 6).
 3. ⬜ Hook the lookup so that the two override paths are tried first (design and open questions: ADR-0002;
    needs the AArch64 hook backend and the language string, see below).
 4. ⬜ Verify on device with a modified `dialog.tlk` for every 2.7.3.2 game.
