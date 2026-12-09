@@ -24,5 +24,13 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - Patching guide, architecture notes and ADR-0001.
 - Documented the hook target and lookup order of the first tweak (`dialog.tlk` override), based on
   InfinityLoader-Android ADR-0002.
+- First tweak: `dialog.tlk` override for the 2.7.3.2 builds on arm64-v8a (hooks `CTlkTable::AddTlkFile`; tries
+  `home:/override/<LANG>/` then `home:/override/` before the original path). Not installed on builds that already
+  implement it (PST). Engine-independent logic with host unit tests (`tools/run_host_tests.sh`); ADR-0002.
+
+### Changed
+
+- **BREAKING** Vendored loader C ABI is now version 2 (service table `il_api`); requires an InfinityLoader-Android
+  build with ABI 2.
 
 [Unreleased]: https://github.com/4Luke4/EEex-Android/compare/318dc34...HEAD

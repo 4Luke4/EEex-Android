@@ -10,3 +10,4 @@
   sync. `build_android.sh`, `verify_android_lib.sh`: 4-ABI build + structural checks.
 - Python must pass `ruff` (`ruff.toml`), shell must pass `shellcheck`.
 - `check_hk_version.sh`: CI guard that `hk.pkl`'s pinned schema equals the hk binary.
+- `run_host_tests.sh`: builds and runs the engine-independent unit tests (`tests/`) with the host compiler.

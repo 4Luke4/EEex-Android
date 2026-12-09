@@ -30,14 +30,16 @@ entry **first** in the engine library's dependency list in our host test against
 so EEex also precedes the engine's other dependencies. That this ordering behaves identically on a
 device is **pending** (first device test).
 
-## First tweak: `dialog.tlk` override (design, not yet implemented)
+## First tweak: `dialog.tlk` override (implemented for AArch64, not yet run on a device)
 
-Static analysis (InfinityLoader-Android [ADR-0002](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0002-dialog-tlk-hook-target.md)) shows the 2.7.3.2 engine loads its text
-tables in `CBaldurChitin::LoadDialogFiles()`, which calls `CTlkTable::AddTlkFile(slot, path)` for
-`install:/dialog.tlk` (slot 0) and `install:/dialogf.tlk` (slot 1). The tweak will hook `AddTlkFile` and
-try, in order, `home:/override/<LANG>/<file>`, `home:/override/<file>` and finally the original path,
-which is the lookup order PST:EE 3.2.x uses. The four 2.7.3.2 games share one library per ABI, so one
-target covers all of them. Open points (device paths, source of `<LANG>`) are listed in the ADR.
+The 2.7.3.2 engine loads its text tables in `CBaldurChitin::LoadDialogFiles()`, which calls
+`CTlkTable::AddTlkFile(slot, path)` for `install:/dialog.tlk` (slot 0) and `install:/dialogf.tlk` (slot 1).
+`src/tlk_override.cpp` hooks `AddTlkFile` through the loader's service table (loader ADR-0004) and tries, in
+order, `home:/override/<LANG>/<file>`, `home:/override/<file>` and finally the original path (the lookup
+order PST:EE 3.2.x uses). The decision logic is engine-independent and unit-tested (`src/tlk_paths.*`,
+`tools/run_host_tests.sh`). Builds that already have the feature (PST, detected by the exported
+`luaSavedLocale`) are left alone. Evidence, decisions and open device questions:
+[ADR-0002](adr/0002-dialog-tlk-override.md).
 
 ## Why the patcher drops ABIs
 
