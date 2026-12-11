@@ -3,8 +3,8 @@
 - Same CI design as InfinityLoader-Android: change detection, timeouts, cancel-in-progress, cached Nix
   toolchain via `actions/setup-nix`, single required check `CI passed`, actionable `::error` annotations.
 - `release.yml`: two-step (prepare PR → publish). Assets are `libEEex-<abi>.so`, `patch_apk.py`,
-  `games.json`, the pinned `libInfinityLoader-<abi>.so` (downloaded and SHA-256-verified by `tools/fetch_loader.py`
-  before the build), `SHA256SUMS`; the asset guard rejects APK/AAB/OBB. Never upload binaries as CI artifacts.
+  `games.json`, `libInfinityLoader-<abi>.so` (built from the commit pinned in `tools/loader.lock.json`, verified by
+  `tools/loader_pin.py verify`, never downloaded as a binary), `SHA256SUMS`; the asset guard rejects APK/AAB/OBB. Never upload binaries as CI artifacts.
 - Dependabot: only ecosystems on GitHub's supported list; pinned deps go in `ignore:` with a reason.
 - Run `actionlint` (via `hk check --all`) after any workflow change.
 - `codeql.yml`: advanced CodeQL setup (actions + python without a build, c-cpp via the real arm64-v8a NDK build under

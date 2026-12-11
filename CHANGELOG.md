@@ -15,9 +15,9 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - `docs/PATCHING.md`: the Google Play version of Termux is accepted, App Manager (F-Droid) is suggested for exporting the game APKs, and an example Termux file layout is shown; the `dialog.tlk` override procedure (Options -> Data Folder ->
   `override/dialog.tlk` -> Reload), confirmed working on a real arm64 device with a 2.7.3.2 build.
 
-- `tools/fetch_loader.py` and `tools/loader.lock.json`: the InfinityLoader-Android libraries are pinned (release tag +
-  SHA-256), currently to InfinityLoader-Android `v0.1.0-alpha.2`. Starting with the next release they are downloaded,
-  verified and bundled, so EEex-Android is the single download for users; publishing is refused if the lock is `pending`.
+- `tools/loader_pin.py` and `tools/loader.lock.json`: the InfinityLoader-Android source is pinned by git commit,
+  currently `v0.1.0-alpha.2`. Starting with the next release the workflow builds that loader from source and bundles it,
+  so EEex-Android is the single download for users; publishing is refused if the lock is `pending` or its tag moved.
 
 - `SECURITY.md` (private vulnerability reporting policy), CodeQL code scanning (`actions`, `python`, `c-cpp`) and issue
   forms plus a pull request template.

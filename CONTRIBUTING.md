@@ -81,8 +81,8 @@ Scopes: `patcher`, `api`, `lua`, `module`, `ci`, `nix`, `release`, `docs`, `deps
    squash-merged, so the PR becomes one commit, and a commit that edits `CHANGELOG.md` is treated as already
    documented: it gets **no** generated entry. Hand-written bullets must therefore cover everything user-facing in
    that PR, otherwise it is missing from the release notes.
-4. Release assets: `libEEex-<abi>.so`, the pinned `libInfinityLoader-<abi>.so` (see `tools/loader.lock.json`;
-   bump it with `python3 tools/fetch_loader.py pin --tag <loader tag>` in a reviewed PR), `patch_apk.py`,
+4. Release assets: `libEEex-<abi>.so`, `libInfinityLoader-<abi>.so` (built from the commit pinned in
+   `tools/loader.lock.json`; bump it with `python3 tools/loader_pin.py pin --tag <loader tag>` in a reviewed PR), `patch_apk.py`,
    `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
 
 ## 7. Dependencies and Dependabot

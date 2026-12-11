@@ -15,7 +15,7 @@
 > **Status: early scaffold - the EEex Lua API is not implemented yet.** What exists: the APK
 > patcher/re-signer, the API compatibility registry, CI and release automation, and the first tweak (the
 > `dialog.tlk` override for 2.7.3.2 builds on arm64-v8a, confirmed working on a real arm64 device). Otherwise a patched game runs vanilla and logs
-> that the Lua API is not implemented. Tested on one device only (arm64): with an InfinityLoader-Android build newer than `v0.1.0-alpha.1` (the released alpha crashes the game) it starts and reaches the main menu. See [ROADMAP.md](ROADMAP.md).
+> that the Lua API is not implemented. Tested on one device only (arm64): with a fixed loader (the `v0.1.0-alpha.1` loader crashes the game; later releases bundle the fixed one) it starts and reaches the main menu. See [ROADMAP.md](ROADMAP.md).
 
 EEex-Android is an **original, native Android implementation of the EEex Lua API** for Beamdog's
 Enhanced Edition games, so that existing [WeiDU](https://weidu.org) mods that call `EEex_*` functions

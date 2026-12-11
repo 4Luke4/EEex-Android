@@ -4,8 +4,8 @@
 > verifies (v1, v2 and v3 signatures) and whose engine library lists `libEEex.so` as a dependency. A patched
 > Baldur's Gate: EE 2.7.3.2 was installed on **one** arm64 phone (Android 14) and reaches its main menu with
 > the loader and EEex running ([ADR-0005 in InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0005-keep-exec-while-patching.md)).
-> **This needs an InfinityLoader-Android build newer than `v0.1.0-alpha.1`: the released `v0.1.0-alpha.1`
-> loader crashes the game at start-up** (fixed in InfinityLoader-Android ADR-0005). The other four games and
+> **The loader of `v0.1.0-alpha.1` crashes the game at start-up** (fixed in InfinityLoader-Android ADR-0005);
+> use an EEex-Android release newer than `v0.1.0-alpha.1`, which bundles a fixed loader. The other four games and
 > other devices are untested, and the EEex API itself is not implemented, so a
 > patched game only gains the first tweak (the `dialog.tlk` override, section 9b, confirmed working on a
 > real arm64 device) and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
@@ -83,13 +83,14 @@ or refuses it.
 The patcher needs, per CPU architecture (ABI), one `libEEex-<abi>.so` and one matching
 `libInfinityLoader-<abi>.so`, plus `patch_apk.py` and `games.json` from the same release.
 
-| Release | Where the loader library comes from |
-| --- | --- |
-| **EEex-Android releases after `v0.1.0-alpha.1`** | **Bundled.** One download from the [EEex-Android releases page](https://github.com/4Luke4/EEex-Android/releases) contains everything, including `libInfinityLoader-<abi>.so` (checked against a pinned SHA-256 when the release is built). |
-| `v0.1.0-alpha.1` | Not bundled, and that loader crashes the game. Take `libInfinityLoader-<abi>.so` from the [InfinityLoader-Android release](https://github.com/4Luke4/InfinityLoader-Android/releases) `v0.1.0-alpha.2` (or newer). Both repositories publish a file called `SHA256SUMS`: download each release into its own folder, run `sha256sum -c SHA256SUMS` there, then copy the `.so` files together into `~/eeex-libs`. |
+**Everything comes from one place: the [EEex-Android releases page](https://github.com/4Luke4/EEex-Android/releases).**
+Each release after `v0.1.0-alpha.1` contains the loader library, built by the release workflow from the
+InfinityLoader-Android commit recorded in the release notes (and in `tools/loader.lock.json`).
+[InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android) is the engine layer of this project
+and is **not** meant to be installed on its own; its releases carry no downloadable files.
 
-> [InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android) is the engine layer of this
-> project. It is **not** meant to be installed on its own; users get it through the EEex-Android release.
+> `v0.1.0-alpha.1` did not bundle the loader and is **not usable**: the loader it needed crashes the game
+> at start-up. Use a newer release.
 
 Download the files of the release for your phone's ABI (`arm64-v8a` for virtually every current phone) into
 the layout below and verify them. Replace `<tag>` by the release you chose:
@@ -201,5 +202,5 @@ language folder is **(unverified)** (only the plain `override/dialog.tlk` is con
 | `<lib> is not a arm64-v8a library` | you mixed libraries of different architectures |
 | Android: "App not installed" | the original is still installed (uninstall it), or a split APK was used |
 | `INSTALL_FAILED_USER_RESTRICTED` from `adb install` (Xiaomi/MIUI) | enable Developer options > *Install via USB* and accept the prompt on the phone, then retry |
-| Game closes on start with a `libBaldursGate.so (CTlkTable::CTlkTable()+0)` SIGSEGV backtrace | you used the `v0.1.0-alpha.1` `libInfinityLoader`; use a newer build |
+| Game closes on start with a `libBaldursGate.so (CTlkTable::CTlkTable()+0)` SIGSEGV backtrace | you used the loader of `v0.1.0-alpha.1`; use a newer EEex-Android release |
 | Game closes on start | capture `adb logcat`; report it - this is exactly what the first device test must reveal |
