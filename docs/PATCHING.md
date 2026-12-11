@@ -67,8 +67,8 @@ provides `keytool`.
 
 Use the single APK of a supported build. The easiest way to get the APK files of the games you own is
 [App Manager](https://f-droid.org/en/packages/io.github.muntashirakon.AppManager/) (F-Droid): install it,
-open the game's entry in its app list and use its APK export/share function to save the APK to your
-Downloads folder (exact menu names **(unverified)**; they depend on the App Manager version). Then, in
+open the game's entry in its app list and use its APK export/share function and save the APK somewhere
+Termux can read, such as your Download folder (exact menu names **(unverified)**; they depend on the App Manager version). Then, in
 Termux, copy it to `~/game.apk` (for example `cp ~/storage/downloads/<file>.apk ~/game.apk`, after
 `termux-setup-storage`; the `storage/downloads` link name is **(unverified)**).
 
