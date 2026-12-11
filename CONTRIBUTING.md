@@ -94,3 +94,10 @@ hk and its schema are pinned together: when a flake bump changes hk, update both
 To pin a dependency add an `ignore:` entry with a comment in
 `.github/dependabot.yml`; to keep one PR out of auto-merge add the `no-automerge` label. The NDK /
 build-tools versions are pinned in `flake.nix` and bumped by hand.
+
+## 8. Reporting problems
+
+Open an issue with: game + version, device + Android version + ABI, `adb logcat -s EEex InfinityLoader`
+output. Do not attach game files or your signing key.
+
+**Security problems are different:** never report them in a public issue. Follow [SECURITY.md](SECURITY.md).

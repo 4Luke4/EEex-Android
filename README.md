@@ -70,6 +70,8 @@ nix develop -c hk check --all                 # all linters (same as CI)
 | `tools/` | `patch_apk.py` (user-facing), `games.json`, API/release/lint tooling and tests |
 | `docs/` | patching guide, architecture, decision records |
 
+Found a vulnerability? Report it privately as described in [SECURITY.md](SECURITY.md).
+
 AI-assisted contributors: start at [CLAUDE.md](CLAUDE.md).
 
 ## Legal

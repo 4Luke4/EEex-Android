@@ -30,7 +30,7 @@ nested `CLAUDE.md` of the directory you touch.
 | `.github/` | workflows, Dependabot | [.github/CLAUDE.md](.github/CLAUDE.md) |
 
 Related repo: [InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android) (hook engine).
-Other key files: `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `VERSION`, `flake.nix`, `hk.pkl`.
+Other key files: `README.md`, `SECURITY.md`, `ROADMAP.md`, `CHANGELOG.md`, `VERSION`, `flake.nix`, `hk.pkl`.
 
 ## Quick commands
 
