@@ -13,7 +13,7 @@ the 2.7.3.2 builds do not. The tweak backports that lookup by hooking `CTlkTable
 
 ## Method (reproducible)
 
-From InfinityLoader-Android, inside `nix develop`, with the APKs in its git-ignored `apk/` folder:
+From InfinityLoader-Android, inside `nix develop`, with the APKs in the shared APK folder next to both repositories (`../apk`, or `--apk-dir` / `$GAME_APK_DIR`):
 
 ```sh
 python3 -I tools/analyze_lib.py --abi arm64-v8a --game Gate_2.7 symbols --mangled "<regex>"
