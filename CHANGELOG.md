@@ -10,6 +10,15 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+### Added
+
+- `docs/PATCHING.md`: example Termux file layout; the `dialog.tlk` override procedure (Options -> Data Folder ->
+  `override/dialog.tlk` -> Reload), confirmed working on a real arm64 device with a 2.7.3.2 build.
+
+### Changed
+
+- The repositories are public: release downloads no longer need authentication, and the patching guide says so.
+
 ### Fixed
 
 - Release tooling: pull-request references in generated changelog entries are now clickable links, and a commit

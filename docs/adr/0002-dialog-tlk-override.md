@@ -1,6 +1,6 @@
 # ADR-0002: The `dialog.tlk` override tweak (first tweak, 2.7.3.2 builds)
 
-- **Status:** Proposed. Static analysis, host unit tests and 4-ABI builds, plus one device run: the hook was installed on one device (BG:EE 2.7.3.2, logcat `dialog.tlk override installed`) but loading a user file is **not yet verified**.
+- **Status:** Accepted for arm64-v8a 2.7.3.2. Static analysis, host unit tests and 4-ABI builds, plus device runs: the hook installs (BG:EE 2.7.3.2, logcat `dialog.tlk override installed`) and a modified `override/dialog.tlk` placed in the game's Data Folder (Options -> Data Folder, see below) is **loaded** on a real arm64 device with a 2.7.3.2 build. Other games, `dialogf.tlk` and other ABIs are still unconfirmed.
 - **Date:** 2026-12-09
 - **Deciders:** project maintainer
 - **Relates to:** InfinityLoader-Android ADR-0002 (hook target), ADR-0003 (AArch64 backend), ADR-0004
@@ -61,9 +61,18 @@ python3 -I tools/analyze_lib.py --abi arm64-v8a --game Gate_2.7 disasm --symbol 
 - If `libBaldursGate.so` cannot be found while loading, the first log line says so (the hook target is
   resolved before the gate probe, because NotFound is ambiguous between a missing module and a missing symbol).
 
+## Verified on a device
+
+Procedure (Beamdog's own mechanism for replacing the text, which this tweak makes effective on 2.7.3.2):
+start menu -> **Options -> Data Folder** -> **Select Folder** (the folder used for future exports/imports),
+put the modified file there as `override/dialog.tlk`, press **Reload** (the game quits and restarts). After
+the reload the new or edited strings are displayed. Result: works on one real arm64 Android device with a
+2.7.3.2 build. Not recorded (so not claimed): device model, Android version, which of the four 2.7.3.2 games.
+
 ## Pending (needs a device)
 
-- Value/format of the `dimmGetLanguage()` string; the directory `home:/` maps to on Android.
+- Value/format of the `dimmGetLanguage()` string (and so whether `override/<LANG>/dialog.tlk` is hit; the
+  plain `override/dialog.tlk` fallback is what was exercised); the exact absolute path `home:/` maps to.
 - That `install:/dialog.tlk` is requested only through `AddTlkFile` at the time we hook (the hook installs
   during library load, before `LoadDialogFiles` runs - unobserved).
 - Interaction with the slot-1 alias (fact 5): a failed first candidate sets `slot1 = slot0`; a later
