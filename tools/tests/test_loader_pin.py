@@ -102,7 +102,10 @@ class ResolveTagTests(unittest.TestCase):
 
 
 HEADER = "// SPDX\n//\n// loader.h - the C ABI\n#define IL_ABI_VERSION 2\n"
-VENDORED = "// SPDX\n//\n// VENDORED COPY of the loader header.\n// more banner\n//\n// loader.h - the C ABI\n#define IL_ABI_VERSION 2\n"
+VENDORED = (
+    "// SPDX\n//\n// VENDORED COPY of the loader header.\n// more banner\n//\n"
+    "// loader.h - the C ABI\n#define IL_ABI_VERSION 2\n"
+)
 
 
 class HeaderTests(unittest.TestCase):
