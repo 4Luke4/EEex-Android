@@ -72,7 +72,8 @@ Out of scope:
 ## Verifying a download
 
 Every release ships a `SHA256SUMS` file. Check it (`sha256sum -c SHA256SUMS`) before patching a game; the
-patcher additionally refuses APKs whose SHA-256 is not listed in `tools/games.json`.
+patcher additionally refuses APKs whose SHA-256 is not listed in `tools/games.json` (unless you pass
+`--allow-unverified`).
 
 ## Safe harbour
 
@@ -84,4 +85,4 @@ devices or accounts, no public disclosure before a fix) will not be met with leg
 Never commit secrets, signing keys or game files (the patched APK is signed with *your* key: do not share it, or the key) (the `detect-private-key` hook and `check_no_binaries.sh`
 enforce part of this). Workflows run with least-privilege tokens; keep it that way
 ([.github/CLAUDE.md](.github/CLAUDE.md)). Dependabot keeps GitHub Actions and the Nix flake current, and
-CodeQL scans every pull request.
+CodeQL scans pull requests that change code (documentation-only changes are skipped) and runs weekly.

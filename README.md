@@ -1,6 +1,7 @@
 # EEex-Android
 
 [![CI](https://github.com/4Luke4/EEex-Android/actions/workflows/ci.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/4Luke4/EEex-Android/actions/workflows/codeql.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/codeql.yml)
 [![Commit messages](https://github.com/4Luke4/EEex-Android/actions/workflows/commitlint.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/commitlint.yml)
 [![Release](https://github.com/4Luke4/EEex-Android/actions/workflows/release.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/release.yml)
 ![License: source-available](https://img.shields.io/badge/license-source--available%20(proprietary)-red)
