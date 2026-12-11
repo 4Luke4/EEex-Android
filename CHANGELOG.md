@@ -16,8 +16,8 @@ they drift). While the version is `0.y.z` the public API is not stable.
   `override/dialog.tlk` -> Reload), confirmed working on a real arm64 device with a 2.7.3.2 build.
 
 - `tools/fetch_loader.py` and `tools/loader.lock.json`: the InfinityLoader-Android libraries are pinned (release tag +
-  SHA-256). Starting with the next release they are downloaded, verified and bundled, so EEex-Android is the single
-  download for users; publishing is refused while the lock is `pending`.
+  SHA-256), currently to InfinityLoader-Android `v0.1.0-alpha.2`. Starting with the next release they are downloaded,
+  verified and bundled, so EEex-Android is the single download for users; publishing is refused if the lock is `pending`.
 
 - `SECURITY.md` (private vulnerability reporting policy), CodeQL code scanning (`actions`, `python`, `c-cpp`) and issue
   forms plus a pull request template.

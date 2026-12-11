@@ -1,6 +1,12 @@
 {
   "schema": 1,
   "repository": "4Luke4/InfinityLoader-Android",
-  "status": "pending",
-  "note": "Not pinned yet. Release InfinityLoader-Android with the PROT_EXEC fix (ADR-0005, v0.1.0-alpha.1 crashes the game), then run: python3 tools/fetch_loader.py pin --tag <that tag>"
+  "status": "pinned",
+  "tag": "v0.1.0-alpha.2",
+  "assets": {
+    "libInfinityLoader-arm64-v8a.so": "96d5a7fb405c89f4af1f3cdfa36f0c8f096b97ea452d4ceba1ee91de2ed05885",
+    "libInfinityLoader-armeabi-v7a.so": "3d7d7f13b63973f3c45d661b6f4ac9ff0bb2f1496d278c6e878bc5604256c404",
+    "libInfinityLoader-x86.so": "9feb9c8a60dc62153566754f76a156acc35374d2896378be0cd9c18851eb6800",
+    "libInfinityLoader-x86_64.so": "ec48d7ac9ebc081591b56c1979c20dc2b8ef896ae1b744e05b795c00b0b8930c"
+  }
 }

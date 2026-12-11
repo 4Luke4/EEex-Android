@@ -86,7 +86,7 @@ The patcher needs, per CPU architecture (ABI), one `libEEex-<abi>.so` and one ma
 | Release | Where the loader library comes from |
 | --- | --- |
 | **EEex-Android releases after `v0.1.0-alpha.1`** | **Bundled.** One download from the [EEex-Android releases page](https://github.com/4Luke4/EEex-Android/releases) contains everything, including `libInfinityLoader-<abi>.so` (checked against a pinned SHA-256 when the release is built). |
-| `v0.1.0-alpha.1` | Not bundled, and that loader crashes the game. Take `libInfinityLoader-<abi>.so` from a [InfinityLoader-Android release](https://github.com/4Luke4/InfinityLoader-Android/releases) **newer** than `v0.1.0-alpha.1`. Both repositories publish a file called `SHA256SUMS`: download each release into its own folder, run `sha256sum -c SHA256SUMS` there, then copy the `.so` files together into `~/eeex-libs`. |
+| `v0.1.0-alpha.1` | Not bundled, and that loader crashes the game. Take `libInfinityLoader-<abi>.so` from the [InfinityLoader-Android release](https://github.com/4Luke4/InfinityLoader-Android/releases) `v0.1.0-alpha.2` (or newer). Both repositories publish a file called `SHA256SUMS`: download each release into its own folder, run `sha256sum -c SHA256SUMS` there, then copy the `.so` files together into `~/eeex-libs`. |
 
 > [InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android) is the engine layer of this
 > project. It is **not** meant to be installed on its own; users get it through the EEex-Android release.
