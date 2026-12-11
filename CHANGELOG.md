@@ -10,16 +10,16 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-11
+
 ### Added
 
 - `docs/PATCHING.md`: the Google Play version of Termux is accepted, App Manager (F-Droid) is suggested for exporting the game APKs, and an example Termux file layout is shown; the `dialog.tlk` override procedure (Options -> Data Folder ->
   `override/dialog.tlk` -> Reload), confirmed working on a real arm64 device with a 2.7.3.2 build.
-
 - `tools/loader_pin.py` and `tools/loader.lock.json`: the InfinityLoader-Android source is pinned by git commit,
   currently `v0.1.0-alpha.2`. Starting with the next release the workflow builds that loader from source and bundles it,
   so EEex-Android is the single download for users; publishing is refused if the lock is `pending`, its tag moved, or the
   loader's C ABI header differs from the vendored `include/infinityloader/loader.h`.
-
 - `SECURITY.md` (private vulnerability reporting policy), CodeQL code scanning (`actions`, `python`, `c-cpp`) and issue
   forms plus a pull request template.
 
@@ -58,5 +58,6 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - **BREAKING** Vendored loader C ABI is now version 2 (service table `il_api`); requires an InfinityLoader-Android
   build with ABI 2.
 
-[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/4Luke4/EEex-Android/releases/tag/v0.1.0-alpha.1
