@@ -47,7 +47,12 @@ Any other build is refused unless you pass `--allow-unverified` (at your own ris
 
 ## 3. Prepare Termux
 
-Install [Termux](https://termux.dev) (see its site for the currently recommended source), then:
+Install Termux from either source (both work for this task):
+
+- the [official Google Play Store version](https://play.google.com/store/apps/details?id=com.termux&hl=en), or
+- the builds listed on the [Termux site](https://termux.dev).
+
+Then:
 
 ```sh
 pkg update
@@ -60,10 +65,18 @@ provides `keytool`.
 
 ## 4. Get the game APK
 
-Use the single APK of a supported build. Ways to obtain it from your own device **(unverified in
-Termux)**: `pm path <package>` prints the installed APK path (the package names are in the README);
-copy that file to `~/game.apk`. If your game is installed as split APKs (a list of several paths), this
-patcher cannot use it yet; use an APK exporter that merges them or the standalone APK you purchased.
+Use the single APK of a supported build. The easiest way to get the APK files of the games you own is
+[App Manager](https://f-droid.org/en/packages/io.github.muntashirakon.AppManager/) (F-Droid): install it,
+open the game's entry in its app list and use its APK export/share function to save the APK to your
+Downloads folder (exact menu names **(unverified)**; they depend on the App Manager version). Then, in
+Termux, copy it to `~/game.apk` (for example `cp ~/storage/downloads/<file>.apk ~/game.apk`, after
+`termux-setup-storage`; the `storage/downloads` link name is **(unverified)**).
+
+Alternative **(unverified in Termux)**: `pm path <package>` prints the installed APK path (the package
+names are in the README); copy that file to `~/game.apk`. If your game is installed as split APKs (a list
+of several paths), this patcher cannot use it yet; use the standalone APK you purchased. Check that the
+file is a supported build: `python patch_apk.py --dry-run` (section 6) reports `recognised: <game> <version>`
+or refuses it.
 
 ## 5. Get the libraries
 

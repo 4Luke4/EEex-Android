@@ -12,7 +12,7 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ### Added
 
-- `docs/PATCHING.md`: example Termux file layout; the `dialog.tlk` override procedure (Options -> Data Folder ->
+- `docs/PATCHING.md`: the Google Play version of Termux is accepted, App Manager (F-Droid) is suggested for exporting the game APKs, and an example Termux file layout is shown; the `dialog.tlk` override procedure (Options -> Data Folder ->
   `override/dialog.tlk` -> Reload), confirmed working on a real arm64 device with a 2.7.3.2 build.
 
 - `tools/fetch_loader.py` and `tools/loader.lock.json`: the InfinityLoader-Android libraries are pinned (release tag +
