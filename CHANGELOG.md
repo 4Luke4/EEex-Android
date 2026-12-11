@@ -10,6 +10,12 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+### Fixed
+
+- Release tooling: pull-request references in generated changelog entries are now clickable links, and a commit
+  that already edited `CHANGELOG.md` no longer gets a second, auto-generated entry (the `[0.1.0-alpha.1]` section
+  of this file had such duplicates, now removed).
+
 ## [0.1.0-alpha.1] - 2026-12-09
 
 ### Added
@@ -29,7 +35,6 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - First tweak: `dialog.tlk` override for the 2.7.3.2 builds on arm64-v8a (hooks `CTlkTable::AddTlkFile`; tries
   `home:/override/<LANG>/` then `home:/override/` before the original path). Not installed on builds that already
   implement it (PST). Engine-independent logic with host unit tests (`tools/run_host_tests.sh`); ADR-0002.
-- **BREAKING** **tweak:** dialog.tlk override for 2.7.3.2 builds (arm64-v8a) (#3)
 
 ### Changed
 

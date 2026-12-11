@@ -75,7 +75,11 @@ Scopes: `patcher`, `api`, `lua`, `module`, `ci`, `nix`, `release`, `docs`, `deps
    pre-release series `alpha|beta|rc`) computes the next [SemVer](https://semver.org/spec/v2.0.0.html)
    from the commits, updates `VERSION` + `CHANGELOG.md` and opens a PR; after merging it, run the
    workflow with `mode=publish`. `tools/release.py check` fails CI if `VERSION` and the changelog drift.
-3. Release assets: `libEEex-<abi>.so`, `patch_apk.py`, `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
+3. Changelog entries are generated from Conventional Commit subjects
+   (`feat`, `fix`, `perf`, `refactor`, `revert`, breaking changes; a trailing `(#N)` becomes a PR link). If you want
+   different wording, add a bullet under `## [Unreleased]` in the **same commit**: a commit that edits
+   `CHANGELOG.md` is treated as already documented and gets no generated entry, so nothing is listed twice.
+4. Release assets: `libEEex-<abi>.so`, `patch_apk.py`, `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
 
 ## 7. Dependencies and Dependabot
 
