@@ -9,7 +9,9 @@ name: Release
 #                    drift apart.
 #   2. mode=publish  After that PR is merged: verifies VERSION/CHANGELOG are in sync,
 #                    that CI passed for this exact commit and that the tag does not
-#                    exist, builds libEEex.so for every ABI, refuses to
+#                    exist, checks that the InfinityLoader-Android commit pinned in
+#                    tools/loader.lock.json is still what its tag points to, builds that
+#                    loader and libEEex.so for every ABI, refuses to
 #                    attach any APK/AAB/OBB (LICENSE.md section 4), and creates the
 #                    git tag plus the GitHub (pre-)release.
 #
@@ -142,6 +144,12 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
 
+      # Fail fast and cheaply: before the 8-minute toolchain download, make sure the loader source that
+      # is bundled into this release is pinned, and that its tag was not moved after it was pinned.
+      - name: Verify the pinned InfinityLoader-Android source
+        id: loader
+        run: python3 tools/loader_pin.py verify --github-output "$GITHUB_OUTPUT"
+
       - name: Require a green CI run for this exact commit
         run: |
           set -euo pipefail
@@ -159,6 +167,27 @@ jobs:
       - name: Build and verify all ABIs
         run: nix develop -c tools/build_android.sh
 
+      # The loader is built from the exact pinned commit with ITS OWN pinned toolchain (its flake),
+      # so the library is what InfinityLoader-Android's CI verifies. Nothing is downloaded as a binary.
+      - name: Check out the pinned InfinityLoader-Android commit
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.loader.outputs.repository }}
+          ref: ${{ steps.loader.outputs.commit }}
+          path: loader-src
+          persist-credentials: false
+
+      # The vendored C ABI header (include/infinityloader/loader.h) is the contract between the two
+      # repositories: refuse to bundle a loader whose header differs from the one this module was built against.
+      - name: Check that the loader speaks the ABI this module was built against
+        run: python3 tools/loader_pin.py abi --loader-src loader-src
+
+      # Same nixpkgs revision as this repository's shell, so the toolchain is normally already in the Nix
+      # store. If the two flake.lock files ever drift, a cold loader toolchain can add ~8 minutes here:
+      # that is a slow download, not a hang (the job timeout leaves room for it).
+      - name: Build and verify the loader for all ABIs
+        run: nix develop "path:$PWD/loader-src" -c loader-src/tools/build_android.sh
+
       - name: Collect release assets
         id: assets
         run: |
@@ -166,9 +195,10 @@ jobs:
           mkdir -p dist
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
             cp "build/android/$abi/libEEex.so" "dist/libEEex-$abi.so"
+            cp "loader-src/build/android/$abi/libInfinityLoader.so" "dist/libInfinityLoader-$abi.so"
           done
-          # The patcher and its game manifest are shipped next to the libraries so a
-          # user needs exactly one download (plus the loader libraries, see PATCHING.md).
+          # The patcher, its game manifest and the loader are shipped next to libEEex-<abi>.so,
+          # so a user needs exactly one download (see docs/PATCHING.md).
           cp tools/patch_apk.py tools/games.json dist/
           (cd dist && sha256sum ./* > SHA256SUMS)
           ls -l dist
@@ -179,9 +209,18 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          LOADER_REPO: ${{ steps.loader.outputs.repository }}
+          LOADER_TAG: ${{ steps.loader.outputs.tag }}
+          LOADER_COMMIT: ${{ steps.loader.outputs.commit }}
         run: |
           set -euo pipefail
           python3 tools/release.py notes --version "$VERSION" > "$RUNNER_TEMP/notes.md"
+          {
+            echo
+            echo "---"
+            echo "Bundled loader: [InfinityLoader-Android $LOADER_TAG](https://github.com/$LOADER_REPO/tree/$LOADER_COMMIT)"
+            echo "(commit \`$LOADER_COMMIT\`), built from source by this workflow."
+          } >> "$RUNNER_TEMP/notes.md"
           flags=()
           [[ "$PRERELEASE" == "true" ]] && flags+=(--prerelease)
           gh release create "v$VERSION" dist/* \

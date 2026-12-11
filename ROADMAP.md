@@ -23,12 +23,12 @@ to replace strings without touching game data.
 1. ✅ Locate in `libBaldursGate.so` the code that opens `dialog.tlk`: `CTlkTable::AddTlkFile(int, CString const&)`,
    exported on all four ABIs (no byte pattern needed). Static analysis only; evidence in
    [InfinityLoader-Android ADR-0002](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0002-dialog-tlk-hook-target.md).
-2. ❓ Confirm what `home:/` maps to on Android in these builds. Statically, `CFileView::Open`
+2. 🚧 Confirm what `home:/` maps to on Android in these builds. Device result: a file placed in the folder chosen under *Options -> Data Folder* as `override/dialog.tlk` is loaded (PATCHING.md §9b); the absolute path is still not recorded. Statically, `CFileView::Open`
    opens `home:/X` with a plain `open(2)` on `<GetWriteableDirectory()>X` (ADR-0002 fact 6-7); the concrete
    path needs a device. `install:/` requests go through a separate, not yet analysed helper first (ADR-0002 fact 6).
 3. 🚧 Hook the lookup so that the two override paths are tried first: implemented for arm64-v8a with host unit tests
-   ([ADR-0002](docs/adr/0002-dialog-tlk-override.md)). ✅ The hook installs on a device (BG:EE 2.7.3.2, logcat `dialog.tlk override installed`); ❓ loading a user file is not verified; other ABIs wait for their hook backends.
-4. ⬜ Verify on device with a modified `dialog.tlk` for every 2.7.3.2 game (if the game ships `dialogf.tlk`, override
+   ([ADR-0002](docs/adr/0002-dialog-tlk-override.md)). ✅ The hook installs on a device (BG:EE 2.7.3.2, logcat `dialog.tlk override installed`) and ✅ **a modified `override/dialog.tlk` in the game's Data Folder is loaded** (tested on a real arm64 device, 2.7.3.2 build; procedure in [PATCHING.md §9](docs/PATCHING.md)); other ABIs wait for their hook backends.
+4. 🚧 Repeat the device test of the modified `dialog.tlk` for the other 2.7.3.2 games (only one build is confirmed; if the game ships `dialogf.tlk`, override
    that too). Also add a host test of the replacement's control flow with fake engine function pointers
    (ADR-0002 "Known gaps").
 
@@ -57,6 +57,7 @@ to replace strings without touching game data.
 
 ## Later
 
-- ⬜ `patch_apk.py --download` to fetch libraries from releases (needs public releases or a token).
+- ⬜ `patch_apk.py --download` to fetch libraries from the (public) releases and verify them against `SHA256SUMS`.
+- ⬜ Report newer InfinityLoader-Android releases than the one pinned in `tools/loader.lock.json` (Dependabot cannot see it).
 - ⬜ Optional GUI-less one-liner bootstrap script for Termux.
 - ⬜ Release provenance/attestation, performance budget tests.

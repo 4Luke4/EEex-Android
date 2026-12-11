@@ -4,10 +4,11 @@
 > verifies (v1, v2 and v3 signatures) and whose engine library lists `libEEex.so` as a dependency. A patched
 > Baldur's Gate: EE 2.7.3.2 was installed on **one** arm64 phone (Android 14) and reaches its main menu with
 > the loader and EEex running ([ADR-0005 in InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0005-keep-exec-while-patching.md)).
-> **This needs an InfinityLoader-Android build newer than `v0.1.0-alpha.1`: the released `v0.1.0-alpha.1`
-> loader crashes the game at start-up** (fixed in InfinityLoader-Android ADR-0005). The other four games and
+> **The loader of `v0.1.0-alpha.1` crashes the game at start-up** (fixed in InfinityLoader-Android ADR-0005);
+> use an EEex-Android release newer than `v0.1.0-alpha.1`, which bundles a fixed loader. The other four games and
 > other devices are untested, and the EEex API itself is not implemented, so a
-> patched game currently runs vanilla. Items marked **(unverified)** below have not been confirmed.
+> patched game only gains the first tweak (the `dialog.tlk` override, section 9b, confirmed working on a
+> real arm64 device) and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
 
 ## 1. What this does
 
@@ -46,7 +47,12 @@ Any other build is refused unless you pass `--allow-unverified` (at your own ris
 
 ## 3. Prepare Termux
 
-Install [Termux](https://termux.dev) (see its site for the currently recommended source), then:
+Install Termux from either source (both work for this task):
+
+- the [official Google Play Store version](https://play.google.com/store/apps/details?id=com.termux&hl=en), or
+- the builds listed on the [Termux site](https://termux.dev).
+
+Then:
 
 ```sh
 pkg update
@@ -59,30 +65,69 @@ provides `keytool`.
 
 ## 4. Get the game APK
 
-Use the single APK of a supported build. Ways to obtain it from your own device **(unverified in
-Termux)**: `pm path <package>` prints the installed APK path (the package names are in the README);
-copy that file to `~/game.apk`. If your game is installed as split APKs (a list of several paths), this
-patcher cannot use it yet; use an APK exporter that merges them or the standalone APK you purchased.
+Use the single APK of a supported build. The easiest way to get the APK files of the games you own is
+[App Manager](https://f-droid.org/en/packages/io.github.muntashirakon.AppManager/) (F-Droid): install it,
+open the game's entry in its app list and use its APK export/share function and save the APK somewhere
+Termux can read, such as your Download folder (exact menu names **(unverified)**; they depend on the App Manager version). Then, in
+Termux, copy it to `~/game.apk` (for example `cp ~/storage/downloads/<file>.apk ~/game.apk`, after
+`termux-setup-storage`; the `storage/downloads` link name is **(unverified)**).
+
+Alternative **(unverified in Termux)**: `pm path <package>` prints the installed APK path (the package
+names are in the README); copy that file to `~/game.apk`. If your game is installed as split APKs (a list
+of several paths), this patcher cannot use it yet; use the standalone APK you purchased. Check that the
+file is a supported build: `python patch_apk.py --dry-run` (section 6) reports `recognised: <game> <version>`
+or refuses it.
 
 ## 5. Get the libraries
 
-You need **two** sets of release assets (one library per CPU architecture each):
+The patcher needs, per CPU architecture (ABI), one `libEEex-<abi>.so` and one matching
+`libInfinityLoader-<abi>.so`, plus `patch_apk.py` and `games.json` from the same release.
 
-| From | Files |
-| --- | --- |
-| EEex-Android release | `libEEex-<abi>.so`, `patch_apk.py`, `games.json`, `SHA256SUMS` |
-| InfinityLoader-Android release | `libInfinityLoader-<abi>.so`, `SHA256SUMS` |
+**Everything comes from one place: the [EEex-Android releases page](https://github.com/4Luke4/EEex-Android/releases).**
+Each release after `v0.1.0-alpha.1` contains the loader library, built by the release workflow from the
+InfinityLoader-Android commit recorded in the release notes (and in `tools/loader.lock.json`).
+[InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android) is the engine layer of this project
+and is **not** meant to be installed on its own; its releases after `v0.1.0-alpha.2` carry no downloadable files
+(the older ones still have some: do not use them).
 
-Put them in one directory, e.g. `~/eeex-libs`, and keep `patch_apk.py` and `games.json` together:
+> `v0.1.0-alpha.1` does not bundle the loader and is superseded: the loader that was published for it crashes
+> the game at start-up. Use a newer EEex-Android release.
+
+Download the files of the release for your phone's ABI (`arm64-v8a` for virtually every current phone) into
+the layout below and verify them. Replace `<tag>` by the release you chose:
 
 ```sh
-mkdir -p ~/eeex && cd ~/eeex          # patch_apk.py + games.json here
-mkdir -p ~/eeex-libs                  # the .so files here
-sha256sum -c SHA256SUMS               # run next to each downloaded SHA256SUMS; every line must say OK
+pkg install gh                         # optional downloader (unverified in Termux); a browser works as well
+mkdir -p ~/eeex ~/eeex-libs
+gh release download <tag> -R 4Luke4/EEex-Android -D ~/eeex-libs   # public repository: no login needed
+cd ~/eeex-libs && sha256sum -c SHA256SUMS    # every line must say OK
+mv patch_apk.py games.json ~/eeex/
 ```
 
-> While the repositories are private, release assets need an authenticated download (for example the
-> `gh` CLI, `pkg install gh`, then `gh release download`).
+### Example layout in Termux
+
+After sections 4 and 5 your home directory (`$HOME`, i.e. `/data/data/com.termux/files/home`) looks like
+this. The names are exactly what `patch_apk.py` looks for (`libEEex-<abi>.so` and
+`libInfinityLoader-<abi>.so` in `--libs`); only the parent directories are your choice.
+
+```text
+~                                         # /data/data/com.termux/files/home
+├── game.apk                              # your own Beamdog APK (section 4)            [input]
+├── patched.apk                           # written by patch_apk.py (section 6)          [output]
+├── eeex/                                 # the patcher; the two files must stay together
+│   ├── patch_apk.py
+│   └── games.json
+├── eeex-libs/                            # --libs points here
+│   ├── SHA256SUMS
+│   ├── libEEex-arm64-v8a.so
+│   ├── libInfinityLoader-arm64-v8a.so
+│   └── ...                               # same two files per other ABI (armeabi-v7a, x86, x86_64)
+├── .eeex/                                # created on the first patch; KEEP IT (section 2)
+│   ├── eeex.keystore                     # your signing key
+│   └── eeex.keystore.pass                # its password
+└── storage/                              # created by termux-setup-storage
+    └── downloads -> /storage/emulated/0/Download    # copy patched.apk here to install it (link name (unverified))
+```
 
 ## 6. Patch and sign
 
@@ -130,12 +175,24 @@ Mods that call EEex functions will only work once the corresponding function is 
 
 ## 9b. Replacing game text (`dialog.tlk` override, 2.7.3.2 builds, arm64-v8a)
 
-Once the first tweak is active, the game looks for `override/<LANG>/dialog.tlk` and then
-`override/dialog.tlk` inside the game's writable data directory (the engine's `home:/`) before it falls
-back to its own file; `dialogf.tlk` works the same way. When an override is used, `adb logcat -s EEex` shows
-`dialog.tlk override loaded: <path>`. The exact directory `home:/` maps to on Android, and the value of
-`<LANG>`, are **(unverified)** until the first device test; check the log line for the path actually used.
-The file must be a valid `TLK ` file, otherwise the game silently uses the next candidate.
+**Status: works** on a real arm64 Android device with a 2.7.3.2 build ([ADR-0002](adr/0002-dialog-tlk-override.md)).
+Other games, `dialogf.tlk` and other ABIs are not confirmed yet.
+
+The first tweak backports to the 2.7.3.2 games the `dialog.tlk` override that is exclusive to Planescape:
+Torment: EE (which already has it, so the tweak is not installed there). Steps, as documented by Beamdog
+and confirmed on a 2.7.3.2 build:
+
+1. Start the patched game and, in the start menu after boot, open **Options -> Data Folder**.
+2. Press **Select Folder** and pick the folder to use for future exports/imports.
+3. Put your modified text file in that folder as **`override/dialog.tlk`** (a `override` sub-folder
+   containing `dialog.tlk`). It must be a valid `TLK ` file, otherwise the game silently uses the next
+   candidate.
+4. Press **Reload**: the game quits and reboots.
+5. After the reload the new or edited strings are displayed.
+
+Per-language files in `override/<LANG>/dialog.tlk` are tried first; whether the `<LANG>` value matches your
+language folder is **(unverified)** (only the plain `override/dialog.tlk` is confirmed). With `adb`,
+`adb logcat -s EEex` shows `dialog.tlk override loaded: <path>` and the exact path used.
 
 ## 10. Troubleshooting
 
@@ -146,5 +203,5 @@ The file must be a valid `TLK ` file, otherwise the game silently uses the next 
 | `<lib> is not a arm64-v8a library` | you mixed libraries of different architectures |
 | Android: "App not installed" | the original is still installed (uninstall it), or a split APK was used |
 | `INSTALL_FAILED_USER_RESTRICTED` from `adb install` (Xiaomi/MIUI) | enable Developer options > *Install via USB* and accept the prompt on the phone, then retry |
-| Game closes on start with a `libBaldursGate.so (CTlkTable::CTlkTable()+0)` SIGSEGV backtrace | you used the `v0.1.0-alpha.1` `libInfinityLoader`; use a newer build |
+| Game closes on start with a `libBaldursGate.so (CTlkTable::CTlkTable()+0)` SIGSEGV backtrace | you used the loader of `v0.1.0-alpha.1`; use a newer EEex-Android release |
 | Game closes on start | capture `adb logcat`; report it - this is exactly what the first device test must reveal |

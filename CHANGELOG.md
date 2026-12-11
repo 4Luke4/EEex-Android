@@ -10,6 +10,29 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+### Added
+
+- `docs/PATCHING.md`: the Google Play version of Termux is accepted, App Manager (F-Droid) is suggested for exporting the game APKs, and an example Termux file layout is shown; the `dialog.tlk` override procedure (Options -> Data Folder ->
+  `override/dialog.tlk` -> Reload), confirmed working on a real arm64 device with a 2.7.3.2 build.
+
+- `tools/loader_pin.py` and `tools/loader.lock.json`: the InfinityLoader-Android source is pinned by git commit,
+  currently `v0.1.0-alpha.2`. Starting with the next release the workflow builds that loader from source and bundles it,
+  so EEex-Android is the single download for users; publishing is refused if the lock is `pending`, its tag moved, or the
+  loader's C ABI header differs from the vendored `include/infinityloader/loader.h`.
+
+- `SECURITY.md` (private vulnerability reporting policy), CodeQL code scanning (`actions`, `python`, `c-cpp`) and issue
+  forms plus a pull request template.
+
+### Changed
+
+- The repositories are public: release downloads no longer need authentication, and the patching guide says so.
+
+### Fixed
+
+- Release tooling: pull-request references in generated changelog entries are now clickable links, and a commit
+  that already edited `CHANGELOG.md` no longer gets a second, auto-generated entry (the `[0.1.0-alpha.1]` section
+  of this file had such duplicates, now removed).
+
 ## [0.1.0-alpha.1] - 2026-12-09
 
 ### Added
@@ -29,7 +52,6 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - First tweak: `dialog.tlk` override for the 2.7.3.2 builds on arm64-v8a (hooks `CTlkTable::AddTlkFile`; tries
   `home:/override/<LANG>/` then `home:/override/` before the original path). Not installed on builds that already
   implement it (PST). Engine-independent logic with host unit tests (`tools/run_host_tests.sh`); ADR-0002.
-- **BREAKING** **tweak:** dialog.tlk override for 2.7.3.2 builds (arm64-v8a) (#3)
 
 ### Changed
 

@@ -3,6 +3,14 @@
 - Same CI design as InfinityLoader-Android: change detection, timeouts, cancel-in-progress, cached Nix
   toolchain via `actions/setup-nix`, single required check `CI passed`, actionable `::error` annotations.
 - `release.yml`: two-step (prepare PR → publish). Assets are `libEEex-<abi>.so`, `patch_apk.py`,
-  `games.json`, `SHA256SUMS`; the asset guard rejects APK/AAB/OBB. Never upload binaries as CI artifacts.
+  `games.json`, `libInfinityLoader-<abi>.so` (built from the commit pinned in `tools/loader.lock.json`, verified by
+  `tools/loader_pin.py verify`, never downloaded as a binary), `SHA256SUMS`; the asset guard rejects APK/AAB/OBB. Never upload binaries as CI artifacts.
 - Dependabot: only ecosystems on GitHub's supported list; pinned deps go in `ignore:` with a reason.
 - Run `actionlint` (via `hk check --all`) after any workflow change.
+- `codeql.yml`: advanced CodeQL setup (actions + python without a build, c-cpp via the real arm64-v8a NDK build under
+  Nix). Code-scanning *default setup* must stay off or uploads are rejected. When CI is green but CodeQL c-cpp reports
+  "no source code seen", the compiler was not traced: fix the build step, do not weaken the analysis.
+  `dependabot-automerge.yml` lists `CodeQL` in its `workflow_run` trigger so the last workflow to finish merges.
+- `ISSUE_TEMPLATE/` (bug report + feature request forms, `config.yml` disables blank issues and routes security reports to the private form) and
+  `PULL_REQUEST_TEMPLATE.md` (Conventional-title reminder, verification, clean-room checklist). Keep the dropdown of game builds in
+  sync with `README.md` / `tools/games.json`.

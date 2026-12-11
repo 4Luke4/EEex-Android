@@ -75,7 +75,15 @@ Scopes: `patcher`, `api`, `lua`, `module`, `ci`, `nix`, `release`, `docs`, `deps
    pre-release series `alpha|beta|rc`) computes the next [SemVer](https://semver.org/spec/v2.0.0.html)
    from the commits, updates `VERSION` + `CHANGELOG.md` and opens a PR; after merging it, run the
    workflow with `mode=publish`. `tools/release.py check` fails CI if `VERSION` and the changelog drift.
-3. Release assets: `libEEex-<abi>.so`, `patch_apk.py`, `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
+3. Changelog entries are generated from Conventional Commit subjects
+   (`feat`, `fix`, `perf`, `refactor`, `revert`, breaking changes; a trailing `(#N)` becomes a PR link). If you want
+   different wording, add a bullet under `## [Unreleased]` in the **same pull request**. Pull requests are
+   squash-merged, so the PR becomes one commit, and a commit that edits `CHANGELOG.md` is treated as already
+   documented: it gets **no** generated entry. Hand-written bullets must therefore cover everything user-facing in
+   that PR, otherwise it is missing from the release notes.
+4. Release assets: `libEEex-<abi>.so`, `libInfinityLoader-<abi>.so` (built from the commit pinned in
+   `tools/loader.lock.json`; bump it with `python3 tools/loader_pin.py pin --tag <loader tag>` in a reviewed PR), `patch_apk.py`,
+   `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
 
 ## 7. Dependencies and Dependabot
 
@@ -90,3 +98,10 @@ hk and its schema are pinned together: when a flake bump changes hk, update both
 To pin a dependency add an `ignore:` entry with a comment in
 `.github/dependabot.yml`; to keep one PR out of auto-merge add the `no-automerge` label. The NDK /
 build-tools versions are pinned in `flake.nix` and bumped by hand.
+
+## 8. Reporting problems
+
+Use the issue forms (*Issues → New issue*), which ask for: game + version, device + Android version + ABI, `adb logcat -s EEex InfinityLoader`
+output. Do not attach game files or your signing key.
+
+**Security problems are different:** never report them in a public issue. Follow [SECURITY.md](SECURITY.md).

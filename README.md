@@ -1,6 +1,7 @@
 # EEex-Android
 
 [![CI](https://github.com/4Luke4/EEex-Android/actions/workflows/ci.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/4Luke4/EEex-Android/actions/workflows/codeql.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/codeql.yml)
 [![Commit messages](https://github.com/4Luke4/EEex-Android/actions/workflows/commitlint.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/commitlint.yml)
 [![Release](https://github.com/4Luke4/EEex-Android/actions/workflows/release.yml/badge.svg)](https://github.com/4Luke4/EEex-Android/actions/workflows/release.yml)
 ![License: source-available](https://img.shields.io/badge/license-source--available%20(proprietary)-red)
@@ -13,8 +14,8 @@
 
 > **Status: early scaffold - the EEex Lua API is not implemented yet.** What exists: the APK
 > patcher/re-signer, the API compatibility registry, CI and release automation, and the first tweak (the
-> `dialog.tlk` override for 2.7.3.2 builds on arm64-v8a). Otherwise a patched game runs vanilla and logs
-> that the Lua API is not implemented. Tested on one device only (BG:EE 2.7.3.2, arm64): with an InfinityLoader-Android build newer than `v0.1.0-alpha.1` (the released alpha crashes the game) it starts and reaches the main menu. See [ROADMAP.md](ROADMAP.md).
+> `dialog.tlk` override for 2.7.3.2 builds on arm64-v8a, confirmed working on a real arm64 device). Otherwise a patched game runs vanilla and logs
+> that the Lua API is not implemented. Tested on one device only (arm64): with a fixed loader (the `v0.1.0-alpha.1` loader crashes the game; later releases bundle the fixed one) it starts and reaches the main menu. See [ROADMAP.md](ROADMAP.md).
 
 EEex-Android is an **original, native Android implementation of the EEex Lua API** for Beamdog's
 Enhanced Edition games, so that existing [WeiDU](https://weidu.org) mods that call `EEex_*` functions
@@ -69,6 +70,8 @@ nix develop -c hk check --all                 # all linters (same as CI)
 | `api/` | Lua API compatibility registry |
 | `tools/` | `patch_apk.py` (user-facing), `games.json`, API/release/lint tooling and tests |
 | `docs/` | patching guide, architecture, decision records |
+
+Found a vulnerability? Report it privately as described in [SECURITY.md](SECURITY.md).
 
 AI-assisted contributors: start at [CLAUDE.md](CLAUDE.md).
 
