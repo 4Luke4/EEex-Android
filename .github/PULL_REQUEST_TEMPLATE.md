@@ -26,5 +26,5 @@
 - [ ] No game files, keys or secrets committed (APK/AAB/OBB, keystores)
 - [ ] Lua API names/parameters unchanged (`api/eeex_api.json` is the contract); `python3 tools/check_api.py` passes
 - [ ] Docs updated (`docs/`, ADRs with *Verified*/*Pending* sections) and unverified claims labelled
-- [ ] Changelog: entries are generated from commit subjects; if I edited `CHANGELOG.md` by hand, I did it in the same commit as the change
+- [ ] Changelog: entries are generated from commit subjects; if I edited `CHANGELOG.md` by hand in this PR (squash-merged = one commit), my bullets cover everything user-facing, because the generated entry is then skipped
 - [ ] New or changed source files carry educational comments (what and why)

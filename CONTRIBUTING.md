@@ -77,8 +77,10 @@ Scopes: `patcher`, `api`, `lua`, `module`, `ci`, `nix`, `release`, `docs`, `deps
    workflow with `mode=publish`. `tools/release.py check` fails CI if `VERSION` and the changelog drift.
 3. Changelog entries are generated from Conventional Commit subjects
    (`feat`, `fix`, `perf`, `refactor`, `revert`, breaking changes; a trailing `(#N)` becomes a PR link). If you want
-   different wording, add a bullet under `## [Unreleased]` in the **same commit**: a commit that edits
-   `CHANGELOG.md` is treated as already documented and gets no generated entry, so nothing is listed twice.
+   different wording, add a bullet under `## [Unreleased]` in the **same pull request**. Pull requests are
+   squash-merged, so the PR becomes one commit, and a commit that edits `CHANGELOG.md` is treated as already
+   documented: it gets **no** generated entry. Hand-written bullets must therefore cover everything user-facing in
+   that PR, otherwise it is missing from the release notes.
 4. Release assets: `libEEex-<abi>.so`, the pinned `libInfinityLoader-<abi>.so` (see `tools/loader.lock.json`;
    bump it with `python3 tools/fetch_loader.py pin --tag <loader tag>` in a reviewed PR), `patch_apk.py`,
    `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
@@ -99,7 +101,7 @@ build-tools versions are pinned in `flake.nix` and bumped by hand.
 
 ## 8. Reporting problems
 
-Open an issue with: game + version, device + Android version + ABI, `adb logcat -s EEex InfinityLoader`
+Use the issue forms (*Issues → New issue*), which ask for: game + version, device + Android version + ABI, `adb logcat -s EEex InfinityLoader`
 output. Do not attach game files or your signing key.
 
 **Security problems are different:** never report them in a public issue. Follow [SECURITY.md](SECURITY.md).

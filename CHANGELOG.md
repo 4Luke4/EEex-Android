@@ -19,6 +19,9 @@ they drift). While the version is `0.y.z` the public API is not stable.
   SHA-256). Starting with the next release they are downloaded, verified and bundled, so EEex-Android is the single
   download for users; publishing is refused while the lock is `pending`.
 
+- `SECURITY.md` (private vulnerability reporting policy), CodeQL code scanning (`actions`, `python`, `c-cpp`) and issue
+  forms plus a pull request template.
+
 ### Changed
 
 - The repositories are public: release downloads no longer need authentication, and the patching guide says so.
