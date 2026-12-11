@@ -17,7 +17,8 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 - `tools/loader_pin.py` and `tools/loader.lock.json`: the InfinityLoader-Android source is pinned by git commit,
   currently `v0.1.0-alpha.2`. Starting with the next release the workflow builds that loader from source and bundles it,
-  so EEex-Android is the single download for users; publishing is refused if the lock is `pending` or its tag moved.
+  so EEex-Android is the single download for users; publishing is refused if the lock is `pending`, its tag moved, or the
+  loader's C ABI header differs from the vendored `include/infinityloader/loader.h`.
 
 - `SECURITY.md` (private vulnerability reporting policy), CodeQL code scanning (`actions`, `python`, `c-cpp`) and issue
   forms plus a pull request template.

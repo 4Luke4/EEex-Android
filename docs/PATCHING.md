@@ -87,10 +87,11 @@ The patcher needs, per CPU architecture (ABI), one `libEEex-<abi>.so` and one ma
 Each release after `v0.1.0-alpha.1` contains the loader library, built by the release workflow from the
 InfinityLoader-Android commit recorded in the release notes (and in `tools/loader.lock.json`).
 [InfinityLoader-Android](https://github.com/4Luke4/InfinityLoader-Android) is the engine layer of this project
-and is **not** meant to be installed on its own; its releases carry no downloadable files.
+and is **not** meant to be installed on its own; its releases after `v0.1.0-alpha.2` carry no downloadable files
+(the older ones still have some: do not use them).
 
-> `v0.1.0-alpha.1` did not bundle the loader and is **not usable**: the loader it needed crashes the game
-> at start-up. Use a newer release.
+> `v0.1.0-alpha.1` does not bundle the loader and is superseded: the loader that was published for it crashes
+> the game at start-up. Use a newer EEex-Android release.
 
 Download the files of the release for your phone's ABI (`arm64-v8a` for virtually every current phone) into
 the layout below and verify them. Replace `<tag>` by the release you chose:

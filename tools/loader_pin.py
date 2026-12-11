@@ -22,6 +22,10 @@ check
 pin --tag vX.Y.Z[-pre.N]
     Resolve the tag to its commit on the loader repository and write the lock file. Review the
     diff before committing it.
+abi --loader-src DIR
+    Fail unless ``include/infinityloader/loader.h`` here equals the loader's header in DIR (ignoring the
+    "vendored copy" banner): the bundled loader must speak the ABI this module was built against.
+    ``pin`` and ``verify`` perform the same comparison on the header downloaded at the pinned commit.
 verify [--github-output FILE]
     Release gate: the lock must be ``pinned`` and the tag must still point at the pinned commit
     (detects a moved or deleted tag). Prints, and optionally appends to FILE, ``KEY=VALUE`` lines.
@@ -34,6 +38,8 @@ import json
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,6 +54,8 @@ TAG_RE = re.compile(
 )
 REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 GIT_TIMEOUT_SECONDS = 60
+HEADER_PATH = "include/infinityloader/loader.h"
+VENDORED_HEADER = ROOT / HEADER_PATH
 
 
 class LoaderError(Exception):
@@ -121,6 +129,43 @@ def resolve_tag(repository: str, tag: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# ABI contract
+# --------------------------------------------------------------------------- #
+def normalize_header(text: str) -> str:
+    """Drop the banner that marks EEex-Android's header as a vendored copy (up to its closing ``//`` line)."""
+    kept, skipping = [], False
+    for line in text.splitlines():
+        if line.startswith("// VENDORED COPY"):
+            skipping = True
+        if skipping:
+            skipping = line != "//"
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def check_header(loader_header: str, repository: str, commit: str) -> None:
+    """The vendored C ABI header must equal the loader's at the pinned commit (the contract between the two)."""
+    vendored = VENDORED_HEADER.read_text(encoding="utf-8")
+    if normalize_header(vendored) != normalize_header(loader_header):
+        raise LoaderError(
+            f"{HEADER_PATH} differs between this repository (vendored copy) and {repository} at {commit}. The "
+            "bundled loader would not speak the ABI this module was built against: update the vendored header in a "
+            "`feat!` commit (and bump what the module requires) before pinning this loader."
+        )
+
+
+def fetch_header(repository: str, commit: str) -> str:
+    """Download the loader's header at ``commit`` (text only; nothing executable is fetched)."""
+    url = f"https://raw.githubusercontent.com/{repository}/{commit}/{HEADER_PATH}"
+    try:
+        with urllib.request.urlopen(url, timeout=GIT_TIMEOUT_SECONDS) as response:  # noqa: S310 (fixed https URL)
+            return response.read(1_000_000).decode("utf-8")
+    except (urllib.error.URLError, TimeoutError, UnicodeDecodeError) as err:
+        raise LoaderError(f"could not download {url}: {err}") from None
+
+
+# --------------------------------------------------------------------------- #
 # Commands
 # --------------------------------------------------------------------------- #
 def cmd_check(_args: argparse.Namespace) -> int:
@@ -137,6 +182,7 @@ def cmd_pin(args: argparse.Namespace) -> int:
         raise LoaderError(f"--tag must be a SemVer git tag like v0.1.0-alpha.2, got {args.tag!r}")
     repository = load_lock()["repository"]
     commit = resolve_tag(repository, args.tag)
+    check_header(fetch_header(repository, commit), repository, commit)
     lock = {"schema": SCHEMA, "repository": repository, "status": "pinned", "tag": args.tag, "commit": commit}
     LOCK_FILE.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
     load_lock()  # re-validate what was written
@@ -153,12 +199,27 @@ def cmd_verify(args: argparse.Namespace) -> int:
             f"tag {lock['tag']} of {lock['repository']} now points at {current}, but loader.lock.json pins "
             f"{lock['commit']}. The tag was moved after it was pinned: do NOT publish; investigate."
         )
+    check_header(fetch_header(lock["repository"], lock["commit"]), lock["repository"], lock["commit"])
     lines = [f"repository={lock['repository']}", f"tag={lock['tag']}", f"commit={lock['commit']}"]
     print("\n".join(lines))
     if args.github_output:
         # Written to a file (not stdout) so a failure's ::error annotation can never end up in it.
         with open(args.github_output, "a", encoding="utf-8") as out:
             out.write("\n".join(lines) + "\n")
+    return 0
+
+
+def cmd_abi(args: argparse.Namespace) -> int:
+    """Compare the vendored header with the checked-out loader source (release workflow, after checkout)."""
+    lock = load_lock()
+    require_pinned(lock)
+    header = Path(args.loader_src) / HEADER_PATH
+    try:
+        text = header.read_text(encoding="utf-8")
+    except OSError as err:
+        raise LoaderError(f"cannot read {header}: {err}") from None
+    check_header(text, lock["repository"], lock["commit"])
+    print(f"ok: {HEADER_PATH} matches the loader source at {lock['commit'][:12]}")
     return 0
 
 
@@ -172,6 +233,9 @@ def build_parser() -> argparse.ArgumentParser:
     verify = sub.add_parser("verify", help="release gate: pinned, and the tag still points at the pinned commit")
     verify.add_argument("--github-output", help="also append KEY=VALUE lines to this file ($GITHUB_OUTPUT)")
     verify.set_defaults(func=cmd_verify)
+    abi = sub.add_parser("abi", help="check the vendored C ABI header against a checked-out loader source tree")
+    abi.add_argument("--loader-src", required=True)
+    abi.set_defaults(func=cmd_abi)
     return parser
 
 

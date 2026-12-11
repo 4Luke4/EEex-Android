@@ -101,11 +101,43 @@ class ResolveTagTests(unittest.TestCase):
             self.run_resolve("", returncode=128)
 
 
+HEADER = "// SPDX\n//\n// loader.h - the C ABI\n#define IL_ABI_VERSION 2\n"
+VENDORED = "// SPDX\n//\n// VENDORED COPY of the loader header.\n// more banner\n//\n// loader.h - the C ABI\n#define IL_ABI_VERSION 2\n"
+
+
+class HeaderTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "loader.h"
+        path.write_text(VENDORED)
+        patcher = unittest.mock.patch.object(lp, "VENDORED_HEADER", path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_banner_is_ignored(self):
+        lp.check_header(HEADER, "o/r", COMMIT)
+
+    def test_abi_change_is_refused(self):
+        with self.assertRaisesRegex(lp.LoaderError, "feat!"):
+            lp.check_header(HEADER.replace("ABI_VERSION 2", "ABI_VERSION 3"), "o/r", COMMIT)
+
+    def test_any_other_difference_is_refused_too(self):
+        with self.assertRaises(lp.LoaderError):
+            lp.check_header(HEADER + "int extra;\n", "o/r", COMMIT)
+
+    def test_repository_vendored_header_has_a_banner_that_normalizes_away(self):
+        real = Path(lp.__file__).resolve().parent.parent / lp.HEADER_PATH
+        self.assertNotIn("VENDORED", lp.normalize_header(real.read_text()))
+
+
 class CommandTests(LockFileCase):
     def test_pin_writes_a_valid_lock(self):
         self.write({"schema": lp.SCHEMA, "repository": "o/r", "status": "pending"})
         with (
             unittest.mock.patch.object(lp, "resolve_tag", return_value=COMMIT),
+            unittest.mock.patch.object(lp, "fetch_header"),
+            unittest.mock.patch.object(lp, "check_header"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             lp.cmd_pin(unittest.mock.Mock(tag="v0.2.0"))
@@ -119,12 +151,19 @@ class CommandTests(LockFileCase):
     def test_verify_prints_outputs_when_the_tag_is_unchanged(self):
         self.write(pinned_lock())
         out = io.StringIO()
-        with unittest.mock.patch.object(lp, "resolve_tag", return_value=COMMIT), contextlib.redirect_stdout(out):
+        with (
+            unittest.mock.patch.object(lp, "resolve_tag", return_value=COMMIT),
+            unittest.mock.patch.object(lp, "fetch_header"),
+            unittest.mock.patch.object(lp, "check_header"),
+            contextlib.redirect_stdout(out),
+        ):
             lp.cmd_verify(unittest.mock.Mock(github_output=None))
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "out"
             with (
                 unittest.mock.patch.object(lp, "resolve_tag", return_value=COMMIT),
+                unittest.mock.patch.object(lp, "fetch_header"),
+                unittest.mock.patch.object(lp, "check_header"),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 lp.cmd_verify(unittest.mock.Mock(github_output=str(target)))
