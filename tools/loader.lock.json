@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "repository": "4Luke4/InfinityLoader-Android",
+  "status": "pending",
+  "note": "Not pinned yet. Release InfinityLoader-Android with the PROT_EXEC fix (ADR-0005, v0.1.0-alpha.1 crashes the game), then run: python3 tools/fetch_loader.py pin --tag <that tag>"
+}

@@ -113,6 +113,9 @@ jobs:
       - name: VERSION / CHANGELOG are in sync
         run: nix develop -c python3 tools/release.py check
 
+      - name: Loader pin (tools/loader.lock.json) is well-formed
+        run: nix develop -c python3 tools/fetch_loader.py check
+
       - name: Build libEEex.so for every ABI and verify it
         run: nix develop -c tools/build_android.sh
 

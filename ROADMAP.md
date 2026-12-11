@@ -58,5 +58,6 @@ to replace strings without touching game data.
 ## Later
 
 - ⬜ `patch_apk.py --download` to fetch libraries from the (public) releases and verify them against `SHA256SUMS`.
+- ⬜ Report newer InfinityLoader-Android releases than the one pinned in `tools/loader.lock.json` (Dependabot cannot see it).
 - ⬜ Optional GUI-less one-liner bootstrap script for Termux.
 - ⬜ Release provenance/attestation, performance budget tests.

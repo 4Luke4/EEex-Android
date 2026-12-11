@@ -79,7 +79,9 @@ Scopes: `patcher`, `api`, `lua`, `module`, `ci`, `nix`, `release`, `docs`, `deps
    (`feat`, `fix`, `perf`, `refactor`, `revert`, breaking changes; a trailing `(#N)` becomes a PR link). If you want
    different wording, add a bullet under `## [Unreleased]` in the **same commit**: a commit that edits
    `CHANGELOG.md` is treated as already documented and gets no generated entry, so nothing is listed twice.
-4. Release assets: `libEEex-<abi>.so`, `patch_apk.py`, `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
+4. Release assets: `libEEex-<abi>.so`, the pinned `libInfinityLoader-<abi>.so` (see `tools/loader.lock.json`;
+   bump it with `python3 tools/fetch_loader.py pin --tag <loader tag>` in a reviewed PR), `patch_apk.py`,
+   `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
 
 ## 7. Dependencies and Dependabot
 

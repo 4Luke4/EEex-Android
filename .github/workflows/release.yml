@@ -9,7 +9,8 @@ name: Release
 #                    drift apart.
 #   2. mode=publish  After that PR is merged: verifies VERSION/CHANGELOG are in sync,
 #                    that CI passed for this exact commit and that the tag does not
-#                    exist, builds libEEex.so for every ABI, refuses to
+#                    exist, downloads the pinned libInfinityLoader-<abi>.so files and verifies their
+#                    SHA-256 (tools/loader.lock.json), builds libEEex.so for every ABI, refuses to
 #                    attach any APK/AAB/OBB (LICENSE.md section 4), and creates the
 #                    git tag plus the GitHub (pre-)release.
 #
@@ -142,6 +143,11 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
 
+      # Fail fast and cheaply: before the 8-minute toolchain download, make sure the loader libraries
+      # that are bundled into this release are pinned and still match their pinned SHA-256.
+      - name: Fetch and verify the pinned InfinityLoader-Android libraries
+        run: python3 tools/fetch_loader.py fetch --dest dist
+
       - name: Require a green CI run for this exact commit
         run: |
           set -euo pipefail
@@ -163,12 +169,12 @@ jobs:
         id: assets
         run: |
           set -euo pipefail
-          mkdir -p dist
+          mkdir -p dist # already holds the verified libInfinityLoader-<abi>.so files
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
             cp "build/android/$abi/libEEex.so" "dist/libEEex-$abi.so"
           done
-          # The patcher and its game manifest are shipped next to the libraries so a
-          # user needs exactly one download (plus the loader libraries, see PATCHING.md).
+          # The patcher, its game manifest and the pinned loader libraries are shipped next to
+          # libEEex-<abi>.so, so a user needs exactly one download (see docs/PATCHING.md).
           cp tools/patch_apk.py tools/games.json dist/
           (cd dist && sha256sum ./* > SHA256SUMS)
           ls -l dist

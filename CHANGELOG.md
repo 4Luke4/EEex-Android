@@ -15,6 +15,10 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - `docs/PATCHING.md`: example Termux file layout; the `dialog.tlk` override procedure (Options -> Data Folder ->
   `override/dialog.tlk` -> Reload), confirmed working on a real arm64 device with a 2.7.3.2 build.
 
+- `tools/fetch_loader.py` and `tools/loader.lock.json`: the InfinityLoader-Android libraries are pinned (release tag +
+  SHA-256). Starting with the next release they are downloaded, verified and bundled, so EEex-Android is the single
+  download for users; publishing is refused while the lock is `pending`.
+
 ### Changed
 
 - The repositories are public: release downloads no longer need authentication, and the patching guide says so.

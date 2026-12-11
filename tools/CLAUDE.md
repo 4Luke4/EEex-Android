@@ -5,6 +5,10 @@
   Changing behaviour requires updating `docs/PATCHING.md` and `tests/test_patch_apk.py`.
 - `games.json`: supported builds; hashes/package names/version codes come from analysed APKs. Add a
   build only after analysing the real APK (never copy values from memory).
+- `fetch_loader.py` + `loader.lock.json`: pin (tag + SHA-256) of the InfinityLoader-Android release whose libraries the
+  EEex release bundles. `fetch` verifies, `pin` writes the lock (cross-checked with the loader release's SHA256SUMS),
+  `check` is a CI step. The lock is `pending` until a loader release with the needed fixes exists; the release
+  workflow refuses to publish while pending. Tests: `tests/test_fetch_loader.py` (no network).
 - `extract_api.py` / `check_api.py`: registry generation and validation (see `api/CLAUDE.md`).
 - `release.py`, `commitlint.py`: identical copies of the InfinityLoader-Android tools; keep both repos in
   sync. `build_android.sh`, `verify_android_lib.sh`: 4-ABI build + structural checks.
