@@ -90,7 +90,8 @@ def require_pinned(lock: dict) -> None:
     if lock["status"] != "pinned":
         raise LoaderError(
             "the loader source is not pinned, so there is nothing safe to build and bundle. Run "
-            "`python3 tools/loader_pin.py pin --tag <InfinityLoader-Android release tag>`, review the diff and merge it."
+            "`python3 tools/loader_pin.py pin --tag <InfinityLoader-Android release tag>`, "
+            "review the diff and merge it."
         )
 
 

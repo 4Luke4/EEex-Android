@@ -104,7 +104,10 @@ class ResolveTagTests(unittest.TestCase):
 class CommandTests(LockFileCase):
     def test_pin_writes_a_valid_lock(self):
         self.write({"schema": lp.SCHEMA, "repository": "o/r", "status": "pending"})
-        with unittest.mock.patch.object(lp, "resolve_tag", return_value=COMMIT), contextlib.redirect_stdout(io.StringIO()):
+        with (
+            unittest.mock.patch.object(lp, "resolve_tag", return_value=COMMIT),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             lp.cmd_pin(unittest.mock.Mock(tag="v0.2.0"))
         lock = lp.load_lock()
         self.assertEqual((lock["status"], lock["tag"], lock["commit"]), ("pinned", "v0.2.0", COMMIT))
@@ -120,14 +123,20 @@ class CommandTests(LockFileCase):
             lp.cmd_verify(unittest.mock.Mock(github_output=None))
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "out"
-            with unittest.mock.patch.object(lp, "resolve_tag", return_value=COMMIT), contextlib.redirect_stdout(io.StringIO()):
+            with (
+                unittest.mock.patch.object(lp, "resolve_tag", return_value=COMMIT),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
                 lp.cmd_verify(unittest.mock.Mock(github_output=str(target)))
             self.assertEqual(target.read_text().split(), out.getvalue().split())
         self.assertEqual(out.getvalue().split(), ["repository=owner/repo", "tag=v0.2.0-alpha.1", f"commit={COMMIT}"])
 
     def test_verify_refuses_a_moved_tag(self):
         self.write(pinned_lock())
-        with unittest.mock.patch.object(lp, "resolve_tag", return_value=OTHER), self.assertRaisesRegex(lp.LoaderError, "moved"):
+        with (
+            unittest.mock.patch.object(lp, "resolve_tag", return_value=OTHER),
+            self.assertRaisesRegex(lp.LoaderError, "moved"),
+        ):
             lp.cmd_verify(unittest.mock.Mock(github_output=None))
 
     def test_verify_refuses_a_pending_lock(self):
