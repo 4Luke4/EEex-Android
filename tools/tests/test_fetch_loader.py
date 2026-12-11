@@ -5,8 +5,8 @@ import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -76,10 +76,10 @@ class FetchTests(unittest.TestCase):
             lock_path.write_text(json.dumps(lock))
             dest = Path(tmp) / "dist"
             with (
-                mock.patch.object(fl, "LOCK_FILE", lock_path),
-                mock.patch.object(fl, "download", side_effect=lambda _r, _t, name: payloads[name]),
+                unittest.mock.patch.object(fl, "LOCK_FILE", lock_path),
+                unittest.mock.patch.object(fl, "download", side_effect=lambda _r, _t, name: payloads[name]),
             ):
-                code = fl.cmd_fetch(mock.Mock(dest=str(dest)))
+                code = fl.cmd_fetch(unittest.mock.Mock(dest=str(dest)))
                 return code, sorted(p.name for p in dest.iterdir())
 
     def test_fetch_verifies_and_writes_every_library(self):
@@ -103,11 +103,11 @@ class PinTests(unittest.TestCase):
             lock_path = Path(tmp) / "loader.lock.json"
             lock_path.write_text(json.dumps({"schema": 1, "repository": "o/r", "status": "pending"}))
             with (
-                mock.patch.object(fl, "LOCK_FILE", lock_path),
-                mock.patch.object(fl, "download", side_effect=lambda _r, _t, name: payloads[name]),
+                unittest.mock.patch.object(fl, "LOCK_FILE", lock_path),
+                unittest.mock.patch.object(fl, "download", side_effect=lambda _r, _t, name: payloads[name]),
                 self.assertRaisesRegex(fl.LoaderError, "Do not pin"),
             ):
-                fl.cmd_pin(mock.Mock(tag="v0.2.0"))
+                fl.cmd_pin(unittest.mock.Mock(tag="v0.2.0"))
             self.assertIn("pending", lock_path.read_text())
 
     def test_pin_writes_a_valid_lock(self):
@@ -119,16 +119,16 @@ class PinTests(unittest.TestCase):
             lock_path = Path(tmp) / "loader.lock.json"
             lock_path.write_text(json.dumps({"schema": 1, "repository": "o/r", "status": "pending"}))
             with (
-                mock.patch.object(fl, "LOCK_FILE", lock_path),
-                mock.patch.object(fl, "download", side_effect=lambda _r, _t, name: payloads[name]),
+                unittest.mock.patch.object(fl, "LOCK_FILE", lock_path),
+                unittest.mock.patch.object(fl, "download", side_effect=lambda _r, _t, name: payloads[name]),
             ):
-                fl.cmd_pin(mock.Mock(tag="v0.2.0"))
+                fl.cmd_pin(unittest.mock.Mock(tag="v0.2.0"))
                 lock = fl.load_lock(lock_path)
             self.assertEqual((lock["status"], lock["tag"]), ("pinned", "v0.2.0"))
 
     def test_bad_tag_is_rejected_before_any_download(self):
         with self.assertRaisesRegex(fl.LoaderError, "SemVer git tag"):
-            fl.cmd_pin(mock.Mock(tag="main"))
+            fl.cmd_pin(unittest.mock.Mock(tag="main"))
 
 
 if __name__ == "__main__":
