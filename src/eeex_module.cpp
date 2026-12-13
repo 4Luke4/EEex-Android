@@ -19,9 +19,9 @@
 
 #include <cstdint>
 
+#include "desktop_input.h"
 #include "infinityloader/loader.h"
 #include "tlk_override.h"
-#include "touch_ui_override.h"
 #include "version.h"
 
 namespace {
@@ -47,10 +47,10 @@ int32_t eeex_init(const il_host_info* host) {
     }
     __android_log_print(ANDROID_LOG_WARN, kTag, "EEex Lua API is not implemented yet");
 
-    // Experiment (off unless `debug.eeex.touch_ui` is "off"): its outcome never changes the
-    // module's result, because the dialog.tlk tweak below is the module's real job; every outcome
-    // is logged.
-    (void)eeex::touchui::install_touch_ui_override(host);
+    // External mouse/keyboard support (mode touch/desktop/auto, see input_mode.h). Its outcome
+    // never changes the module's result, because the dialog.tlk tweak below is the module's
+    // established job; every outcome is logged.
+    (void)eeex::input::install_desktop_input(host);
 
     switch (eeex::tlk::install_tlk_override(host)) {
         case eeex::tlk::InstallResult::Installed:

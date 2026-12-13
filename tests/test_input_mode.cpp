@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
+//
+// Host unit tests for the desktop-input decision logic (src/input_mode.*).
+#include <cstring>
+#include <initializer_list>
+
+#include "check.h"
+#include "input_mode.h"
+
+using namespace eeex::input;
+
+namespace {
+
+Lookup config(const char* text, Mode* out) {
+    return parse_config(text, std::strlen(text), out);
+}
+
+void test_mode_values() {
+    Mode m = Mode::Touch;
+    CHECK(parse_mode_value("desktop", &m) && m == Mode::Desktop);
+    CHECK(parse_mode_value("touch", &m) && m == Mode::Touch);
+    CHECK(parse_mode_value("auto", &m) && m == Mode::Auto);
+    // Exact, case-sensitive: near misses are invalid, never a silent mode change.
+    for (const char* bad : {"", "Desktop", "AUTO", "off", "on", "desktop ", "0", "touch\n"}) {
+        CHECK(!parse_mode_value(bad, &m));
+    }
+    CHECK(!parse_mode_value(nullptr, &m));
+}
+
+void test_property() {
+    Mode m = Mode::Touch;
+    CHECK(parse_property(nullptr, &m) == Lookup::NotFound);
+    CHECK(parse_property("", &m) == Lookup::NotFound);
+    CHECK(parse_property("auto", &m) == Lookup::Valid && m == Mode::Auto);
+    CHECK(parse_property("off", &m) == Lookup::Invalid);
+}
+
+void test_config() {
+    Mode m = Mode::Touch;
+    CHECK(config("input_mode=desktop", &m) == Lookup::Valid && m == Mode::Desktop);
+    CHECK(config("input_mode = touch\n", &m) == Lookup::Valid && m == Mode::Touch);
+    CHECK(config("  input_mode\t=\tauto  \r\n", &m) == Lookup::Valid && m == Mode::Auto);
+    CHECK(config("# comment\n; other comment\n\ninput_mode=desktop\n", &m) == Lookup::Valid &&
+          m == Mode::Desktop);
+    CHECK(config("other=1\ninput_mode=touch\nmore=2\n", &m) == Lookup::Valid && m == Mode::Touch);
+    // The first matching line decides; a later one does not override it.
+    CHECK(config("input_mode=touch\ninput_mode=desktop\n", &m) == Lookup::Valid &&
+          m == Mode::Touch);
+    CHECK(config("input_mode=bogus\ninput_mode=desktop\n", &m) == Lookup::Invalid);
+    // Missing/other keys, comments that mention the key, longer keys that only start with it.
+    CHECK(config("", &m) == Lookup::NotFound);
+    CHECK(config("\n\n", &m) == Lookup::NotFound);
+    CHECK(config("foo=bar", &m) == Lookup::NotFound);
+    CHECK(config("# input_mode=desktop", &m) == Lookup::NotFound);
+    CHECK(config("input_mode_extra=desktop", &m) == Lookup::NotFound);
+    CHECK(config("input_mode", &m) == Lookup::NotFound);  // no '='
+    CHECK(config("input_mode=", &m) == Lookup::Invalid);
+    CHECK(config("input_mode=averyveryverylongvalue", &m) == Lookup::Invalid);
+    CHECK(parse_config(nullptr, 0, &m) == Lookup::NotFound);
+    // Not NUL-terminated: only `length` bytes are looked at.
+    CHECK(parse_config("input_mode=desktopXYZ", 18, &m) == Lookup::Valid && m == Mode::Desktop);
+}
+
+void test_resolve() {
+    const char* file_desktop = "input_mode=desktop";
+    const std::size_t n = std::strlen(file_desktop);
+    // Default when nothing is set.
+    Resolved r = resolve(nullptr, nullptr, 0);
+    CHECK(r.mode == Mode::Auto && r.source == Source::Default && !r.property_invalid &&
+          !r.file_invalid);
+    CHECK(kDefaultMode == Mode::Auto);
+    // File alone.
+    r = resolve("", file_desktop, n);
+    CHECK(r.mode == Mode::Desktop && r.source == Source::File);
+    // Property beats the file.
+    r = resolve("touch", file_desktop, n);
+    CHECK(r.mode == Mode::Touch && r.source == Source::Property);
+    // An invalid property is ignored and reported; the file then decides.
+    r = resolve("off", file_desktop, n);
+    CHECK(r.mode == Mode::Desktop && r.source == Source::File && r.property_invalid);
+    // An invalid file value is ignored and reported; the default applies.
+    r = resolve(nullptr, "input_mode=nope", 15);
+    CHECK(r.mode == Mode::Auto && r.source == Source::Default && r.file_invalid);
+    // Both invalid.
+    r = resolve("x", "input_mode=y", 12);
+    CHECK(r.source == Source::Default && r.property_invalid && r.file_invalid);
+}
+
+void test_join_path() {
+    char out[32];
+    CHECK(join_path("/a/b", "eeex.conf", out, sizeof out) &&
+          std::strcmp(out, "/a/b/eeex.conf") == 0);
+    CHECK(join_path("/a/b/", "eeex.conf", out, sizeof out) &&
+          std::strcmp(out, "/a/b/eeex.conf") == 0);
+    CHECK(!join_path(nullptr, "f", out, sizeof out) && out[0] == '\0');
+    CHECK(!join_path("/a", nullptr, out, sizeof out));
+    CHECK(!join_path("", "f", out, sizeof out));
+    CHECK(!join_path("/a", "", out, sizeof out));
+    CHECK(!join_path("/a", "f", out, 0));
+    // Exactly fits (6 chars + NUL = 7) and one byte too small: never truncated.
+    CHECK(join_path("/ab", "cde", out, 8) && std::strcmp(out, "/ab/cde") == 0);
+    CHECK(!join_path("/ab", "cde", out, 7) && out[0] == '\0');
+}
+
+void test_android_decisions() {
+    CHECK(is_mouse_device(kSourceMouse, false));
+    CHECK(is_mouse_device(kSourceMouse | 0x00100008, false));  // mouse + touchpad (keyboard cover)
+    CHECK(!is_mouse_device(kSourceMouse, true));               // virtual device
+    CHECK(!is_mouse_device(0x00001002, false));  // touchscreen-like (SOURCE_TOUCHSCREEN)
+    CHECK(!is_mouse_device(0x00004002, false));  // stylus
+    CHECK(!is_mouse_device(0x00000101, false));  // keyboard
+    CHECK(!is_mouse_device(0, false));
+    // A button held (left 1, right 2, middle 4, combinations) and moving -> hover motion; the rest
+    // is untouched.
+    for (int button : {1, 2, 4, 3, 6}) {
+        CHECK(remap_mouse_action(button, kActionMove) == kActionHoverMove);
+        CHECK(remap_mouse_action(button, 0) == 0);  // press
+        CHECK(remap_mouse_action(button, 1) == 1);  // release
+    }
+    CHECK(remap_mouse_action(0, kActionHoverMove) == kActionHoverMove);
+    CHECK(remap_mouse_action(0, kActionMove) ==
+          kActionMove);                    // no button: not a mouse drag, left alone
+    CHECK(remap_mouse_action(0, 8) == 8);  // scroll
+}
+
+}  // namespace
+
+int main() {
+    test_mode_values();
+    test_property();
+    test_config();
+    test_resolve();
+    test_join_path();
+    test_android_decisions();
+    return TEST_MAIN_RETURN();
+}
