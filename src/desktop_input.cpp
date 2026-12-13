@@ -75,6 +75,7 @@ constexpr const char* kSymDoubleTap = "Java_org_libsdl_app_SDLActivity_onNativeD
 constexpr const char* kSymPan = "Java_org_libsdl_app_SDLActivity_onNativePan";
 constexpr const char* kSymFling = "Java_org_libsdl_app_SDLActivity_onNativeFling";
 constexpr const char* kSymGetJniEnv = "SDL_AndroidGetJNIEnv";
+constexpr const char* kSymGetActivity = "SDL_AndroidGetActivity";
 constexpr const char* kSymGetStoragePath = "SDL_AndroidGetExternalStoragePath";
 constexpr const char* kSymGetProfileInt =
     "_Z22BGGetPrivateProfileIntPKcS0_i";  // BGGetPrivateProfileInt(char const*, char const*, int)
@@ -84,6 +85,7 @@ constexpr const char* kSymResolveFileName =
 // Engine helper functions, resolved during install.
 using GetJniEnvFn = void* (*)();
 using GetStoragePathFn = const char* (*)();
+using GetActivityFn = void* (*)();
 using ResolveFileNameFn = const char* (*)(const char*);
 using GetProfileIntFn = int (*)(const char*, const char*, int);
 using TapFn = void (*)(JNIEnv*, jclass, jint, jint);  // onNativeTap / LongTap / DoubleTap (x, y)
@@ -91,6 +93,7 @@ using PanFn = void (*)(JNIEnv*, jclass, jfloat, jfloat, jfloat,
                        jfloat);  // onNativePan / onNativeFling
 GetJniEnvFn g_get_jni_env = nullptr;
 GetStoragePathFn g_get_storage_path = nullptr;
+GetActivityFn g_get_activity = nullptr;
 ResolveFileNameFn g_resolve_file_name = nullptr;
 
 // Originals (trampolines filled in by the loader before a patch becomes active).
@@ -184,27 +187,67 @@ int decide_touch_ui_answer() noexcept {
     // 1. Property (developer override) and configuration file.
     char property[PROP_VALUE_MAX] = {};
     __system_property_get(kModeProperty, property);
-    char config[1024] = {};
+    // Large enough for the commented template (about 2.2 KB) with plenty of room; a bigger file is
+    // cut off and reported.
+    char config[16384] = {};
     std::size_t config_length = 0;
-    char path[512] = {};
-    // Where is the game's data folder (`home:/`)? Ask the ENGINE:
-    // dimmResolveFileName("home:/<file>") returns the real path with the engine's own mapping (this
-    // includes a folder the player chose under Options -> Data Folder). The folder SDL reports for
-    // the app is only the fallback.
-    char home_request[64] = {};
-    std::snprintf(home_request, sizeof home_request, "home:/%s", kConfigFileName);
-    const char* engine_path =
-        g_resolve_file_name != nullptr ? g_resolve_file_name(home_request) : nullptr;
-    const char* path_source = "engine home:/";
-    if (engine_path != nullptr && engine_path[0] == '/' && std::strlen(engine_path) < sizeof path) {
-        std::memcpy(path, engine_path,
-                    std::strlen(engine_path) + 1);  // copy now: the engine's buffer is reused
-    } else {
-        path_source = "SDL external storage";
-        const char* storage = g_get_storage_path != nullptr ? g_get_storage_path() : nullptr;
-        join_path(storage, kConfigFileName, path, sizeof path);
+    char origin[640] = {};  // where the configuration text came from, for the log
+
+    // JNI is needed for the Data Folder and for `auto`. Too early (SDL's JNI not up yet) -> ask
+    // again later, unless the property already fixed the mode.
+    Mode property_mode = kDefaultMode;
+    const bool property_valid = parse_property(property, &property_mode) == Lookup::Valid;
+    auto* env = static_cast<JNIEnv*>(g_get_jni_env != nullptr ? g_get_jni_env() : nullptr);
+    if (env == nullptr && !property_valid) return kNotReady;
+
+    // 1. The Data Folder the player chose under Options -> Data Folder (a Storage Access Framework
+    // tree, read through
+    //    the game's own Java objects; android_input.h). This is where a player can put eeex.conf
+    //    without a computer.
+    android::FolderRead folder = android::FolderRead::Failed;
+    if (!property_valid && env != nullptr && g_get_activity != nullptr) {
+        auto* activity = static_cast<jobject>(g_get_activity());
+        if (activity != nullptr) {
+            folder = android::read_data_folder_file(env, activity, kConfigFileName, config,
+                                                    sizeof config, &config_length);
+            env->DeleteLocalRef(activity);  // SDL_AndroidGetActivity returns a new local reference
+        }
     }
-    if (path[0] != '\0') config_length = read_small_file(path, config, sizeof config);
+    if (folder == android::FolderRead::Ok) {
+        std::snprintf(origin, sizeof origin, "%s in the Data Folder", kConfigFileName);
+    } else {
+        config_length = 0;
+        // 2. Fallback: the same file in the app's own files folder, `home:/` as the ENGINE resolves
+        // it (the game copies the
+        //    Data Folder there when the player presses Reload, and `adb push` can put it there
+        //    directly).
+        char home_request[64] = {};
+        std::snprintf(home_request, sizeof home_request, "home:/%s", kConfigFileName);
+        const char* engine_path =
+            g_resolve_file_name != nullptr ? g_resolve_file_name(home_request) : nullptr;
+        char path[512] = {};
+        if (engine_path != nullptr && engine_path[0] == '/' &&
+            std::strlen(engine_path) < sizeof path) {
+            std::memcpy(path, engine_path,
+                        std::strlen(engine_path) + 1);  // copy now: the engine's buffer is reused
+        } else {
+            const char* storage = g_get_storage_path != nullptr ? g_get_storage_path() : nullptr;
+            join_path(storage, kConfigFileName, path, sizeof path);
+        }
+        if (path[0] != '\0') config_length = read_small_file(path, config, sizeof config);
+        const char* folder_note = folder == android::FolderRead::NoFolder ? "no Data Folder chosen"
+                                  : folder == android::FolderRead::NotFound
+                                      ? "not in the Data Folder"
+                                      : "Data Folder not readable";
+        std::snprintf(origin, sizeof origin, "%s (%s); app files folder %s: %s", kConfigFileName,
+                      folder_note, path[0] != '\0' ? path : "<unknown>",
+                      config_length != 0 ? "read" : "not found or empty");
+    }
+    if (config_length + 1 >= sizeof config) {
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "input mode: %s is larger than %zu bytes; only the beginning is read",
+                            kConfigFileName, sizeof config - 1);
+    }
     const Resolved resolved =
         resolve(property, config_length != 0 ? config : nullptr, config_length);
     if (resolved.property_invalid) {
@@ -216,14 +259,13 @@ int decide_touch_ui_answer() noexcept {
     if (resolved.file_invalid) {
         __android_log_print(
             ANDROID_LOG_WARN, kTag,
-            "input mode: %s has an unknown %s value (use touch, desktop or auto); ignored", path,
-            kConfigKey);
+            "input mode: the %s value in %s is unknown (use touch, desktop or auto); ignored",
+            kConfigKey, origin);
     }
 
     // 2. Turn `auto` into a yes/no by asking Android whether a mouse is attached right now.
     bool desktop = resolved.mode == Mode::Desktop;
     if (resolved.mode == Mode::Auto) {
-        auto* env = static_cast<JNIEnv*>(g_get_jni_env != nullptr ? g_get_jni_env() : nullptr);
         if (env == nullptr)
             return kNotReady;  // too early (before SDL's JNI is up): do not freeze a wrong answer
         const android::MouseScan scan = android::scan_for_mouse(env);
@@ -239,11 +281,9 @@ int decide_touch_ui_answer() noexcept {
                 "input mode: auto could not scan the input devices; keeping the touch UI");
         }
     }
-    std::snprintf(g_summary, sizeof g_summary,
-                  "input mode: %s (from %s) -> %s UI; config file %s via %s (%s)",
+    std::snprintf(g_summary, sizeof g_summary, "input mode: %s (from %s) -> %s UI; config: %s",
                   mode_name(resolved.mode), source_name(resolved.source),
-                  desktop ? "desktop" : "touch", path[0] != '\0' ? path : "<no data folder>",
-                  path_source, config_length != 0 ? "read" : "not found or empty");
+                  desktop ? "desktop" : "touch", origin);
     __android_log_print(ANDROID_LOG_INFO, kTag, "%s", g_summary);
     g_summary_pending.store(true, std::memory_order_release);
     return desktop ? 0 : 1;
@@ -430,6 +470,12 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
     g_get_jni_env = reinterpret_cast<GetJniEnvFn>(get_env.address);
     g_get_storage_path = reinterpret_cast<GetStoragePathFn>(get_path.address);
     g_resolve_file_name = reinterpret_cast<ResolveFileNameFn>(resolve_name.address);
+    // The Data Folder reader needs the activity object; it is optional (without it the files-folder
+    // copy is used).
+    void* activity_address = nullptr;
+    if (api->resolve_symbol(kEngineLib, kSymGetActivity, &activity_address, nullptr) == 0) {
+        g_get_activity = reinterpret_cast<GetActivityFn>(activity_address);
+    }
 
     // 3. The mode switch is essential: without it nothing else makes sense.
     uint32_t handle = 0;

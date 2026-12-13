@@ -34,6 +34,18 @@ public:
     }
     LocalRef(const LocalRef&) = delete;
     LocalRef& operator=(const LocalRef&) = delete;
+    LocalRef(LocalRef&& other) noexcept : env_(other.env_), object_(other.object_) {
+        other.object_ = nullptr;
+    }
+    LocalRef& operator=(LocalRef&& other) noexcept {
+        if (this != &other) {
+            if (object_ != nullptr) env_->DeleteLocalRef(object_);
+            env_ = other.env_;
+            object_ = other.object_;
+            other.object_ = nullptr;
+        }
+        return *this;
+    }
     jobject get() const noexcept { return object_; }
     explicit operator bool() const noexcept { return object_ != nullptr; }
 
@@ -156,6 +168,167 @@ bool set_pointer_hidden(JNIEnv* env, jclass activity_class, bool hidden) noexcep
     }
     env->CallVoidMethod(surface.get(), set_icon, static_cast<jobject>(nullptr));
     return !failed(env, "View.setPointerIcon(null)");
+}
+
+FolderRead read_data_folder_file(JNIEnv* env, jobject activity, const char* name, char* out,
+                                 std::size_t capacity, std::size_t* length) noexcept {
+    *length = 0;
+    if (capacity != 0) out[0] = '\0';
+    if (env == nullptr || activity == nullptr || name == nullptr || capacity < 2)
+        return FolderRead::Failed;
+
+    // 1. The game's file helper object and, in it, the tree URI of the chosen folder and the
+    // ContentResolver. These are
+    //    private fields of the game's own classes (GetFieldID ignores Java access rules); they
+    //    exist with these names in the 2.7.3.2 and 3.2.2.0 builds (EEex-Android ADR-0005).
+    LocalRef activity_class(env, env->GetObjectClass(activity));
+    if (!activity_class) return FolderRead::Failed;
+    const jfieldID helper_field =
+        env->GetFieldID(static_cast<jclass>(activity_class.get()), "mInfinityFileHelper",
+                        "Lcom/beamdog/infinity/InfinityFileHelper;");
+    if (failed(env, "SDLActivity.mInfinityFileHelper lookup") || helper_field == nullptr)
+        return FolderRead::Failed;
+    LocalRef helper(env, env->GetObjectField(activity, helper_field));
+    if (!helper) return FolderRead::NoFolder;
+    LocalRef helper_class(env, env->GetObjectClass(helper.get()));
+    if (!helper_class) return FolderRead::Failed;
+    const auto helper_cls = static_cast<jclass>(helper_class.get());
+    const jfieldID uri_field =
+        env->GetFieldID(helper_cls, "userSaveFolderUri", "Landroid/net/Uri;");
+    const jfieldID resolver_field =
+        env->GetFieldID(helper_cls, "contentResolver", "Landroid/content/ContentResolver;");
+    if (failed(env, "InfinityFileHelper field lookup") || uri_field == nullptr ||
+        resolver_field == nullptr) {
+        return FolderRead::Failed;
+    }
+    LocalRef tree(env, env->GetObjectField(helper.get(), uri_field));
+    if (!tree) return FolderRead::NoFolder;  // no Data Folder chosen (or not restored yet)
+    LocalRef resolver(env, env->GetObjectField(helper.get(), resolver_field));
+    if (!resolver) return FolderRead::Failed;
+
+    // 2. List the children of the tree's root document and find `name` (DocumentsContract, public
+    // API since Android 5.0).
+    LocalRef contract_class(env, env->FindClass("android/provider/DocumentsContract"));
+    LocalRef resolver_class(env, env->FindClass("android/content/ContentResolver"));
+    LocalRef cursor_class(env, env->FindClass("android/database/Cursor"));
+    LocalRef stream_class(env, env->FindClass("java/io/InputStream"));
+    LocalRef string_class(env, env->FindClass("java/lang/String"));
+    if (failed(env, "FindClass (SAF)") || !contract_class || !resolver_class || !cursor_class ||
+        !stream_class || !string_class) {
+        return FolderRead::Failed;
+    }
+    const auto contract = static_cast<jclass>(contract_class.get());
+    const auto resolver_cls = static_cast<jclass>(resolver_class.get());
+    const auto cursor_cls = static_cast<jclass>(cursor_class.get());
+    const auto stream_cls = static_cast<jclass>(stream_class.get());
+    const jmethodID tree_id_of = env->GetStaticMethodID(contract, "getTreeDocumentId",
+                                                        "(Landroid/net/Uri;)Ljava/lang/String;");
+    const jmethodID children_of =
+        env->GetStaticMethodID(contract, "buildChildDocumentsUriUsingTree",
+                               "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;");
+    const jmethodID document_of =
+        env->GetStaticMethodID(contract, "buildDocumentUriUsingTree",
+                               "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;");
+    const jmethodID query =
+        env->GetMethodID(resolver_cls, "query",
+                         "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;"
+                         "[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
+    const jmethodID open_stream = env->GetMethodID(resolver_cls, "openInputStream",
+                                                   "(Landroid/net/Uri;)Ljava/io/InputStream;");
+    const jmethodID move_next = env->GetMethodID(cursor_cls, "moveToNext", "()Z");
+    const jmethodID get_string = env->GetMethodID(cursor_cls, "getString", "(I)Ljava/lang/String;");
+    const jmethodID close_cursor = env->GetMethodID(cursor_cls, "close", "()V");
+    const jmethodID read_stream = env->GetMethodID(stream_cls, "read", "([BII)I");
+    const jmethodID close_stream = env->GetMethodID(stream_cls, "close", "()V");
+    if (failed(env, "SAF method lookup") || tree_id_of == nullptr || children_of == nullptr ||
+        document_of == nullptr || query == nullptr || open_stream == nullptr ||
+        move_next == nullptr || get_string == nullptr || close_cursor == nullptr ||
+        read_stream == nullptr || close_stream == nullptr) {
+        return FolderRead::Failed;
+    }
+
+    LocalRef tree_id(env, env->CallStaticObjectMethod(contract, tree_id_of, tree.get()));
+    if (failed(env, "DocumentsContract.getTreeDocumentId") || !tree_id) return FolderRead::Failed;
+    LocalRef children(
+        env, env->CallStaticObjectMethod(contract, children_of, tree.get(), tree_id.get()));
+    if (failed(env, "DocumentsContract.buildChildDocumentsUriUsingTree") || !children)
+        return FolderRead::Failed;
+
+    // Projection {"document_id", "_display_name"} = Document.COLUMN_DOCUMENT_ID,
+    // Document.COLUMN_DISPLAY_NAME.
+    LocalRef projection(env,
+                        env->NewObjectArray(2, static_cast<jclass>(string_class.get()), nullptr));
+    LocalRef id_column(env, env->NewStringUTF("document_id"));
+    LocalRef name_column(env, env->NewStringUTF("_display_name"));
+    if (!projection || !id_column || !name_column) return FolderRead::Failed;
+    env->SetObjectArrayElement(static_cast<jobjectArray>(projection.get()), 0, id_column.get());
+    env->SetObjectArrayElement(static_cast<jobjectArray>(projection.get()), 1, name_column.get());
+    LocalRef cursor(
+        env, env->CallObjectMethod(resolver.get(), query, children.get(), projection.get(),
+                                   static_cast<jobject>(nullptr), static_cast<jobject>(nullptr),
+                                   static_cast<jobject>(nullptr)));
+    if (failed(env, "ContentResolver.query") || !cursor) return FolderRead::Failed;
+
+    LocalRef document_id(env, nullptr);
+    bool found = false;
+    bool step_failed = false;
+    while (!found && env->CallBooleanMethod(cursor.get(), move_next) != JNI_FALSE) {
+        LocalRef display(env, env->CallObjectMethod(cursor.get(), get_string, 1));
+        if (failed(env, "Cursor.getString") || !display) {
+            step_failed = true;
+            break;
+        }
+        const char* utf = env->GetStringUTFChars(static_cast<jstring>(display.get()), nullptr);
+        if (utf == nullptr) {
+            step_failed = true;
+            break;
+        }
+        const bool match = std::strcmp(utf, name) == 0;
+        env->ReleaseStringUTFChars(static_cast<jstring>(display.get()), utf);
+        if (match) {
+            document_id = LocalRef(env, env->CallObjectMethod(cursor.get(), get_string, 0));
+            found = !failed(env, "Cursor.getString(id)") && document_id;
+        }
+    }
+    const bool iteration_failed = failed(env, "Cursor.moveToNext");
+    env->CallVoidMethod(cursor.get(), close_cursor);
+    failed(env, "Cursor.close");
+    if (step_failed || iteration_failed) return FolderRead::Failed;
+    if (!found) return FolderRead::NotFound;
+
+    // 3. Open the document and read it (a configuration file is tiny; at most `capacity - 1` bytes
+    // are kept).
+    LocalRef document(
+        env, env->CallStaticObjectMethod(contract, document_of, tree.get(), document_id.get()));
+    if (failed(env, "DocumentsContract.buildDocumentUriUsingTree") || !document)
+        return FolderRead::Failed;
+    LocalRef stream(env, env->CallObjectMethod(resolver.get(), open_stream, document.get()));
+    if (failed(env, "ContentResolver.openInputStream") || !stream) return FolderRead::Failed;
+    constexpr jsize kChunk = 512;
+    LocalRef chunk(env, env->NewByteArray(kChunk));
+    if (!chunk) return FolderRead::Failed;
+    std::size_t total = 0;
+    bool read_failed = false;
+    while (total + 1 < capacity) {
+        const std::size_t want = capacity - 1 - total;
+        const jint n = env->CallIntMethod(
+            stream.get(), read_stream, static_cast<jbyteArray>(chunk.get()), 0,
+            static_cast<jint>(want < static_cast<std::size_t>(kChunk) ? want : kChunk));
+        if (failed(env, "InputStream.read")) {
+            read_failed = true;
+            break;
+        }
+        if (n <= 0) break;  // end of file
+        env->GetByteArrayRegion(static_cast<jbyteArray>(chunk.get()), 0, n,
+                                reinterpret_cast<jbyte*>(out + total));
+        total += static_cast<std::size_t>(n);
+    }
+    env->CallVoidMethod(stream.get(), close_stream);
+    failed(env, "InputStream.close");
+    if (read_failed) return FolderRead::Failed;
+    out[total] = '\0';
+    *length = total;
+    return FolderRead::Ok;
 }
 
 }  // namespace eeex::android

@@ -13,6 +13,8 @@
 
 #include <jni.h>
 
+#include <cstddef>
+
 namespace eeex::android {
 
 /// Result of asking Android whether a mouse is attached.
@@ -34,5 +36,23 @@ MouseScan scan_for_mouse(JNIEnv* env) noexcept;
 /// nothing pending) if the window does not exist yet, the API is missing (Android older than 7.0)
 /// or any call failed.
 bool set_pointer_hidden(JNIEnv* env, jclass activity_class, bool hidden) noexcept;
+
+/// Outcome of looking for a file in the player's Data Folder.
+enum class FolderRead {
+    Ok,        ///< the file was found and read (`length` bytes in the buffer)
+    NoFolder,  ///< the player has not chosen a Data Folder (or the game has not restored it yet)
+    NotFound,  ///< a Data Folder is set but contains no file of that name
+    Failed,    ///< a JNI/Java step failed (logged); treat like "not available"
+};
+
+/// Read the file `name` (a plain file name, no path) from the root of the Data Folder the player
+/// chose under Options -> Data Folder. That folder is an Android Storage Access Framework (SAF)
+/// tree, which native code cannot open by path; the game's Java object
+/// `SDLActivity.mInfinityFileHelper` holds its tree URI (`userSaveFolderUri`) and a
+/// ContentResolver, which are used here exactly like the game's own import code does. Reads at most
+/// `capacity - 1` bytes and NUL-terminates. `activity` is the SDLActivity object
+/// (SDL_AndroidGetActivity()). Never leaves a pending exception.
+FolderRead read_data_folder_file(JNIEnv* env, jobject activity, const char* name, char* out,
+                                 std::size_t capacity, std::size_t* length) noexcept;
 
 }  // namespace eeex::android
