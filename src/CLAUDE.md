@@ -14,4 +14,4 @@
 - Desktop input (`docs/adr/0004-*`): `input_mode.*` (pure, host-tested: modes, property/file resolution, Android constants and decisions),
   `near_island.*` (pure placement arithmetic; the OS part is `near_island_android.cpp`), `android_input.*` (JNI: mouse scan, pointer icon;
   every Java call is followed by an exception check) and `desktop_input.cpp` (the AArch64-only hooks: `IsTouchUI`, `SDL_ShowCursor`, `BGGetPrivateProfileInt`, `onNativeMouse` and five gesture natives; all independent except `IsTouchUI`). In `touch` mode every hook must behave
-  exactly like the original; the module's return value never depends on this feature.
+  exactly like the original, except that gestures are dropped while a mouse button is held (that compensates for the DEX edit, which applies in every mode); the module's return value never depends on this feature.
