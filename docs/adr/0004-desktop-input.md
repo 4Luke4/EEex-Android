@@ -26,7 +26,10 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
 | 7 | **Final device result** (IWD:EE 2.7.3.2, auto mode, Bluetooth mouse): left-button drag draws the selection box and no longer pans; right-button drag (formation) works; edge scrolling and hover work (ADR-0003); the Android arrow is hidden when the in-game hardware cursor option is off. No new regressions were reported. | maintainer's report; `session.log` |
 | 9 | **The hardware-cursor option.** The engine reads `BGGetPrivateProfileInt("Graphics", "Hardware Mouse Cursor", 1)` (exported, 52 bytes) in `CChitin::InitVideo` (2.7.3.2 `0x932e20`) and `CInfGame::LoadOptions` (`0x779de0`) and writes it back in `SaveOptions`. With the option on, the engine relies on an OS cursor, which on Android is the arrow; with it off it draws its own cursor and calls `SDL_ShowCursor(0)`. In desktop mode the module answers 0 for that one key, so the in-game cursor is used whatever is saved. Device: with the saved option ON, right after start only the in-game cursor showed and the log has `Android pointer hidden`. Switching the option inside the game's options screen uses another path (`CGameOptions::SetOption`) and still behaves as before (maintainer's choice: saved setting only). The options screen shows the option off in desktop mode, and saving options stores it off. | `xrefs --string "Hardware Mouse Cursor"`; `disasm`; `session4.log`; maintainer's report |
 | 10 | **Where `home:/` points.** `CPlatform::GetWriteableDirectory()` returns `SDL_AndroidGetExternalStoragePath()` and the engine's `dimmResolveFileName("home:/eeex.conf")` (exported; used by the module) resolved to `/storage/emulated/0/Android/data/<package>/files/eeex.conf` at the first `IsTouchUI()` call (0.1 s after the library loads), also after the maintainer re-selected *Options -> Data Folder* (`/storage/emulated/0/Documents/IcewindDale`). The Data Folder is a separate mechanism (strings `InitiateSafUserDataFolderPicker`, `Infinity_GetUserDataFolder`, JNI `onNativeUpdatedUserDataFolder`) applied later, so **`eeex.conf` is read from the app's own files folder, not from the Data Folder**. | log `input mode: ... config file ... via engine home:/`; `strings` |
-| 8 | **PST 3.2.2.0** already separates mouse from touch in Java: its `onTouch` reads the static flag `SDLActivity.mSeparateMouseAndTouch` and forwards every mouse action itself. The patcher recognises this and applies no Java change (`not-needed`). The flag is set through the SDL hint `SDL_ANDROID_SEPARATE_MOUSE_AND_TOUCH`, which nothing sets, so on PST mouse handling is still the touch path until that hint is set (not done here). | `dexdump -d` of PST's `onTouch`; `patch_apk.py --dry-run` |
+| 8 | **PST 3.2.2.0 Java** (`SDLSurface.onTouch`): it already has a separate mouse path (`getButtonState` by reflection, then `onNativeMouse(buttonState, action, x, y)` for every action), but only when the static flag `SDLActivity.mSeparateMouseAndTouch` is true, and nothing sets it. The patcher recognises this shape (B) and replaces the `if-eqz` on the flag by two `nop`s (verified with `dexdump -d`: `002a: if-eqz v1, 0050` -> two `nop`, `dexdump -c` checksum valid); touch-screen events never reach that code. The SDL hint is deliberately not set, because it would also stop finger taps from clicking. | `dexdump -d` of PST's `onTouch` before/after; `patch_apk.py --dry-run` |
+| 11 | **PST 3.2.2.0 on the device** (desktop mode chosen by `auto`, log `input mode: auto ... -> desktop UI`): hover, edge scrolling and the in-game cursor work and finger taps still work. The opt-in trace (`debug.eeex.trace_mouse=1`) shows the game's Java now forwards left press/drag/release (`button=1 action=0`, `button=1 action=2` ..., `button=0 action=1`) and right press/release (`button=2 action=0`, `button=0 action=1`); PST's native `Android_OnMouse` is the same code as in 2.7.3.2 (action table at `0x435380`, remembered-button release). **Yet in the game a left drag still pans the map and the right button still behaves like the left one**, also with PST's own option *Use Touch Actionbar* set to 0 (tested by editing `Baldur.lua`, restored afterwards). So the remaining difference is inside PST's engine logic, not in Java or SDL; its cause is **not identified**. | `session-pst2.log` (trace), screenshots, maintainer's reports |
+
+
 
 ## Decision
 
@@ -44,7 +47,7 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
    on the test tablet the log reads `auto scanned 11 input device(s); mouse present: pogo_touchpad`. Choose `touch` in `eeex.conf` if that is unwanted.
 4. **Java edit (approved):** the patcher applies the two-code-unit change of fact 2, located by structure (names and branch targets, not fixed
    offsets), verified before writing, with the DEX checksum and SHA-1 recomputed, and refuses loudly if the shape is not found (`--skip-java-fixes`
-   opts out). It applies in every mode: a mouse always acts as a mouse.
+   opts out). It handles two shapes of the method: the 2.7.3.2 builds (fact 2) and PST (fact 8). It applies in every mode: a mouse always acts as a mouse.
 5. **Native hooks** (`src/desktop_input.cpp`): `CChitin::IsTouchUI` (mode), `SDL_ShowCursor` (records the engine's hide/show request) and
    `onNativeMouse` (turns MOVE-with-button into HOVER_MOVE, and applies the pointer request on the Android UI thread through JNI
    `View.setPointerIcon(PointerIcon.getSystemIcon(TYPE_NULL))`, `src/android_input.cpp`). The pointer is hidden exactly when the engine asks for it.
@@ -63,18 +66,19 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
 - Saves written in one mode and loaded in the other, and `Baldur.lua` written by each mode, are untested (`IsTouchUI()` is also read by the save
   and option code).
 
-## Build provenance (the device test)
+## Build provenance (the device tests)
 
-EEex-Android `a97072a` plus the patcher of `085b7d4`, loader built from InfinityLoader-Android `3a97b0e` (its `src/` and `include/` equal tag `v0.1.0-alpha.2`).
-`libEEex.so` sha256 `b797ce9ae0220c23a9b40988c5cdfe96846963dde7c891335451ce621187c47a`, `libInfinityLoader.so` sha256 `7cfe35a721b89d55dd30ee63c234139d69d896e106d8e6717d422e70173df619`, patched IWD APK sha256 `8684cd6cd757a680cab636fc433f536ce7c9903ecf4f1b11fb20ceb2ebbaee79` (original APK `46271ab7e75f...`). Built locally, not by CI; the `arm64` APK was
-signed with a throw-away test key kept outside the repository.
+Loader built from InfinityLoader-Android `3a97b0e` (its `src/` and `include/` equal tag `v0.1.0-alpha.2`; `libInfinityLoader.so` sha256 `7cfe35a721b89d55dd30ee63c234139d69d896e106d8e6717d422e70173df619`).
+Final test build of this repository: `libEEex.so` sha256 `299ebcb3a6b4e14d4dde63e8cf98ec9e4eab72ab8be62642e35793f16b4f1e22` (built from the working tree committed after the PST patcher change; earlier
+iterations of the same day used earlier builds), IWD patched APK sha256 `b113593e351800cef85fbf797162226a8bf46912ca9ac5558bd3dc8aec593154` (original `46271ab7e75f...`), PST patched APK sha256 `b5e8baab7d01c9aa26b0153af079c4aae7fd2024c1910f79a34b4c1ba6ec79ad`
+(original `a254015632d1...`). All built locally, not by CI, and signed with a throw-away test key kept outside the repository.
 
 ## Pending
 
 - `auto` with no pointing device attached (not tested: the tablet's keyboard cover counts as a mouse; `touch` was tested through `eeex.conf`).
 - A way to choose the mode without a computer: `eeex.conf` lives in `Android/data/<package>/files` (fact 10), which ordinary file managers cannot write on Android 11+; the Data Folder is not used.
-- PST 3.2.2.0 (the maintainer asked to test it before deciding its default), BG, BG2, SoD (same library as IWD but not run), other devices, ROMs and ABIs (the hook backend exists for arm64 only).
-- PST: set `SDL_ANDROID_SEPARATE_MOUSE_AND_TOUCH` so its Java path is used, and test the right/left buttons there.
+- BG, BG2, SoD (same library as IWD but not run), other devices, ROMs and ABIs (the hook backend exists for arm64 only).
+- PST buttons: find why a left drag pans and the right button acts like the left although SDL receives the right events (fact 11). **Default stays `auto` on PST** (maintainer asked for a test first): in desktop mode PST gains hover, edge scrolling and the in-game cursor and its buttons behave as the vanilla touch UI did (unverified for vanilla PST; it is what the original IWD report described), so it is not worse. Choose `touch` in `eeex.conf` to opt out.
 - Attaching a mouse after the game started (needs a restart); a runtime switch would have to re-run the UI loaders.
 - A systematic pass through every screen in desktop mode; save/option compatibility between modes.
 - Move the short-function veneer into InfinityLoader-Android's AArch64 backend (a new ADR there), and add a loader service to patch code in place.

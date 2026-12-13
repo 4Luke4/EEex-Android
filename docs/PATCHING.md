@@ -197,7 +197,7 @@ language folder is **(unverified)** (only the plain `override/dialog.tlk` is con
 
 Out of the box the Android games run their *touch* UI, so an external mouse has no hover, no edge scrolling and a wrong pointer. A patched
 game can switch to the engine's *desktop* UI (details, evidence and limits: [ADR-0004](adr/0004-desktop-input.md)). **Tested on one game
-(IWD:EE 2.7.3.2) on one tablet with a Bluetooth mouse**; the other 2.7.3.2 games share the same library but were not run, PST is untested.
+(IWD:EE 2.7.3.2) on one tablet with a Bluetooth mouse**; the other 2.7.3.2 games share the same library but were not run. On **PST** (also tested on that tablet) hover, edge scrolling and the in-game cursor work, but the mouse buttons do not yet act like the desktop game (a left drag pans, the right button acts like the left; cause unknown, [ADR-0004](adr/0004-desktop-input.md) fact 11).
 It gives: hover and tooltips, edge scrolling, the in-game cursor (the Android arrow is hidden), a working right-button drag (formation) and a
 left-button selection box. The patcher also changes two instructions in the game's Java code for this; `--skip-java-fixes` leaves them out.
 
@@ -214,7 +214,7 @@ Notes:
 - The mode is read once per start; attach the mouse before starting the game. A keyboard cover's touchpad counts as a mouse.
 - In desktop mode the game always uses its own cursor, whatever the saved *hardware mouse cursor* option says (it appears as off, and saving the options stores it off); switching it on again in the options screen brings back the Android arrow. The game's cursor is drawn once per frame and can feel less smooth than the Android arrow.
 - A wrong value in `eeex.conf` is ignored (the default applies) and reported in `adb logcat -s EEex`.
-- Developers can override the file with `adb shell setprop debug.eeex.input_mode desktop|touch|auto` (resets at reboot).
+- Developers can override the file with `adb shell setprop debug.eeex.input_mode desktop|touch|auto` (resets at reboot), and log the game's mouse events with `adb shell setprop debug.eeex.trace_mouse 1` (button presses only, `adb logcat -s EEex`).
 - **(unverified)** Saves and options written in one mode and loaded in the other: back up your saves first.
 
 ## 10. Troubleshooting
