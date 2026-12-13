@@ -103,6 +103,14 @@ std::atomic<bool> g_hide_applied{false};
 std::atomic<int> g_hide_failures{0};
 constexpr int kMaxHideFailuresLogged = 3;
 
+// Diagnostics: with the property debug.eeex.trace_mouse set to 1 (read once, at install) the first
+// calls of onNativeMouse are logged as "button action x y", which shows what the game's Java code
+// really forwards. Off by default.
+constexpr const char* kTraceProperty = "debug.eeex.trace_mouse";
+constexpr int kTraceLimit = 300;
+std::atomic<bool> g_trace_mouse{false};
+std::atomic<int> g_trace_count{0};
+
 // The option the engine reads with BGGetPrivateProfileInt (CChitin::InitVideo,
 // CInfGame::LoadOptions; ADR-0004 fact 9).
 constexpr const char* kGraphicsSection = "Graphics";
@@ -281,6 +289,12 @@ int show_cursor_replacement(int toggle) {
 /// Replacement for the JNI function onNativeMouse (see the file header, item 3).
 void on_native_mouse_replacement(JNIEnv* env, jclass cls, jint button, jint action, jfloat x,
                                  jfloat y) {
+    if (g_trace_mouse.load(std::memory_order_relaxed) && action != kActionHoverMove &&
+        g_trace_count.fetch_add(1) < kTraceLimit) {  // plain hovering would flood the log
+        __android_log_print(ANDROID_LOG_INFO, kTag,
+                            "trace onNativeMouse(button=%d, action=%d, x=%.0f, y=%.0f)", button,
+                            action, static_cast<double>(x), static_cast<double>(y));
+    }
     action = remap_mouse_action(button, action);
     if (g_summary_pending.load(std::memory_order_acquire) &&
         g_summary_pending.exchange(false, std::memory_order_acq_rel)) {
@@ -323,6 +337,9 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
     return InstallResult::Unsupported;
 #else
     const il_api* api = host->api;
+    char trace[PROP_VALUE_MAX] = {};
+    __system_property_get(kTraceProperty, trace);
+    g_trace_mouse.store(trace[0] == '1');
 
     // 2. Resolve everything BEFORE changing any code, so a missing symbol leaves the game
     // untouched.
