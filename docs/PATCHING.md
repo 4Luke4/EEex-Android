@@ -8,7 +8,7 @@
 > use an EEex-Android release newer than `v0.1.0-alpha.1`, which bundles a fixed loader. The other four games and
 > other devices are untested, and the EEex API itself is not implemented, so a
 > patched game only gains the first tweak (the `dialog.tlk` override, section 9b, confirmed working on a
-> real arm64 device) and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
+> real arm64 device) and the desktop mouse/keyboard mode of section 9c (tested on IWD:EE and PST:EE on one tablet), and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
 
 ## 1. What this does
 
@@ -192,6 +192,34 @@ and confirmed on a 2.7.3.2 build:
 Per-language files in `override/<LANG>/dialog.tlk` are tried first; whether the `<LANG>` value matches your
 language folder is **(unverified)** (only the plain `override/dialog.tlk` is confirmed). With `adb`,
 `adb logcat -s EEex` shows `dialog.tlk override loaded: <path>` and the exact path used.
+
+## 9c. Mouse and keyboard (arm64-v8a)
+
+Out of the box the Android games run their *touch* UI, so an external mouse has no hover, no edge scrolling and a wrong pointer. A patched
+game can switch to the engine's *desktop* UI (details, evidence and limits: [ADR-0004](adr/0004-desktop-input.md)). **Tested on IWD:EE 2.7.3.2 and PST:EE 3.2.2.0 on one tablet with a Bluetooth mouse**; BG, BG2 and SoD share IWD's library but were not run. **PST** (3.2.2.0) was tested the same way on the same tablet: hover, edge scrolling, the in-game cursor and both mouse buttons work. PST also has its own option *Use Touch Actionbar* (a mobile action bar, on by default on Android); switch it off in PST's options for the classic action bar, the module does not change it. It gives: hover and tooltips, edge scrolling, the in-game cursor (the Android arrow is hidden), a working right-button drag (formation) and a
+left-button selection box. The patcher also changes two instructions in the game's Java code for this; `--skip-java-fixes` leaves them out.
+
+Modes (`input_mode`): `auto` (**default**: desktop UI if a mouse is attached **when the game starts**), `desktop` (always) and `touch` (never, like the
+unpatched game). To choose explicitly, copy the commented settings file **`eeex.conf`** into the **Data Folder** you chose in the game under *Options -> Data Folder*
+(the folder that holds your `save` folder) and edit the `input_mode` line. The patcher writes a ready-to-copy `eeex.conf` next to the patched APK (it never overwrites
+an existing one); the same text is [`docs/eeex.conf`](eeex.conf). The game reads it each time it **starts** straight from that folder (no *Reload* needed); verified on both
+tested games. Copying it with an ordinary file manager (no computer) was verified on IWD; PST was only tested with `adb push`. Only if **no** Data Folder is chosen (or it cannot be read) is
+the file read from `Android/data/<package>/files` instead (needs `adb` on Android 11+); a chosen Data Folder without an `eeex.conf` means the default, so a stale copy that the game's *Reload*
+may have made in that folder is ignored. The file contains:
+
+```
+# eeex.conf - settings for EEex-Android ...   (the real file explains every line)
+input_mode = auto
+```
+
+`input_mode` is `touch`, `desktop` or `auto`; a comment must be on its own line (text after a value is part of the value).
+
+Notes:
+- The mode is read once per start; attach the mouse before starting the game. A keyboard cover's touchpad counts as a mouse.
+- In desktop mode the game always uses its own cursor, whatever the saved *hardware mouse cursor* option says (it appears as off, and saving the options stores it off); switching it on again in the options screen brings back the Android arrow. The game's cursor is drawn once per frame and can feel less smooth than the Android arrow.
+- A wrong value in `eeex.conf` is ignored (the default applies) and reported in `adb logcat -s EEex`.
+- Developers can override the file with `adb shell setprop debug.eeex.input_mode desktop|touch|auto` (resets at reboot), and log the game's mouse events with `adb shell setprop debug.eeex.trace_mouse 1` (button presses only, `adb logcat -s EEex`).
+- **(unverified)** Saves and options written in one mode and loaded in the other: back up your saves first.
 
 ## 10. Troubleshooting
 
