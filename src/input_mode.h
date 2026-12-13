@@ -98,9 +98,10 @@ inline constexpr int kActionDown = 0;
 inline constexpr int kActionUp = 1;
 inline constexpr int kActionCancel = 3;
 
-/// Tracks "a mouse button is held" from the `onNativeMouse(button, action)` stream: a press (ACTION_DOWN with a button)
-/// sets it, a release or a cancel (ACTION_UP, ACTION_CANCEL) clears it, everything else leaves it unchanged. A cancel
-/// must clear it too, otherwise a drag that ends without a release (mouse unplugged, window lost) would leave it set.
+/// Tracks "a mouse button is held" from the `onNativeMouse(button, action)` stream: a press
+/// (ACTION_DOWN with a button) sets it, a release or a cancel (ACTION_UP, ACTION_CANCEL) clears it,
+/// everything else leaves it unchanged. A cancel must clear it too, otherwise a drag that ends
+/// without a release (mouse unplugged, window lost) would leave it set.
 bool update_button_held(bool held, int button, int action) noexcept;
 
 /// The game's native `onNativeMouse(button, action, x, y)` ignores ACTION_MOVE (the SDL Android
