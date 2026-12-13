@@ -102,6 +102,22 @@ void test_join_path() {
     CHECK(!join_path("/ab", "cde", out, 7) && out[0] == '\0');
 }
 
+void test_button_held() {
+    CHECK(update_button_held(false, 1, kActionDown));  // left press
+    CHECK(update_button_held(false, 2, kActionDown));  // right press
+    CHECK(update_button_held(false, 3, kActionDown));  // both
+    CHECK(
+        !update_button_held(false, 0, kActionDown));  // a down without a button (not a mouse press)
+    CHECK(update_button_held(true, 1, 2));            // MOVE / HOVER / scroll leave it set ...
+    CHECK(update_button_held(true, 0, kActionHoverMove));
+    CHECK(!update_button_held(false, 0, kActionHoverMove));  // ... or unset
+    CHECK(!update_button_held(true, 0, kActionUp));          // release
+    CHECK(!update_button_held(true, 2, kActionUp));
+    CHECK(!update_button_held(
+        true, 1, kActionCancel));  // cancel (mouse unplugged, window lost) must not leave it stuck
+    CHECK(!update_button_held(false, 1, kActionCancel));
+}
+
 void test_android_decisions() {
     CHECK(is_mouse_device(kSourceMouse, false, true));
     CHECK(is_mouse_device(kSourceMouse | 0x00100008, false,
@@ -133,6 +149,7 @@ int main() {
     test_config();
     test_resolve();
     test_join_path();
+    test_button_held();
     test_android_decisions();
     return TEST_MAIN_RETURN();
 }

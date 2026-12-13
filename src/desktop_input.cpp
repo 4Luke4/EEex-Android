@@ -316,10 +316,10 @@ int show_cursor_replacement(int toggle) {
 /// True (and a trace line, when tracing) if a gesture callback must be dropped because a mouse
 /// button is held in desktop UI.
 bool drop_gesture(const char* name) noexcept {
-    if (!g_mouse_button_down.load(std::memory_order_acquire) ||
-        g_touch_ui_answer.load(std::memory_order_acquire) != 0) {
-        return false;
-    }
+    // Every mode: the DEX edit that sends mouse events down the mouse path applies in every mode,
+    // and these gestures are what a mouse press additionally produces in PST (ADR-0004 fact 11); a
+    // finger is unaffected (no button is held).
+    if (!g_mouse_button_down.load(std::memory_order_acquire)) return false;
     if (g_trace_mouse.load(std::memory_order_relaxed) && g_trace_count.fetch_add(1) < kTraceLimit) {
         __android_log_print(ANDROID_LOG_INFO, kTag, "trace gesture %s dropped (mouse button held)",
                             name);
@@ -372,11 +372,12 @@ void on_native_mouse_replacement(JNIEnv* env, jclass cls, jint button, jint acti
             }
         }
     }
-    // A press (action 0 with a button) starts the "held" window; the release (action 1) ends it
-    // AFTER the original ran.
-    if (action == 0 && button != 0) g_mouse_button_down.store(true, std::memory_order_release);
+    // Track "a mouse button is held" for the gesture suppression (a press sets it, a release or a
+    // cancel clears it).
+    g_mouse_button_down.store(
+        update_button_held(g_mouse_button_down.load(std::memory_order_acquire), button, action),
+        std::memory_order_release);  // press -> held; release or cancel -> not held (input_mode.h)
     g_on_native_mouse_original(env, cls, button, action, x, y);
-    if (action == 1) g_mouse_button_down.store(false, std::memory_order_release);
 }
 
 #endif  // __aarch64__

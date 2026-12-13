@@ -134,6 +134,12 @@ bool is_mouse_device(int sources, bool is_virtual, bool is_external) noexcept {
     return !is_virtual && is_external && (sources & kSourceMouse) == kSourceMouse;
 }
 
+bool update_button_held(bool held, int button, int action) noexcept {
+    if (action == kActionDown && button != 0) return true;
+    if (action == kActionUp || action == kActionCancel) return false;
+    return held;
+}
+
 int remap_mouse_action(int button, int action) noexcept {
     return (button != 0 && action == kActionMove) ? kActionHoverMove : action;
 }
