@@ -63,6 +63,50 @@ OLD_SIGNATURE_RE = re.compile(r"^META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))$
 ENGINE_LIB = "libEEex.so"
 LOADER_LIB = "libInfinityLoader.so"
 
+# The commented configuration file users copy into the game's Data Folder (docs/eeex.conf is the same text, a unit test
+# keeps both identical). It is written next to the patched APK so a Termux user does not have to type it.
+CONFIG_FILE_NAME = "eeex.conf"
+CONFIG_TEMPLATE = """# eeex.conf - settings for EEex-Android (the patched Enhanced Edition games)
+#
+# WHERE TO PUT IT
+#   Copy this file, named exactly "eeex.conf", into the Data Folder you chose in the game under
+#   Options -> Data Folder (the folder that holds your "save" folder). The game reads it each time
+#   it STARTS, so restart the game after changing it. You do not need to press Reload.
+#   (If no Data Folder is chosen, the file is also read from the game's own files folder,
+#   Android/data/<package>/files, which needs a computer with adb on Android 11 and later.)
+#
+# FORMAT
+#   * One "key = value" pair per line. Spaces and tabs around the key, the "=" and the value
+#     are ignored.
+#   * A line that starts with "#" or ";" is a comment. Blank lines are ignored too.
+#     A comment must be on its OWN line: text after a value on the same line is part of the
+#     value ("input_mode = auto # note" is an unknown value and is ignored).
+#   * Keys and values are lowercase and must match exactly: "Auto" or "AUTO" is NOT "auto".
+#   * If a key appears more than once, the FIRST one counts.
+#   * A value that is not recognised is ignored: the default is used instead, and the mistake
+#     is reported in the Android log (adb logcat -s EEex). The game is never stopped by it.
+#
+# KEY: input_mode
+#   Chooses the user interface the game starts with. Allowed values:
+#
+#     touch    The normal Android touch interface. The game behaves exactly like the
+#              unpatched game, even if a mouse is connected.
+#     desktop  Always the desktop interface: hover highlights and tooltips, edge scrolling,
+#              the game's own mouse cursor, left button = selection box, right button as on
+#              the desktop game. Use this if "auto" does not detect your mouse.
+#     auto     (default) The desktop interface if an external mouse is connected when the
+#              game STARTS, the touch interface otherwise. Bluetooth and USB mice count, and
+#              so does the touchpad of a keyboard cover. A mouse connected after the game has
+#              started is only noticed the next time the game starts.
+#
+#   The choice is made once per start of the game and does not change while it runs.
+#   Touch-screen input keeps working in every mode.
+#
+#   For developers: "adb shell setprop debug.eeex.input_mode touch|desktop|auto" overrides this
+#   file until the next reboot.
+input_mode = auto
+"""
+
 # Termux package names for the external tools, shown when one is missing. Verified in
 # termux/termux-packages: `patchelf` exists; `apksigner` exists and depends on `openjdk-21`,
 # the JDK that provides `keytool`.
@@ -684,7 +728,13 @@ def patch(args: argparse.Namespace) -> int:
             if warnings:
                 print(f"({len(warnings)} apksigner META-INF warnings omitted; the original APK has the same)")
 
-    print(f"\nDONE: {out_apk}\nsha256 {sha256_file(out_apk)}")
+    config_path = out_apk.parent / CONFIG_FILE_NAME
+    if not config_path.exists():  # never overwrite a file the player may have edited
+        config_path.write_text(CONFIG_TEMPLATE, encoding="utf-8")
+        config_note = f"wrote {config_path} (a commented settings file; copy it into the game's Data Folder)"
+    else:
+        config_note = f"left the existing {config_path} untouched"
+    print(f"\nDONE: {out_apk}\nsha256 {sha256_file(out_apk)}\n{config_note}")
     print("Next: uninstall the ORIGINAL app (back up your saves first), then install this APK. See docs/PATCHING.md.")
     return 0
 

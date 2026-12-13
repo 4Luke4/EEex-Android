@@ -2,7 +2,10 @@
 //
 // Host unit tests for the desktop-input decision logic (src/input_mode.*).
 #include <cstring>
+#include <fstream>
 #include <initializer_list>
+#include <sstream>
+#include <string>
 
 #include "check.h"
 #include "input_mode.h"
@@ -54,6 +57,9 @@ void test_config() {
     CHECK(config("# input_mode=desktop", &m) == Lookup::NotFound);
     CHECK(config("input_mode_extra=desktop", &m) == Lookup::NotFound);
     CHECK(config("input_mode", &m) == Lookup::NotFound);  // no '='
+    // A comment after a value on the same line is part of the value, so it is rejected (the
+    // template says so).
+    CHECK(config("input_mode = auto # note", &m) == Lookup::Invalid);
     CHECK(config("input_mode=", &m) == Lookup::Invalid);
     CHECK(config("input_mode=averyveryverylongvalue", &m) == Lookup::Invalid);
     CHECK(parse_config(nullptr, 0, &m) == Lookup::NotFound);
@@ -84,6 +90,44 @@ void test_resolve() {
     // Both invalid.
     r = resolve("x", "input_mode=y", 12);
     CHECK(r.source == Source::Default && r.property_invalid && r.file_invalid);
+}
+
+// The documented template (docs/eeex.conf, path given by CMake) must itself be a valid
+// configuration: its only active line is `input_mode = auto`, every explanatory line is a comment,
+// and each documented value is understood.
+void test_template_file() {
+#ifdef EEEX_CONF_TEMPLATE
+    std::ifstream in(EEEX_CONF_TEMPLATE);
+    CHECK(in.good());
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    const std::string text = buffer.str();
+    CHECK(!text.empty());
+    Mode m = Mode::Touch;
+    CHECK(parse_config(text.data(), text.size(), &m) == Lookup::Valid &&
+          m == Mode::Auto);  // the shipped default
+    const std::string active = "input_mode = auto";
+    const std::size_t at = text.rfind(active);
+    CHECK(at != std::string::npos);
+    for (const char* value : {"touch", "desktop", "auto"}) {
+        std::string edited = text;
+        edited.replace(at, active.size(), std::string("input_mode = ") + value);
+        Mode parsed = Mode::Auto;
+        CHECK(parse_config(edited.data(), edited.size(), &parsed) == Lookup::Valid);
+        Mode expected = Mode::Auto;
+        CHECK(parse_mode_value(value, &expected) && parsed == expected);
+    }
+    // No uncommented line other than the one above (the comments mention the key but start with
+    // '#').
+    std::istringstream lines(text);
+    std::string line;
+    int active_lines = 0;
+    while (std::getline(lines, line)) {
+        const std::size_t first = line.find_first_not_of(" \t\r");
+        if (first != std::string::npos && line[first] != '#' && line[first] != ';') ++active_lines;
+    }
+    CHECK(active_lines == 1);
+#endif
 }
 
 void test_join_path() {
@@ -148,6 +192,7 @@ int main() {
     test_property();
     test_config();
     test_resolve();
+    test_template_file();
     test_join_path();
     test_button_held();
     test_android_decisions();

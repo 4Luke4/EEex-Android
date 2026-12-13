@@ -33,6 +33,22 @@ def build_host_lib(directory: Path, name: str, needed: list[str] | None = None) 
     return out.read_bytes()
 
 
+class ConfigTemplateTests(unittest.TestCase):
+    def test_embedded_template_equals_the_documented_file(self):
+        documented = (Path(__file__).resolve().parents[2] / "docs" / "eeex.conf").read_text(encoding="utf-8")
+        self.assertEqual(pa.CONFIG_TEMPLATE, documented)
+
+    def test_template_has_one_active_line_and_explains_every_value(self):
+        active = [
+            line.strip()
+            for line in pa.CONFIG_TEMPLATE.splitlines()
+            if line.strip() and not line.strip().startswith(("#", ";"))
+        ]
+        self.assertEqual(active, ["input_mode = auto"])
+        for word in ("touch", "desktop", "auto", "Data Folder", "adb logcat -s EEex"):
+            self.assertIn(word, pa.CONFIG_TEMPLATE)
+
+
 class GamesManifestTests(unittest.TestCase):
     def test_manifest_is_well_formed(self):
         known = pa.load_known_apks()
@@ -126,6 +142,30 @@ class EndToEndTests(unittest.TestCase):
                 ["--apk", str(apk), "--libs", str(libs), "--abis", "arm64-v8a", "--allow-unverified", "--skip-sign"]
             )
             self.assertEqual(code, 1)
+
+    def test_skip_sign_writes_no_config_file(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            self.assertEqual(self.run_patch("--skip-sign", tmp=tmp), 0)
+            # --skip-sign stops before the final step, so the file only appears after a full (signed) run.
+            self.assertFalse((tmp / "eeex.conf").exists())
+
+    @unittest.skipUnless(HAVE_APKSIGNER, "needs apksigner and keytool (nix dev shell)")
+    def test_signed_run_writes_the_config_template_and_keeps_an_edited_one(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            key = ["--keystore", str(tmp / "ks" / "test.keystore"), "--min-sdk-version", "21"]
+            self.assertEqual(self.run_patch(*key, tmp=tmp), 0)
+            self.assertEqual((tmp / "eeex.conf").read_text(encoding="utf-8"), pa.CONFIG_TEMPLATE)
+            (tmp / "eeex.conf").write_text("input_mode = touch\n", encoding="utf-8")  # the player's edit
+            with (
+                tempfile.TemporaryDirectory() as other
+            ):  # a second run into the same folder: make_inputs needs a fresh dir
+                apk, libs = self.make_inputs(Path(other))
+                code = pa.main(["--apk", str(apk), "--libs", str(libs), "--out", str(tmp / "out2.apk"),
+                                "--abis", "x86_64,arm64-v8a", "--allow-unverified", *key])  # fmt: skip
+            self.assertEqual(code, 0)
+            self.assertEqual((tmp / "eeex.conf").read_text(encoding="utf-8"), "input_mode = touch\n")
 
     def test_patch_without_signing(self):
         with tempfile.TemporaryDirectory() as tmp_name:
