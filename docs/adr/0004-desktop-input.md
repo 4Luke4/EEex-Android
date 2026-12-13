@@ -56,6 +56,12 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
 - Saves written in one mode and loaded in the other, and `Baldur.lua` written by each mode, are untested (`IsTouchUI()` is also read by the save
   and option code).
 
+## Build provenance (the device test)
+
+EEex-Android `a97072a` plus the patcher of `085b7d4`, loader built from InfinityLoader-Android `3a97b0e` (its `src/` and `include/` equal tag `v0.1.0-alpha.2`).
+`libEEex.so` sha256 `b797ce9ae0220c23a9b40988c5cdfe96846963dde7c891335451ce621187c47a`, `libInfinityLoader.so` sha256 `7cfe35a721b89d55dd30ee63c234139d69d896e106d8e6717d422e70173df619`, patched IWD APK sha256 `8684cd6cd757a680cab636fc433f536ce7c9903ecf4f1b11fb20ceb2ebbaee79` (original APK `46271ab7e75f...`). Built locally, not by CI; the `arm64` APK was
+signed with a throw-away test key kept outside the repository.
+
 ## Pending
 
 - PST 3.2.2.0, BG, BG2, SoD (same library as IWD but not run), other devices, ROMs and ABIs (the hook backend exists for arm64 only).
