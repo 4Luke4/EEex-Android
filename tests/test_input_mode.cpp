@@ -103,13 +103,15 @@ void test_join_path() {
 }
 
 void test_android_decisions() {
-    CHECK(is_mouse_device(kSourceMouse, false));
-    CHECK(is_mouse_device(kSourceMouse | 0x00100008, false));  // mouse + touchpad (keyboard cover)
-    CHECK(!is_mouse_device(kSourceMouse, true));               // virtual device
-    CHECK(!is_mouse_device(0x00001002, false));  // touchscreen-like (SOURCE_TOUCHSCREEN)
-    CHECK(!is_mouse_device(0x00004002, false));  // stylus
-    CHECK(!is_mouse_device(0x00000101, false));  // keyboard
-    CHECK(!is_mouse_device(0, false));
+    CHECK(is_mouse_device(kSourceMouse, false, true));
+    CHECK(is_mouse_device(kSourceMouse | 0x00100008, false,
+                          true));                         // mouse + touchpad (keyboard cover)
+    CHECK(!is_mouse_device(kSourceMouse, true, true));    // virtual device
+    CHECK(!is_mouse_device(kSourceMouse, false, false));  // built-in pointer (not external)
+    CHECK(!is_mouse_device(0x00001002, false, true));     // touchscreen-like (SOURCE_TOUCHSCREEN)
+    CHECK(!is_mouse_device(0x00004002, false, true));     // stylus
+    CHECK(!is_mouse_device(0x00000101, false, true));     // keyboard
+    CHECK(!is_mouse_device(0, false, true));
     // A button held (left 1, right 2, middle 4, combinations) and moving -> hover motion; the rest
     // is untouched.
     for (int button : {1, 2, 4, 3, 6}) {

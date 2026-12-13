@@ -596,14 +596,21 @@ def patch(args: argparse.Namespace) -> int:
                 print(f"  {member}: DT_NEEDED now {elf_needed(result)}")
 
             patched_dex: dict[str, bytes] = {}
+            seen_class = False
             if not args.skip_java_fixes:
                 for member in sorted(n for n in src.namelist() if re.fullmatch(r"classes\d*\.dex", n)):
                     status, fixed = fix_right_button_drag(src.read(member))
+                    seen_class = seen_class or status != FIX_ABSENT
                     if status == FIX_APPLIED:
                         patched_dex[member] = fixed
                         print(f"  {member}: mouse-button fix applied (2 instruction words, checksums updated)")
                     elif status == FIX_NOT_NEEDED:
                         print(f"  {member}: no Java fix needed (this build separates mouse and touch itself)")
+                if not patched_dex and not seen_class:
+                    raise PatchError(
+                        "no classes*.dex contains org.libsdl.app.SDLSurface; "
+                        "use --skip-java-fixes to patch without the Java mouse fix"
+                    )
                 if len(patched_dex) > 1:
                     raise PatchError(f"SDLSurface found in several dex files: {sorted(patched_dex)}")
 

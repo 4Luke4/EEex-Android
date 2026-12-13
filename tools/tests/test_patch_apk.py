@@ -163,6 +163,21 @@ class EndToEndTests(unittest.TestCase):
                 with zipfile.ZipFile(Path(other_name) / "out.apk") as z:
                     self.assertEqual(z.read("classes.dex"), original)
 
+    def test_an_apk_without_sdlsurface_is_refused_unless_java_fixes_are_skipped(self):
+        # `--dry-run` and a real run must agree (they once did not).
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            apk, libs = self.make_inputs(tmp)
+            stripped = tmp / "stripped.apk"
+            with zipfile.ZipFile(apk) as src, zipfile.ZipFile(stripped, "w") as dst:
+                for info in src.infolist():
+                    if info.filename != "classes.dex":
+                        dst.writestr(info, src.read(info.filename))
+            base = ["--apk", str(stripped), "--libs", str(libs), "--abis", "x86_64", "--allow-unverified"]
+            self.assertEqual(pa.main([*base, "--dry-run"]), 1)
+            self.assertEqual(pa.main([*base, "--skip-sign", "--out", str(tmp / "a.apk")]), 1)
+            self.assertEqual(pa.main([*base, "--skip-sign", "--skip-java-fixes", "--out", str(tmp / "b.apk")]), 0)
+
     def test_dry_run_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
