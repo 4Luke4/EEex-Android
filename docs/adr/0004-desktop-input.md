@@ -71,9 +71,9 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
 ## Build provenance (the device tests)
 
 Loader built from InfinityLoader-Android `3a97b0e` (its `src/` and `include/` equal tag `v0.1.0-alpha.2`; `libInfinityLoader.so` sha256 `7cfe35a721b89d55dd30ee63c234139d69d896e106d8e6717d422e70173df619`).
-Final test build of this repository: `libEEex.so` sha256 `299ebcb3a6b4e14d4dde63e8cf98ec9e4eab72ab8be62642e35793f16b4f1e22` (built from the working tree committed after the PST patcher change; earlier
-iterations of the same day used earlier builds), IWD patched APK sha256 `b113593e351800cef85fbf797162226a8bf46912ca9ac5558bd3dc8aec593154` (original `46271ab7e75f...`), PST patched APK sha256 `b5e8baab7d01c9aa26b0153af079c4aae7fd2024c1910f79a34b4c1ba6ec79ad`
-(original `a254015632d1...`). All built locally, not by CI, and signed with a throw-away test key kept outside the repository.
+IWD (final test): `libEEex.so` of the working tree at commit `3faab8e`-era, APK sha256 `b113593e351800cef85fbf797162226a8bf46912ca9ac5558bd3dc8aec593154` (original `46271ab7e75f...`).
+PST (final test, with gesture suppression and the trace): `libEEex.so` sha256 `ae77a707509d3eb83adff977e9f52ec61ae4870e4a7bdf046768855a58a9ada2`, APK sha256 `e3f638a3584a2af1325721f655f444fead008c764fed5ccadcec24e049d0adec` (original `a254015632d1...`).
+The commit after that build only adds a log line for the "SDL's JNI not ready" case. All built locally, not by CI, and signed with a throw-away test key kept outside the repository.
 
 ## Pending
 
