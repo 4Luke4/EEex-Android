@@ -72,8 +72,11 @@ CONFIG_TEMPLATE = """# eeex.conf - settings for EEex-Android (the patched Enhanc
 #   Copy this file, named exactly "eeex.conf", into the Data Folder you chose in the game under
 #   Options -> Data Folder (the folder that holds your "save" folder). The game reads it each time
 #   it STARTS, so restart the game after changing it. You do not need to press Reload.
-#   (If no Data Folder is chosen, the file is also read from the game's own files folder,
-#   Android/data/<package>/files, which needs a computer with adb on Android 11 and later.)
+#   If NO Data Folder is chosen (or it cannot be read), the same file is read from the game's own
+#   files folder, Android/data/<package>/files (that needs a computer with adb on Android 11 and
+#   later). If a Data Folder IS chosen but contains no eeex.conf, the default (auto) applies and
+#   the files folder is not looked at, so a copy left there by the game's Reload cannot keep an
+#   old setting alive.
 #
 # FORMAT
 #   * One "key = value" pair per line. Spaces and tabs around the key, the "=" and the value
