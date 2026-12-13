@@ -197,7 +197,7 @@ language folder is **(unverified)** (only the plain `override/dialog.tlk` is con
 
 Out of the box the Android games run their *touch* UI, so an external mouse has no hover, no edge scrolling and a wrong pointer. A patched
 game can switch to the engine's *desktop* UI (details, evidence and limits: [ADR-0004](adr/0004-desktop-input.md)). **Tested on one game
-(IWD:EE 2.7.3.2) on one tablet with a Bluetooth mouse**; the other 2.7.3.2 games share the same library but were not run. **PST** (3.2.2.0) was tested the same way on the same tablet: hover, edge scrolling, the in-game cursor and both mouse buttons work. It gives: hover and tooltips, edge scrolling, the in-game cursor (the Android arrow is hidden), a working right-button drag (formation) and a
+(IWD:EE 2.7.3.2) on one tablet with a Bluetooth mouse**; the other 2.7.3.2 games share the same library but were not run. **PST** (3.2.2.0) was tested the same way on the same tablet: hover, edge scrolling, the in-game cursor and both mouse buttons work. PST also has its own option *Use Touch Actionbar* (a mobile action bar, on by default on Android); switch it off in PST's options for the classic action bar, the module does not change it. It gives: hover and tooltips, edge scrolling, the in-game cursor (the Android arrow is hidden), a working right-button drag (formation) and a
 left-button selection box. The patcher also changes two instructions in the game's Java code for this; `--skip-java-fixes` leaves them out.
 
 Modes (`input_mode`): `auto` (**default**: desktop UI if a mouse is attached **when the game starts**), `desktop` (always) and `touch` (never, like the
