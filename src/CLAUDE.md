@@ -11,3 +11,5 @@
   with InfinityLoader-Android and bump `IL_ABI_VERSION` there (`feat!`).
 - Build with `-fno-exceptions -fno-rtti -Werror`, all four ABIs (`tools/build_android.sh`); 32-bit ABIs
   expose sign/width warnings that 64-bit hides.
+- `touch_ui_mode.*` (pure, host-tested) and `touch_ui_override.*` (AArch64 hook) are the opt-in `IsTouchUI()` experiment
+  (`docs/adr/0003-*`). It must stay off unless the property `debug.eeex.touch_ui` is `off`; its result never changes the module's return value.

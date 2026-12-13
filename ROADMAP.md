@@ -40,6 +40,10 @@ to replace strings without touching game data.
    load, main menu reached. ❓ BG2, IWD, SoD, PST and other devices.
 6. 🚧 Confirm where the games keep saves/config, and document the exact backup procedure. Verified so far: the OBB files live in `Android/obb/<package>/` and are deleted on uninstall (BG:EE); `Android/data/<package>/files` held only `bgLog.txt`; saves are still unlocated.
 
+- 🚧 External mouse/keyboard: opt-in `IsTouchUI()` experiment ([ADR-0003](docs/adr/0003-touch-ui-experiment.md)). ✅ On IWD:EE
+  2.7.3.2 (one device) edge scrolling and hover work with it. ❓ Android arrow still drawn, right-button drag broken, other
+  games/devices untested, user-facing switch undecided.
+
 ## Milestone 2 - Lua API
 
 7. ⬜ Lua bridge on top of the engine's own Lua (depends on InfinityLoader-Android Milestone 3).

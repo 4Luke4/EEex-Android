@@ -193,6 +193,20 @@ Per-language files in `override/<LANG>/dialog.tlk` are tried first; whether the 
 language folder is **(unverified)** (only the plain `override/dialog.tlk` is confirmed). With `adb`,
 `adb logcat -s EEex` shows `dialog.tlk override loaded: <path>` and the exact path used.
 
+## 9c. Experimental: desktop mouse UI (arm64-v8a, off by default)
+
+The Android builds always run the engine's *touch* UI, so an external mouse gets no hover and no edge scrolling.
+A patched game can switch that off (details and results: [ADR-0003](adr/0003-touch-ui-experiment.md)). Tested on **one**
+game (IWD:EE 2.7.3.2) on **one** device; known gaps: the Android arrow stays visible and holding the right button
+(formation drag) does not work. Touch-only use may be worse, so it is opt-in. With a computer and `adb`:
+
+```sh
+adb shell setprop debug.eeex.touch_ui off     # desktop UI; effective at the next game start
+adb shell am force-stop <package>             # then start the game again
+adb shell setprop debug.eeex.touch_ui auto    # back to the normal touch UI (also: reboot the device)
+adb logcat -s EEex                            # shows "touch-UI experiment installed" when active
+```
+
 ## 10. Troubleshooting
 
 | Symptom | Cause / fix |
