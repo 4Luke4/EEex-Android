@@ -65,6 +65,15 @@ constexpr const char* kEngineLib = "libBaldursGate.so";
 constexpr const char* kSymIsTouchUI = "_ZN7CChitin9IsTouchUIEv";  // CChitin::IsTouchUI()
 constexpr const char* kSymShowCursor = "SDL_ShowCursor";
 constexpr const char* kSymOnNativeMouse = "Java_org_libsdl_app_SDLActivity_onNativeMouse";
+// Gesture callbacks of the game's Java code (SDLSurface$ScrollListener etc.). In PST 3.2.2.0 the
+// Java `onTouch` feeds mouse events to the gesture detectors before it looks at the source, so a
+// mouse press can also be reported as a tap, long tap, pan or fling (ADR-0004 fact 11). While a
+// mouse button is held these natives are dropped.
+constexpr const char* kSymTap = "Java_org_libsdl_app_SDLActivity_onNativeTap";
+constexpr const char* kSymLongTap = "Java_org_libsdl_app_SDLActivity_onNativeLongTap";
+constexpr const char* kSymDoubleTap = "Java_org_libsdl_app_SDLActivity_onNativeDoubleTap";
+constexpr const char* kSymPan = "Java_org_libsdl_app_SDLActivity_onNativePan";
+constexpr const char* kSymFling = "Java_org_libsdl_app_SDLActivity_onNativeFling";
 constexpr const char* kSymGetJniEnv = "SDL_AndroidGetJNIEnv";
 constexpr const char* kSymGetStoragePath = "SDL_AndroidGetExternalStoragePath";
 constexpr const char* kSymGetProfileInt =
@@ -77,6 +86,9 @@ using GetJniEnvFn = void* (*)();
 using GetStoragePathFn = const char* (*)();
 using ResolveFileNameFn = const char* (*)(const char*);
 using GetProfileIntFn = int (*)(const char*, const char*, int);
+using TapFn = void (*)(JNIEnv*, jclass, jint, jint);  // onNativeTap / LongTap / DoubleTap (x, y)
+using PanFn = void (*)(JNIEnv*, jclass, jfloat, jfloat, jfloat,
+                       jfloat);  // onNativePan / onNativeFling
 GetJniEnvFn g_get_jni_env = nullptr;
 GetStoragePathFn g_get_storage_path = nullptr;
 ResolveFileNameFn g_resolve_file_name = nullptr;
@@ -87,6 +99,14 @@ using OnNativeMouseFn = void (*)(JNIEnv*, jclass, jint, jint, jfloat, jfloat);
 void* g_unused_original = nullptr;  // the IsTouchUI replacement never calls the original
 ShowCursorFn g_show_cursor_original = nullptr;
 GetProfileIntFn g_get_profile_int_original = nullptr;
+TapFn g_tap_original = nullptr;
+TapFn g_long_tap_original = nullptr;
+TapFn g_double_tap_original = nullptr;
+PanFn g_pan_original = nullptr;
+PanFn g_fling_original = nullptr;
+
+// True from a mouse button press to its release (set and cleared in the onNativeMouse replacement).
+std::atomic<bool> g_mouse_button_down{false};
 OnNativeMouseFn g_on_native_mouse_original = nullptr;
 
 // Mode state: kUnresolved until the first IsTouchUI() call; then 1 = keep the touch UI, 0 = desktop
@@ -236,6 +256,13 @@ int touch_ui_answer() noexcept {
         g_touch_ui_answer.compare_exchange_strong(answer, kResolving, std::memory_order_acq_rel)) {
         answer = decide_touch_ui_answer();  // exactly one thread decides (and logs) ...
         if (answer == kNotReady) {
+            static std::atomic<int> not_ready_calls{
+                0};  // log the first occurrence only (it may repeat many times)
+            if (not_ready_calls.fetch_add(1) == 0) {
+                __android_log_print(ANDROID_LOG_WARN, kTag,
+                                    "input mode: SDL's JNI is not ready at this IsTouchUI call; "
+                                    "answering touch UI and asking again");
+            }
             g_touch_ui_answer.store(kUnresolved,
                                     std::memory_order_release);  // ... and asks again later
             return 1;                                            // touch UI meanwhile
@@ -286,6 +313,36 @@ int show_cursor_replacement(int toggle) {
     return previous;
 }
 
+/// True (and a trace line, when tracing) if a gesture callback must be dropped because a mouse
+/// button is held in desktop UI.
+bool drop_gesture(const char* name) noexcept {
+    if (!g_mouse_button_down.load(std::memory_order_acquire) ||
+        g_touch_ui_answer.load(std::memory_order_acquire) != 0) {
+        return false;
+    }
+    if (g_trace_mouse.load(std::memory_order_relaxed) && g_trace_count.fetch_add(1) < kTraceLimit) {
+        __android_log_print(ANDROID_LOG_INFO, kTag, "trace gesture %s dropped (mouse button held)",
+                            name);
+    }
+    return true;
+}
+
+void on_native_tap_replacement(JNIEnv* env, jclass cls, jint x, jint y) {
+    if (!drop_gesture("tap")) g_tap_original(env, cls, x, y);
+}
+void on_native_long_tap_replacement(JNIEnv* env, jclass cls, jint x, jint y) {
+    if (!drop_gesture("long-tap")) g_long_tap_original(env, cls, x, y);
+}
+void on_native_double_tap_replacement(JNIEnv* env, jclass cls, jint x, jint y) {
+    if (!drop_gesture("double-tap")) g_double_tap_original(env, cls, x, y);
+}
+void on_native_pan_replacement(JNIEnv* env, jclass cls, jfloat a, jfloat b, jfloat c, jfloat d) {
+    if (!drop_gesture("pan")) g_pan_original(env, cls, a, b, c, d);
+}
+void on_native_fling_replacement(JNIEnv* env, jclass cls, jfloat a, jfloat b, jfloat c, jfloat d) {
+    if (!drop_gesture("fling")) g_fling_original(env, cls, a, b, c, d);
+}
+
 /// Replacement for the JNI function onNativeMouse (see the file header, item 3).
 void on_native_mouse_replacement(JNIEnv* env, jclass cls, jint button, jint action, jfloat x,
                                  jfloat y) {
@@ -315,7 +372,11 @@ void on_native_mouse_replacement(JNIEnv* env, jclass cls, jint button, jint acti
             }
         }
     }
+    // A press (action 0 with a button) starts the "held" window; the release (action 1) ends it
+    // AFTER the original ran.
+    if (action == 0 && button != 0) g_mouse_button_down.store(true, std::memory_order_release);
     g_on_native_mouse_original(env, cls, button, action, x, y);
+    if (action == 1) g_mouse_button_down.store(false, std::memory_order_release);
 }
 
 #endif  // __aarch64__
@@ -412,6 +473,43 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
                             "desktop input: hooking BGGetPrivateProfileInt failed (status %d); the "
                             "hardware-cursor option is not overridden",
                             rc);
+    }
+    // Gesture suppression: each hook is independent and best effort (its symbols are resolved here,
+    // not above, so a missing one never stops the essential hooks).
+    struct GestureHook {
+        const char* name;
+        void* replacement;
+        void** original;
+    };
+    const GestureHook gestures[] = {
+        {kSymTap, reinterpret_cast<void*>(&on_native_tap_replacement),
+         reinterpret_cast<void**>(&g_tap_original)},
+        {kSymLongTap, reinterpret_cast<void*>(&on_native_long_tap_replacement),
+         reinterpret_cast<void**>(&g_long_tap_original)},
+        {kSymDoubleTap, reinterpret_cast<void*>(&on_native_double_tap_replacement),
+         reinterpret_cast<void**>(&g_double_tap_original)},
+        {kSymPan, reinterpret_cast<void*>(&on_native_pan_replacement),
+         reinterpret_cast<void**>(&g_pan_original)},
+        {kSymFling, reinterpret_cast<void*>(&on_native_fling_replacement),
+         reinterpret_cast<void**>(&g_fling_original)},
+    };
+    for (const GestureHook& g : gestures) {
+        void* address = nullptr;
+        std::size_t size = 0;
+        int32_t grc = api->resolve_symbol(kEngineLib, g.name, &address, &size);
+        if (grc == 0) {
+            void* replacement = reachable_replacement(address, size, g.replacement);
+            grc = replacement == nullptr
+                      ? kSystemError
+                      : api->install_hook(g.name, address, size, replacement, g.original, &handle);
+        }
+        if (grc != 0) {
+            *g.original = nullptr;
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "desktop input: hooking %s failed (status %d); mouse-generated "
+                                "gestures are not suppressed",
+                                g.name, grc);
+        }
     }
     void* mouse_replacement =
         reachable_replacement(on_native_mouse.address, on_native_mouse.size,
