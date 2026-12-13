@@ -24,6 +24,8 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
 | 5 | **Mode resolution works as specified** (property > `eeex.conf` in the game's data folder > default `auto`), seen on screen (the desktop UI adds a *Quit Game* button and the in-game cursor): `input_mode = touch` in `eeex.conf` with the mouse attached -> touch UI; property `desktop` + file `touch` -> desktop UI; no file, `auto`, mouse attached -> desktop UI. The data folder is `SDL_AndroidGetExternalStoragePath()`, which is what the engine's own `CPlatform::GetWriteableDirectory()` returns (it calls exactly that function, 2.7.3.2 `0x5c1004`). | screenshots; `disasm --symbol "CPlatform::GetWriteableDirectory()"` |
 | 6 | This device's Android build throttles a process's log during start-up (`LOG_FLOWCTRL: ==LOGS OVER PROC QUOTA(300) ... DROPPED==`), which dropped the single "input mode" line. The module therefore repeats its decision at the first mouse event (`(repeated after start-up)`). | logcat of the device |
 | 7 | **Final device result** (IWD:EE 2.7.3.2, auto mode, Bluetooth mouse): left-button drag draws the selection box and no longer pans; right-button drag (formation) works; edge scrolling and hover work (ADR-0003); the Android arrow is hidden when the in-game hardware cursor option is off. No new regressions were reported. | maintainer's report; `session.log` |
+| 9 | **The hardware-cursor option.** The engine reads `BGGetPrivateProfileInt("Graphics", "Hardware Mouse Cursor", 1)` (exported, 52 bytes) in `CChitin::InitVideo` (2.7.3.2 `0x932e20`) and `CInfGame::LoadOptions` (`0x779de0`) and writes it back in `SaveOptions`. With the option on, the engine relies on an OS cursor, which on Android is the arrow; with it off it draws its own cursor and calls `SDL_ShowCursor(0)`. In desktop mode the module answers 0 for that one key, so the in-game cursor is used whatever is saved. Device: with the saved option ON, right after start only the in-game cursor showed and the log has `Android pointer hidden`. Switching the option inside the game's options screen uses another path (`CGameOptions::SetOption`) and still behaves as before (maintainer's choice: saved setting only). The options screen shows the option off in desktop mode, and saving options stores it off. | `xrefs --string "Hardware Mouse Cursor"`; `disasm`; `session4.log`; maintainer's report |
+| 10 | **Where `home:/` points.** `CPlatform::GetWriteableDirectory()` returns `SDL_AndroidGetExternalStoragePath()` and the engine's `dimmResolveFileName("home:/eeex.conf")` (exported; used by the module) resolved to `/storage/emulated/0/Android/data/<package>/files/eeex.conf` at the first `IsTouchUI()` call (0.1 s after the library loads), also after the maintainer re-selected *Options -> Data Folder* (`/storage/emulated/0/Documents/IcewindDale`). The Data Folder is a separate mechanism (strings `InitiateSafUserDataFolderPicker`, `Infinity_GetUserDataFolder`, JNI `onNativeUpdatedUserDataFolder`) applied later, so **`eeex.conf` is read from the app's own files folder, not from the Data Folder**. | log `input mode: ... config file ... via engine home:/`; `strings` |
 | 8 | **PST 3.2.2.0** already separates mouse from touch in Java: its `onTouch` reads the static flag `SDLActivity.mSeparateMouseAndTouch` and forwards every mouse action itself. The patcher recognises this and applies no Java change (`not-needed`). The flag is set through the SDL hint `SDL_ANDROID_SEPARATE_MOUSE_AND_TOUCH`, which nothing sets, so on PST mouse handling is still the touch path until that hint is set (not done here). | `dexdump -d` of PST's `onTouch`; `patch_apk.py --dry-run` |
 
 ## Decision
@@ -34,10 +36,12 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
 2. **Where the person chooses** (first match wins): Android property `debug.eeex.input_mode` (developer override, needs `adb`), then the line
    `input_mode = touch|desktop|auto` in `eeex.conf` inside the game's data folder (the folder with the saves), then the default. Unknown values
    are ignored and logged, never guessed. Parsing is pure and host-tested (`src/input_mode.*`).
-3. **What "a mouse is attached" means for `auto`**: an Android `InputDevice` with the mouse source (`SOURCE_MOUSE`, 0x2002) that is not virtual. It
-   is queried through JNI at the first call. Touchscreens and styluses do not have that source. The maintainer asked for "external only"; Android's public
-   API offers no external flag and a keyboard cover's touchpad is reported as an *external* mouse-source device too (it produces a pointer), so it
-   counts as a mouse. Choose `touch` in `eeex.conf` if that is unwanted.
+3. **What "a mouse is attached" means for `auto`** (the maintainer chose "external only"): an Android `InputDevice` with the mouse source
+   (`SOURCE_MOUSE`, 0x2002) that is **not virtual and is external** (`InputDevice.isExternal()`, public since Android 10 / API 29, per the
+   [Android reference](https://developer.android.com/reference/android/view/InputDevice); on older Android the method is missing and every
+   non-virtual device counts). It is queried through JNI at the first call. Touchscreens and styluses do not have that source and built-in
+   pointers are not external. A keyboard cover's touchpad is reported by Android as an *external* mouse-source device, so it counts (it produces a pointer);
+   on the test tablet the log reads `auto scanned 11 input device(s); mouse present: pogo_touchpad`. Choose `touch` in `eeex.conf` if that is unwanted.
 4. **Java edit (approved):** the patcher applies the two-code-unit change of fact 2, located by structure (names and branch targets, not fixed
    offsets), verified before writing, with the DEX checksum and SHA-1 recomputed, and refuses loudly if the shape is not found (`--skip-java-fixes`
    opts out). It applies in every mode: a mouse always acts as a mouse.
@@ -53,6 +57,9 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
   the touchscreen to pan. Without a mouse nothing changes.
 - A mouse event sequence interrupted by `ACTION_CANCEL` with the right button down leaves the button logically pressed until the next click (the
   old code released it on any other action). Unverified in practice.
+- The in-game (software) cursor is drawn once per frame, while the Android pointer is composed by the system with lower latency; the maintainer finds the
+  Android arrow smoother. This is an expectation from how the two are drawn, **not measured**. A smoother alternative would be to give the system the game's cursor
+  art as a custom `PointerIcon` (not done).
 - Saves written in one mode and loaded in the other, and `Baldur.lua` written by each mode, are untested (`IsTouchUI()` is also read by the save
   and option code).
 
@@ -64,7 +71,9 @@ signed with a throw-away test key kept outside the repository.
 
 ## Pending
 
-- PST 3.2.2.0, BG, BG2, SoD (same library as IWD but not run), other devices, ROMs and ABIs (the hook backend exists for arm64 only).
+- `auto` with no pointing device attached (not tested: the tablet's keyboard cover counts as a mouse; `touch` was tested through `eeex.conf`).
+- A way to choose the mode without a computer: `eeex.conf` lives in `Android/data/<package>/files` (fact 10), which ordinary file managers cannot write on Android 11+; the Data Folder is not used.
+- PST 3.2.2.0 (the maintainer asked to test it before deciding its default), BG, BG2, SoD (same library as IWD but not run), other devices, ROMs and ABIs (the hook backend exists for arm64 only).
 - PST: set `SDL_ANDROID_SEPARATE_MOUSE_AND_TOUCH` so its Java path is used, and test the right/left buttons there.
 - Attaching a mouse after the game started (needs a restart); a runtime switch would have to re-run the UI loaders.
 - A systematic pass through every screen in desktop mode; save/option compatibility between modes.

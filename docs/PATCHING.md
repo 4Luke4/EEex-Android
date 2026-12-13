@@ -202,8 +202,9 @@ It gives: hover and tooltips, edge scrolling, the in-game cursor (the Android ar
 left-button selection box. The patcher also changes two instructions in the game's Java code for this; `--skip-java-fixes` leaves them out.
 
 Modes (`input_mode`): `auto` (**default**: desktop UI if a mouse is attached **when the game starts**), `desktop` (always) and `touch` (never, like the
-unpatched game). To choose without a computer, create a text file `eeex.conf` in the game's data folder (the folder that holds your `save`
-folder, usually `Android/data/<package>/files`) containing one line:
+unpatched game). To choose explicitly, create a text file `eeex.conf` in the game's **app files folder**, `Android/data/<package>/files` (where `Baldur.lua`
+and `bgLog.txt` are), containing one line. It is **not** read from the folder you pick under *Options -> Data Folder*. On Android 11 and later ordinary file
+managers and Termux cannot write into `Android/data`, so in practice this needs a computer with `adb push` **(unverified for other ways)**:
 
 ```
 input_mode = touch
@@ -211,7 +212,7 @@ input_mode = touch
 
 Notes:
 - The mode is read once per start; attach the mouse before starting the game. A keyboard cover's touchpad counts as a mouse.
-- To get only the in-game cursor, turn **Options -> Graphics -> hardware mouse cursor** off in the game (with it on, the Android arrow is shown).
+- In desktop mode the game always uses its own cursor, whatever the saved *hardware mouse cursor* option says (it appears as off, and saving the options stores it off); switching it on again in the options screen brings back the Android arrow. The game's cursor is drawn once per frame and can feel less smooth than the Android arrow.
 - A wrong value in `eeex.conf` is ignored (the default applies) and reported in `adb logcat -s EEex`.
 - Developers can override the file with `adb shell setprop debug.eeex.input_mode desktop|touch|auto` (resets at reboot).
 - **(unverified)** Saves and options written in one mode and loaded in the other: back up your saves first.
