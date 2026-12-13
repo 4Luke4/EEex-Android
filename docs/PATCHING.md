@@ -200,13 +200,17 @@ game can switch to the engine's *desktop* UI (details, evidence and limits: [ADR
 left-button selection box. The patcher also changes two instructions in the game's Java code for this; `--skip-java-fixes` leaves them out.
 
 Modes (`input_mode`): `auto` (**default**: desktop UI if a mouse is attached **when the game starts**), `desktop` (always) and `touch` (never, like the
-unpatched game). To choose explicitly, create a text file `eeex.conf` in the game's **app files folder**, `Android/data/<package>/files` (where `Baldur.lua`
-and `bgLog.txt` are), containing one line. It is **not** read from the folder you pick under *Options -> Data Folder*. On Android 11 and later ordinary file
-managers and Termux cannot write into `Android/data`, so in practice this needs a computer with `adb push` **(unverified for other ways)**:
+unpatched game). To choose explicitly, copy the commented settings file **`eeex.conf`** into the **Data Folder** you chose in the game under *Options -> Data Folder*
+(the folder that holds your `save` folder) and edit the `input_mode` line. The patcher writes a ready-to-copy `eeex.conf` next to the patched APK (it never overwrites
+an existing one); the same text is [`docs/eeex.conf`](eeex.conf). The game reads it each time it **starts** straight from that folder (no *Reload* needed); verified on both
+tested games. If no Data Folder is chosen, the file is also read from `Android/data/<package>/files` (needs `adb` on Android 11+). The file contains:
 
 ```
-input_mode = touch
+# eeex.conf - settings for EEex-Android ...   (the real file explains every line)
+input_mode = auto
 ```
+
+`input_mode` is `touch`, `desktop` or `auto`; a comment must be on its own line (text after a value is part of the value).
 
 Notes:
 - The mode is read once per start; attach the mouse before starting the game. A keyboard cover's touchpad counts as a mouse.
