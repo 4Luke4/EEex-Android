@@ -8,7 +8,7 @@
 > use an EEex-Android release newer than `v0.1.0-alpha.1`, which bundles a fixed loader. The other four games and
 > other devices are untested, and the EEex API itself is not implemented, so a
 > patched game only gains the first tweak (the `dialog.tlk` override, section 9b, confirmed working on a
-> real arm64 device) and the desktop mouse/keyboard mode of section 9c (tested on one game and one tablet), and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
+> real arm64 device) and the desktop mouse/keyboard mode of section 9c (tested on IWD:EE and PST:EE on one tablet), and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
 
 ## 1. What this does
 
@@ -196,8 +196,7 @@ language folder is **(unverified)** (only the plain `override/dialog.tlk` is con
 ## 9c. Mouse and keyboard (arm64-v8a)
 
 Out of the box the Android games run their *touch* UI, so an external mouse has no hover, no edge scrolling and a wrong pointer. A patched
-game can switch to the engine's *desktop* UI (details, evidence and limits: [ADR-0004](adr/0004-desktop-input.md)). **Tested on one game
-(IWD:EE 2.7.3.2) on one tablet with a Bluetooth mouse**; the other 2.7.3.2 games share the same library but were not run. **PST** (3.2.2.0) was tested the same way on the same tablet: hover, edge scrolling, the in-game cursor and both mouse buttons work. PST also has its own option *Use Touch Actionbar* (a mobile action bar, on by default on Android); switch it off in PST's options for the classic action bar, the module does not change it. It gives: hover and tooltips, edge scrolling, the in-game cursor (the Android arrow is hidden), a working right-button drag (formation) and a
+game can switch to the engine's *desktop* UI (details, evidence and limits: [ADR-0004](adr/0004-desktop-input.md)). **Tested on IWD:EE 2.7.3.2 and PST:EE 3.2.2.0 on one tablet with a Bluetooth mouse**; BG, BG2 and SoD share IWD's library but were not run. **PST** (3.2.2.0) was tested the same way on the same tablet: hover, edge scrolling, the in-game cursor and both mouse buttons work. PST also has its own option *Use Touch Actionbar* (a mobile action bar, on by default on Android); switch it off in PST's options for the classic action bar, the module does not change it. It gives: hover and tooltips, edge scrolling, the in-game cursor (the Android arrow is hidden), a working right-button drag (formation) and a
 left-button selection box. The patcher also changes two instructions in the game's Java code for this; `--skip-java-fixes` leaves them out.
 
 Modes (`input_mode`): `auto` (**default**: desktop UI if a mouse is attached **when the game starts**), `desktop` (always) and `touch` (never, like the

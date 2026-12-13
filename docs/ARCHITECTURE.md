@@ -48,8 +48,10 @@ library it could be selected and EEex would silently not load. The patcher only 
 
 ## Desktop input (arm64-v8a; modes touch / desktop / auto, default auto)
 
-`src/desktop_input.cpp` hooks `CChitin::IsTouchUI()` (a constant true in the Android builds), `SDL_ShowCursor` and `onNativeMouse`;
-`src/android_input.cpp` makes the few JNI calls (mouse detection, hiding the Android pointer); `src/input_mode.*` (property > `eeex.conf` >
-default, unit-tested) and `src/near_island.*` (veneer placement for functions too short for the loader's 16-byte patch, unit-tested) hold the
-pure logic. The patcher additionally fixes `SDLSurface.onTouch` in the game's DEX (`tools/patch_apk.py`). Device-tested on one game and one
-device only: [ADR-0004](adr/0004-desktop-input.md).
+`src/desktop_input.cpp` installs the AArch64 hooks: `CChitin::IsTouchUI()` (a constant true in the Android builds; the mode switch), `SDL_ShowCursor` and
+`onNativeMouse` (hide the Android pointer, turn a drag's MOVE into pointer motion), `BGGetPrivateProfileInt` (answers 0 for the hardware-cursor option in the desktop UI)
+and five gesture natives (`onNativeTap`, `LongTap`, `DoubleTap`, `Pan`, `Fling`) that are dropped while a mouse button is held. `src/android_input.cpp` makes the few
+JNI calls (mouse detection, hiding the Android pointer); `src/input_mode.*` (property > `eeex.conf` > default, button-held state, Android constants; unit-tested) and
+`src/near_island.*` (veneer placement for functions too short for the loader's 16-byte patch; unit-tested) hold the pure logic. The patcher additionally fixes
+`SDLSurface.onTouch` in the game's DEX (`tools/patch_apk.py`; two shapes: 2.7.3.2 and PST). Device-tested on IWD:EE 2.7.3.2 and PST:EE 3.2.2.0 on one tablet:
+[ADR-0004](adr/0004-desktop-input.md).
