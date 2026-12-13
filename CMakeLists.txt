@@ -36,7 +36,7 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 configure_file(cmake/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h" @ONLY)
 
 # ---- Engine-independent logic (host + Android) ------------------------------------
-add_library(eeex_core STATIC src/tlk_paths.cpp)
+add_library(eeex_core STATIC src/tlk_paths.cpp src/touch_ui_mode.cpp)
 target_include_directories(eeex_core PUBLIC src)
 target_compile_options(eeex_core PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
 
@@ -46,6 +46,10 @@ if(EEEX_BUILD_TESTS)
     target_link_libraries(test_tlk_paths PRIVATE eeex_core)
     target_compile_options(test_tlk_paths PRIVATE -Wall -Wextra -Werror)
     add_test(NAME tlk_paths COMMAND test_tlk_paths)
+    add_executable(test_touch_ui_mode tests/test_touch_ui_mode.cpp)
+    target_link_libraries(test_touch_ui_mode PRIVATE eeex_core)
+    target_compile_options(test_touch_ui_mode PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME touch_ui_mode COMMAND test_touch_ui_mode)
 endif()
 
 if(NOT ANDROID)
@@ -66,7 +70,7 @@ target_include_directories(infinityloader_import_stub PRIVATE include)
 target_compile_options(infinityloader_import_stub PRIVATE -fvisibility=default)
 
 # ---- The module ---------------------------------------------------------------
-add_library(eeex SHARED src/eeex_module.cpp src/tlk_override.cpp)
+add_library(eeex SHARED src/eeex_module.cpp src/tlk_override.cpp src/touch_ui_override.cpp)
 set_target_properties(eeex PROPERTIES OUTPUT_NAME "EEex")
 target_include_directories(eeex PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(eeex PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
