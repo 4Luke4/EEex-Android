@@ -58,6 +58,10 @@ Lua never calls itself, or the type aliases of `EEex_Alias.lua`; see the ROADMAP
 
 ## Building (contributors)
 
+> **Nix needs two experimental features.** If a command fails with *experimental Nix feature 'nix-command' is disabled*, either enable them once
+> (`mkdir -p ~/.config/nix && echo 'experimental-features = nix-command flakes' >> ~/.config/nix/nix.conf`) or add
+> `--extra-experimental-features 'nix-command flakes'` after `nix` (for example `nix --extra-experimental-features 'nix-command flakes' develop -c hk check --all`).
+
 ```sh
 nix develop                                   # pinned toolchain (first run downloads ~1 GB)
 nix develop -c tools/build_android.sh         # libEEex.so for the 4 ABIs, structurally verified

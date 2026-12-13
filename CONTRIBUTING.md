@@ -36,6 +36,10 @@ nix develop            # pinned toolchain, hk git hooks, commit template
 | API registry validation / coverage | `python3 tools/check_api.py` |
 | Android build, all ABIs | `nix develop -c tools/build_android.sh` |
 
+> **Nix needs two experimental features.** If a command fails with *experimental Nix feature 'nix-command' is disabled*, either enable them once
+> (`mkdir -p ~/.config/nix && echo 'experimental-features = nix-command flakes' >> ~/.config/nix/nix.conf`) or add
+> `--extra-experimental-features 'nix-command flakes'` after `nix` (for example `nix --extra-experimental-features 'nix-command flakes' develop -c hk check --all`).
+
 Tools are never installed globally: add anything new to `flake.nix` in its own PR.
 
 ## 3. Implementing an EEex function

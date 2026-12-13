@@ -203,7 +203,9 @@ Modes (`input_mode`): `auto` (**default**: desktop UI if a mouse is attached **w
 unpatched game). To choose explicitly, copy the commented settings file **`eeex.conf`** into the **Data Folder** you chose in the game under *Options -> Data Folder*
 (the folder that holds your `save` folder) and edit the `input_mode` line. The patcher writes a ready-to-copy `eeex.conf` next to the patched APK (it never overwrites
 an existing one); the same text is [`docs/eeex.conf`](eeex.conf). The game reads it each time it **starts** straight from that folder (no *Reload* needed); verified on both
-tested games. If no Data Folder is chosen, the file is also read from `Android/data/<package>/files` (needs `adb` on Android 11+). The file contains:
+tested games. Copying it with an ordinary file manager (no computer) was verified on IWD; PST was only tested with `adb push`. Only if **no** Data Folder is chosen (or it cannot be read) is
+the file read from `Android/data/<package>/files` instead (needs `adb` on Android 11+); a chosen Data Folder without an `eeex.conf` means the default, so a stale copy that the game's *Reload*
+may have made in that folder is ignored. The file contains:
 
 ```
 # eeex.conf - settings for EEex-Android ...   (the real file explains every line)
