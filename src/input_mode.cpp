@@ -130,8 +130,8 @@ bool join_path(const char* directory, const char* file, char* out, std::size_t c
     return true;
 }
 
-bool is_mouse_device(int sources, bool is_virtual) noexcept {
-    return !is_virtual && (sources & kSourceMouse) == kSourceMouse;
+bool is_mouse_device(int sources, bool is_virtual, bool is_external) noexcept {
+    return !is_virtual && is_external && (sources & kSourceMouse) == kSourceMouse;
 }
 
 int remap_mouse_action(int button, int action) noexcept {

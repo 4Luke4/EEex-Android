@@ -35,6 +35,7 @@
 #include <android/log.h>
 #include <fcntl.h>
 #include <jni.h>
+#include <sched.h>
 #include <sys/system_properties.h>
 #include <unistd.h>
 
@@ -42,6 +43,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
 
 #include "android_input.h"
@@ -65,23 +67,34 @@ constexpr const char* kSymShowCursor = "SDL_ShowCursor";
 constexpr const char* kSymOnNativeMouse = "Java_org_libsdl_app_SDLActivity_onNativeMouse";
 constexpr const char* kSymGetJniEnv = "SDL_AndroidGetJNIEnv";
 constexpr const char* kSymGetStoragePath = "SDL_AndroidGetExternalStoragePath";
+constexpr const char* kSymGetProfileInt =
+    "_Z22BGGetPrivateProfileIntPKcS0_i";  // BGGetPrivateProfileInt(char const*, char const*, int)
+constexpr const char* kSymResolveFileName =
+    "_Z19dimmResolveFileNamePKc";  // dimmResolveFileName(char const*)
 
 // Engine helper functions, resolved during install.
 using GetJniEnvFn = void* (*)();
 using GetStoragePathFn = const char* (*)();
+using ResolveFileNameFn = const char* (*)(const char*);
+using GetProfileIntFn = int (*)(const char*, const char*, int);
 GetJniEnvFn g_get_jni_env = nullptr;
 GetStoragePathFn g_get_storage_path = nullptr;
+ResolveFileNameFn g_resolve_file_name = nullptr;
 
 // Originals (trampolines filled in by the loader before a patch becomes active).
 using ShowCursorFn = int (*)(int);
 using OnNativeMouseFn = void (*)(JNIEnv*, jclass, jint, jint, jfloat, jfloat);
 void* g_unused_original = nullptr;  // the IsTouchUI replacement never calls the original
 ShowCursorFn g_show_cursor_original = nullptr;
+GetProfileIntFn g_get_profile_int_original = nullptr;
 OnNativeMouseFn g_on_native_mouse_original = nullptr;
 
 // Mode state: kUnresolved until the first IsTouchUI() call; then 1 = keep the touch UI, 0 = desktop
 // UI.
 constexpr int kUnresolved = -1;
+constexpr int kResolving = -2;  // one thread is deciding; others wait for its answer
+constexpr int kNotReady =
+    -3;  // decide_touch_ui_answer(): SDL's JNI is not available yet; ask again later
 std::atomic<int> g_touch_ui_answer{kUnresolved};
 
 // Pointer hiding: what the engine last asked for, and what we last applied to the Android pointer.
@@ -89,6 +102,11 @@ std::atomic<bool> g_hide_wanted{false};
 std::atomic<bool> g_hide_applied{false};
 std::atomic<int> g_hide_failures{0};
 constexpr int kMaxHideFailuresLogged = 3;
+
+// The option the engine reads with BGGetPrivateProfileInt (CChitin::InitVideo,
+// CInfGame::LoadOptions; ADR-0004 fact 9).
+constexpr const char* kGraphicsSection = "Graphics";
+constexpr const char* kHardwareCursorKey = "Hardware Mouse Cursor";
 
 /// Size of the loader's absolute-jump entry patch (`ldr x16,#8; br x16; .quad`;
 /// InfinityLoader-Android ADR-0003). A function at least this long can always be hooked; a shorter
@@ -128,7 +146,7 @@ std::size_t read_small_file(const char* path, char* buffer, std::size_t capacity
 // One-line summary of the decision, logged now and AGAIN at the first mouse event: some Android
 // builds throttle the log of a process during start-up ("LOGS OVER PROC QUOTA ... DROPPED",
 // observed on the test device), which would otherwise swallow the single most useful line.
-char g_summary[192] = {};
+char g_summary[768] = {};
 std::atomic<bool> g_summary_pending{false};
 
 /// Decide the answer for IsTouchUI(): 1 = touch UI, 0 = desktop UI. Runs once, on the engine thread
@@ -141,10 +159,24 @@ int decide_touch_ui_answer() noexcept {
     char config[1024] = {};
     std::size_t config_length = 0;
     char path[512] = {};
-    const char* storage = g_get_storage_path != nullptr ? g_get_storage_path() : nullptr;
-    if (join_path(storage, kConfigFileName, path, sizeof path)) {
-        config_length = read_small_file(path, config, sizeof config);
+    // Where is the game's data folder (`home:/`)? Ask the ENGINE:
+    // dimmResolveFileName("home:/<file>") returns the real path with the engine's own mapping (this
+    // includes a folder the player chose under Options -> Data Folder). The folder SDL reports for
+    // the app is only the fallback.
+    char home_request[64] = {};
+    std::snprintf(home_request, sizeof home_request, "home:/%s", kConfigFileName);
+    const char* engine_path =
+        g_resolve_file_name != nullptr ? g_resolve_file_name(home_request) : nullptr;
+    const char* path_source = "engine home:/";
+    if (engine_path != nullptr && engine_path[0] == '/' && std::strlen(engine_path) < sizeof path) {
+        std::memcpy(path, engine_path,
+                    std::strlen(engine_path) + 1);  // copy now: the engine's buffer is reused
+    } else {
+        path_source = "SDL external storage";
+        const char* storage = g_get_storage_path != nullptr ? g_get_storage_path() : nullptr;
+        join_path(storage, kConfigFileName, path, sizeof path);
     }
+    if (path[0] != '\0') config_length = read_small_file(path, config, sizeof config);
     const Resolved resolved =
         resolve(property, config_length != 0 ? config : nullptr, config_length);
     if (resolved.property_invalid) {
@@ -164,6 +196,8 @@ int decide_touch_ui_answer() noexcept {
     bool desktop = resolved.mode == Mode::Desktop;
     if (resolved.mode == Mode::Auto) {
         auto* env = static_cast<JNIEnv*>(g_get_jni_env != nullptr ? g_get_jni_env() : nullptr);
+        if (env == nullptr)
+            return kNotReady;  // too early (before SDL's JNI is up): do not freeze a wrong answer
         const android::MouseScan scan = android::scan_for_mouse(env);
         if (scan.ok) {
             desktop = scan.mouse_present;
@@ -177,23 +211,56 @@ int decide_touch_ui_answer() noexcept {
                 "input mode: auto could not scan the input devices; keeping the touch UI");
         }
     }
-    std::snprintf(g_summary, sizeof g_summary, "input mode: %s (from %s) -> %s UI",
+    std::snprintf(g_summary, sizeof g_summary,
+                  "input mode: %s (from %s) -> %s UI; config file %s via %s (%s)",
                   mode_name(resolved.mode), source_name(resolved.source),
-                  desktop ? "desktop" : "touch");
+                  desktop ? "desktop" : "touch", path[0] != '\0' ? path : "<no data folder>",
+                  path_source, config_length != 0 ? "read" : "not found or empty");
     __android_log_print(ANDROID_LOG_INFO, kTag, "%s", g_summary);
     g_summary_pending.store(true, std::memory_order_release);
     return desktop ? 0 : 1;
 }
 
 /// Replacement for CChitin::IsTouchUI(): `this` in x0 (ignored), the answer in w0 (1 = touch UI).
-int is_touch_ui_replacement(void* /*self*/) {
+int touch_ui_answer() noexcept {
     int answer = g_touch_ui_answer.load(std::memory_order_acquire);
-    if (answer == kUnresolved) {
-        answer = decide_touch_ui_answer();
-        g_touch_ui_answer.store(
-            answer, std::memory_order_release);  // two racing first calls decide identically
+    if (answer == kUnresolved &&
+        g_touch_ui_answer.compare_exchange_strong(answer, kResolving, std::memory_order_acq_rel)) {
+        answer = decide_touch_ui_answer();  // exactly one thread decides (and logs) ...
+        if (answer == kNotReady) {
+            g_touch_ui_answer.store(kUnresolved,
+                                    std::memory_order_release);  // ... and asks again later
+            return 1;                                            // touch UI meanwhile
+        }
+        g_touch_ui_answer.store(answer, std::memory_order_release);
+        return answer;
     }
-    return answer;
+    while (answer ==
+           kResolving) {  // the others wait the few milliseconds it takes, so all see one answer
+        sched_yield();
+        answer = g_touch_ui_answer.load(std::memory_order_acquire);
+    }
+    return answer == kUnresolved ? 1 : answer;
+}
+
+/// Replacement for CChitin::IsTouchUI(): `this` in x0 (ignored), the answer in w0 (1 = touch UI).
+int is_touch_ui_replacement(void* /*self*/) {
+    return touch_ui_answer();
+}
+
+/// Replacement for BGGetPrivateProfileInt(section, key, default): the engine reads every option
+/// through it. In the desktop UI the option "Graphics / Hardware Mouse Cursor" is answered with 0:
+/// the game's own cursor art can only be shown by the engine itself (a "hardware" cursor needs an
+/// SDL cursor, which the Android SDL cannot display), so the software cursor is always used, and
+/// the Android pointer is hidden whenever the engine hides the system cursor (ADR-0004 fact 4).
+/// Every other key, and the touch UI, get the original answer. Note: the options screen then shows
+/// the option off, and saving the options stores it off.
+int get_profile_int_replacement(const char* section, const char* key, int default_value) {
+    if (key != nullptr && section != nullptr && std::strcmp(key, kHardwareCursorKey) == 0 &&
+        std::strcmp(section, kGraphicsSection) == 0 && touch_ui_answer() == 0) {
+        return 0;
+    }
+    return g_get_profile_int_original(section, key, default_value);
 }
 
 /// Replacement for SDL_ShowCursor(int toggle): 1 = show, 0 = hide, -1 = query. Returns the previous
@@ -269,7 +336,10 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
     Target on_native_mouse{kSymOnNativeMouse};
     Target get_env{kSymGetJniEnv};
     Target get_path{kSymGetStoragePath};
-    for (Target* t : {&is_touch_ui, &show_cursor, &on_native_mouse, &get_env, &get_path}) {
+    Target resolve_name{kSymResolveFileName};
+    Target get_profile_int{kSymGetProfileInt};
+    for (Target* t : {&is_touch_ui, &show_cursor, &on_native_mouse, &get_env, &get_path,
+                      &resolve_name, &get_profile_int}) {
         const int32_t rc = api->resolve_symbol(kEngineLib, t->name, &t->address, &t->size);
         if (rc != 0) {
             __android_log_print(ANDROID_LOG_ERROR, kTag,
@@ -280,6 +350,7 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
     }
     g_get_jni_env = reinterpret_cast<GetJniEnvFn>(get_env.address);
     g_get_storage_path = reinterpret_cast<GetStoragePathFn>(get_path.address);
+    g_resolve_file_name = reinterpret_cast<ResolveFileNameFn>(resolve_name.address);
 
     // 3. The mode switch is essential: without it nothing else makes sense.
     uint32_t handle = 0;
@@ -313,6 +384,16 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
         __android_log_print(ANDROID_LOG_WARN, kTag,
                             "desktop input: hooking SDL_ShowCursor failed (status %d); the Android "
                             "pointer stays visible",
+                            rc);
+    }
+    rc = api->install_hook("BGGetPrivateProfileInt", get_profile_int.address, get_profile_int.size,
+                           reinterpret_cast<void*>(&get_profile_int_replacement),
+                           reinterpret_cast<void**>(&g_get_profile_int_original), &handle);
+    if (rc != 0) {
+        g_get_profile_int_original = nullptr;
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "desktop input: hooking BGGetPrivateProfileInt failed (status %d); the "
+                            "hardware-cursor option is not overridden",
                             rc);
     }
     void* mouse_replacement =

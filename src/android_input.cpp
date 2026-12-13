@@ -69,6 +69,11 @@ MouseScan scan_for_mouse(JNIEnv* env) noexcept {
         get_sources == nullptr || is_virtual == nullptr || get_name == nullptr) {
         return scan;
     }
+    // InputDevice.isExternal() is public since Android 10 (API 29). On older versions the lookup
+    // fails with NoSuchMethodError; that is expected, so the exception is cleared silently and
+    // every device counts as external.
+    const jmethodID is_external = env->GetMethodID(cls, "isExternal", "()Z");
+    if (env->ExceptionCheck()) env->ExceptionClear();
     LocalRef ids(env, env->CallStaticObjectMethod(cls, get_ids));
     if (failed(env, "InputDevice.getDeviceIds") || !ids) return scan;
     const auto id_array = static_cast<jintArray>(ids.get());
@@ -83,8 +88,11 @@ MouseScan scan_for_mouse(JNIEnv* env) noexcept {
             continue;  // the device vanished: skip it
         const jint sources = env->CallIntMethod(device.get(), get_sources);
         const bool virtual_device = env->CallBooleanMethod(device.get(), is_virtual) != JNI_FALSE;
-        if (failed(env, "InputDevice.getSources/isVirtual")) continue;
-        if (!input::is_mouse_device(static_cast<int>(sources), virtual_device)) continue;
+        const bool external_device = is_external == nullptr ||
+                                     env->CallBooleanMethod(device.get(), is_external) != JNI_FALSE;
+        if (failed(env, "InputDevice.getSources/isVirtual/isExternal")) continue;
+        if (!input::is_mouse_device(static_cast<int>(sources), virtual_device, external_device))
+            continue;
         if (!scan.mouse_present) {
             scan.mouse_present = true;
             LocalRef name(env, env->CallObjectMethod(device.get(), get_name));

@@ -85,10 +85,13 @@ inline constexpr int kSourceMouse = 0x00002002;
 inline constexpr int kActionMove = 2;
 inline constexpr int kActionHoverMove = 7;
 
-/// True for an input device that counts as "a mouse is attached": it has the mouse source and is
-/// not a virtual device. Touchscreens and styluses do not have the mouse source; a keyboard cover's
-/// touchpad and Bluetooth/USB mice do (ADR-0004 decision 4).
-bool is_mouse_device(int sources, bool is_virtual) noexcept;
+/// True for an input device that counts as "a mouse is attached": it has the mouse source, is not a
+/// virtual device and is external (Bluetooth/USB/other peripheral bus; `InputDevice.isExternal()`,
+/// public since Android 10). Touchscreens and styluses do not have the mouse source. Callers on
+/// Android older than 10, where isExternal() is not available, pass `is_external = true` and rely
+/// on the other two conditions. Note that a keyboard cover's touchpad is reported as external by
+/// Android, so it counts (it produces a pointer, ADR-0004 decision 3).
+bool is_mouse_device(int sources, bool is_virtual, bool is_external) noexcept;
 
 /// The game's native `onNativeMouse(button, action, x, y)` ignores ACTION_MOVE (the SDL Android
 /// backend of the games only turns ACTION_HOVER_MOVE into pointer motion; ADR-0004 fact 3). While a
