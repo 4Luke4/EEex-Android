@@ -22,7 +22,10 @@ What "patching" means, step by step
 4. Remove the old signature (``META-INF/*.SF|RSA|DSA|EC``, ``MANIFEST.MF``) and write a
    fresh ZIP whose stored entries are 4-byte aligned (required by Android for
    ``resources.arsc``).
-5. Sign with *your own* key. The signer therefore differs from Beamdog's, so Android
+5. (Optional, default on) Apply the Java-level mouse fix to the game's ``classes*.dex`` (see
+   ``fix_right_button_drag``): one 16-bit instruction word, found by structure and verified
+   before writing, with the DEX checksum and SHA-1 signature recomputed.
+6. Sign with *your own* key. The signer therefore differs from Beamdog's, so Android
    refuses to install it over the original: uninstall the original first (back up your
    saves, see docs/PATCHING.md).
 
@@ -43,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -210,6 +214,235 @@ def write_entry(out: zipfile.ZipFile, template: zipfile.ZipInfo, data: bytes) ->
 # --------------------------------------------------------------------------- #
 # Tools
 # --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------------------
+# Java-level fix: right mouse button held while moving (SDLSurface.onTouch)
+# --------------------------------------------------------------------------------------
+#
+# WHY (evidence: InfinityLoader-Android ADR-0006 facts 13 and 17, EEex-Android ADR-0004)
+#   Android reports a held right mouse button as a stream of ACTION_MOVE events whose
+#   getButtonState() is 2 (BUTTON_SECONDARY). SDLSurface.onTouch forwards only ACTION_DOWN/UP
+#   of that button as a mouse event; for every other action it jumps ("goto") to the code that
+#   sends a right-button RELEASE and clears `mouseRightClick`. So the first mouse movement after
+#   pressing the right button releases it, and a right-button drag (formation drag) ends at once.
+#
+#   In Dalvik bytecode the relevant stretch of the method looks like this (code-unit offsets
+#   differ between builds, the shape does not):
+#
+#       if-ne  vX, vY, :after_checks     ; buttonState != 2 -> skip
+#       if-eqz vA, :send                 ; action == ACTION_DOWN
+#       if-eq  vA, vB, :send             ; action == ACTION_UP
+#       goto   :after_checks             ; <- any other action (MOVE): release the button
+#     :send
+#       ... onNativeMouse(buttonState, action, x, y); mouseRightClick = true; return true
+#     :after_checks
+#       sget-boolean vZ, SDLSurface.mouseRightClick
+#
+#   The fix replaces that single `goto` (one 16-bit code unit) with `nop`, so a MOVE with the
+#   right button held falls into :send and is forwarded (native code turns it into a motion
+#   event, see src/mouse_bridge.cpp). Nothing else changes: the real release still arrives as an
+#   UP event, which reaches :after_checks with buttonState 0 and releases the button.
+
+SDL_SURFACE_DESCRIPTOR = "Lorg/libsdl/app/SDLSurface;"
+ON_TOUCH_NAME = "onTouch"
+ON_TOUCH_PARAMS = ("Landroid/view/View;", "Landroid/view/MotionEvent;")
+RIGHT_CLICK_FIELD = "mouseRightClick"
+# Newer SDL Java code (PST 3.2.2.0) reads a static flag in onTouch that routes mouse events through a
+# separate, button-aware path; such builds do not have the bug described above (EEex-Android ADR-0004).
+# (2.7.3.2 declares the flag but its onTouch never reads it, so the flag alone proves nothing.)
+SDL_ACTIVITY_DESCRIPTOR = "Lorg/libsdl/app/SDLActivity;"
+SEPARATE_MOUSE_FIELD = "mSeparateMouseAndTouch"
+
+# Dalvik opcodes used by the pattern (Dalvik bytecode reference, "Dalvik Executable instruction formats").
+OP_NOP = 0x00
+OP_GOTO = 0x28
+OP_IF_EQ = 0x32
+OP_IF_NE = 0x33
+OP_IF_EQZ = 0x38
+OP_SGET_BOOLEAN = 0x63
+
+
+def read_uleb128(data: bytes, pos: int) -> tuple[int, int]:
+    """Decode one unsigned LEB128 value; return (value, position after it)."""
+    result = shift = 0
+    while True:
+        byte = data[pos]
+        pos += 1
+        result |= (byte & 0x7F) << shift
+        if not byte & 0x80:
+            return result, pos
+        shift += 7
+
+
+def _signed(value: int, bits: int) -> int:
+    return value - (1 << bits) if value >= 1 << (bits - 1) else value
+
+
+class Dex:
+    """Just enough of the DEX file format (https://source.android.com/docs/core/runtime/dex-format)
+    to find one method and the names it refers to. Raises PatchError on anything malformed."""
+
+    def __init__(self, data: bytes) -> None:
+        if len(data) < 0x70 or not data.startswith(b"dex\n"):
+            raise PatchError("not a DEX file")
+        self.data = data
+        (self.string_ids_size, self.string_ids_off, self.type_ids_size, self.type_ids_off) = struct.unpack_from(
+            "<4I", data, 56
+        )
+        (self.proto_ids_off,) = struct.unpack_from("<I", data, 76)
+        (self.field_ids_size, self.field_ids_off, self.method_ids_size, self.method_ids_off) = struct.unpack_from(
+            "<4I", data, 80
+        )
+        (self.class_defs_size, self.class_defs_off) = struct.unpack_from("<2I", data, 96)
+
+    def string(self, index: int) -> str:
+        (offset,) = struct.unpack_from("<I", self.data, self.string_ids_off + 4 * index)
+        _, start = read_uleb128(self.data, offset)  # utf16 length, not needed
+        end = self.data.index(b"\0", start)
+        return self.data[start:end].decode("utf-8", "replace")
+
+    def type_name(self, index: int) -> str:
+        (descriptor_idx,) = struct.unpack_from("<I", self.data, self.type_ids_off + 4 * index)
+        return self.string(descriptor_idx)
+
+    def field(self, index: int) -> tuple[str, str]:
+        """(class descriptor, field name) of field_ids[index]."""
+        class_idx, _type_idx, name_idx = struct.unpack_from("<HHI", self.data, self.field_ids_off + 8 * index)
+        return self.type_name(class_idx), self.string(name_idx)
+
+    def field_index(self, class_descriptor: str, name: str) -> int | None:
+        """Index into field_ids of `class_descriptor.name`, or None (a field that is only declared but never
+        referenced by code may be absent from field_ids)."""
+        for i in range(self.field_ids_size):
+            if self.field(i) == (class_descriptor, name):
+                return i
+        return None
+
+    def method(self, index: int) -> tuple[str, str, tuple[str, ...], str]:
+        """(class descriptor, name, parameter descriptors, return descriptor) of method_ids[index]."""
+        class_idx, proto_idx, name_idx = struct.unpack_from("<HHI", self.data, self.method_ids_off + 8 * index)
+        _shorty, return_idx, params_off = struct.unpack_from("<3I", self.data, self.proto_ids_off + 12 * proto_idx)
+        params: tuple[str, ...] = ()
+        if params_off:
+            (count,) = struct.unpack_from("<I", self.data, params_off)
+            params = tuple(
+                self.type_name(struct.unpack_from("<H", self.data, params_off + 4 + 2 * i)[0]) for i in range(count)
+            )
+        return self.type_name(class_idx), self.string(name_idx), params, self.type_name(return_idx)
+
+    def find_method_code(self, class_descriptor: str, name: str, params: tuple[str, ...]) -> int | None:
+        """File offset of the code_item of `class_descriptor.name(params)`, or None if the class is absent.
+
+        Raises PatchError if the class exists but has no such method."""
+        for i in range(self.class_defs_size):
+            class_idx, _acc, _sup, _ifc, _src, _ann, class_data_off, _vals = struct.unpack_from(
+                "<8I", self.data, self.class_defs_off + 32 * i
+            )
+            if self.type_name(class_idx) != class_descriptor:
+                continue
+            if not class_data_off:
+                break
+            pos = class_data_off
+            counts = []
+            for _ in range(4):
+                value, pos = read_uleb128(self.data, pos)
+                counts.append(value)
+            static_fields, instance_fields, direct_methods, virtual_methods = counts
+            for _ in range(static_fields + instance_fields):  # encoded_field: idx_diff, access_flags
+                _, pos = read_uleb128(self.data, pos)
+                _, pos = read_uleb128(self.data, pos)
+            for group in (direct_methods, virtual_methods):
+                method_idx = 0  # the index is delta-coded within each group
+                for _ in range(group):
+                    diff, pos = read_uleb128(self.data, pos)
+                    _flags, pos = read_uleb128(self.data, pos)
+                    code_off, pos = read_uleb128(self.data, pos)
+                    method_idx += diff
+                    _cls, mname, mparams, _ret = self.method(method_idx)
+                    if mname == name and mparams == params and code_off:
+                        return code_off
+            raise PatchError(f"{class_descriptor} has no method {name}{params}")
+        return None
+
+
+FIX_ABSENT = "absent"  # this DEX does not contain SDLSurface
+FIX_NOT_NEEDED = "not-needed"  # onTouch already separates mouse and touch itself
+FIX_APPLIED = "applied"
+
+
+def analyse_on_touch(dex: Dex) -> tuple[str, int | None]:
+    """Classify SDLSurface.onTouch of `dex`: (FIX_ABSENT, None), (FIX_NOT_NEEDED, None) or (FIX_APPLIED, offset).
+
+    `offset` is the file offset of the 16-bit `goto` to neutralise. Raises PatchError unless the method is
+    absent, reads the separate-mouse flag, or contains exactly one match of the full structural pattern
+    (see the block comment above). The pattern is anchored on names, not on numbers: the `goto` must jump
+    to an `sget-boolean` of SDLSurface.mouseRightClick, be preceded by an `if-ne` that jumps to the same
+    place, and be preceded by two conditional branches that both land right after the `goto`."""
+    code_off = dex.find_method_code(SDL_SURFACE_DESCRIPTOR, ON_TOUCH_NAME, ON_TOUCH_PARAMS)
+    if code_off is None:
+        return FIX_ABSENT, None
+    # code_item: registers u16, ins u16, outs u16, tries u16, debug_info_off u32, insns_size u32, insns u16[]
+    (insns_size,) = struct.unpack_from("<I", dex.data, code_off + 12)
+    base = code_off + 16
+    words = struct.unpack_from(f"<{insns_size}H", dex.data, base)
+    hits = []
+    for p in range(2, insns_size - 5):
+        if (
+            words[p] & 0xFF != OP_IF_EQZ
+            or words[p + 1] != 5
+            or words[p + 2] & 0xFF != OP_IF_EQ
+            or words[p + 3] != 3
+            or words[p + 4] & 0xFF != OP_GOTO
+            or words[p - 2] & 0xFF != OP_IF_NE
+        ):
+            continue
+        target = p + 4 + _signed(words[p + 4] >> 8, 8)
+        if not 0 <= target < insns_size - 1 or words[target] & 0xFF != OP_SGET_BOOLEAN:
+            continue
+        if p - 2 + _signed(words[p - 1], 16) != target:
+            continue
+        if dex.field(words[target + 1]) != (SDL_SURFACE_DESCRIPTOR, RIGHT_CLICK_FIELD):
+            continue
+        hits.append(base + 2 * (p + 4))
+    if len(hits) == 1:
+        return FIX_APPLIED, hits[0]
+    if not hits:
+        flag = dex.field_index(SDL_ACTIVITY_DESCRIPTOR, SEPARATE_MOUSE_FIELD)
+        if flag is not None and any(
+            words[i] & 0xFF == OP_SGET_BOOLEAN and words[i + 1] == flag for i in range(insns_size - 1)
+        ):
+            return FIX_NOT_NEEDED, None
+    raise PatchError(
+        f"expected exactly one right-button `goto` in SDLSurface.onTouch, found {len(hits)}; "
+        "this build is not what the fix was written for (use --skip-java-fixes to patch without it)"
+    )
+
+
+def fix_dex_checksums(data: bytearray) -> None:
+    """Recompute the SHA-1 signature (bytes 12..32) and the Adler-32 checksum (bytes 8..12) of a DEX.
+
+    The signature covers everything after itself (offset 32 on); the checksum covers everything after
+    the checksum field (offset 12 on), so the signature must be written first. ART refuses to load
+    a DEX whose checksum is wrong."""
+    data[12:32] = hashlib.sha1(bytes(data[32:])).digest()
+    struct.pack_into("<I", data, 8, zlib.adler32(bytes(data[12:])) & 0xFFFFFFFF)
+
+
+def fix_right_button_drag(dex_data: bytes) -> tuple[str, bytes]:
+    """Apply the right-button fix to one DEX. Returns (status, data); `data` is changed only for FIX_APPLIED.
+
+    An already patched file has no matching `goto`, so it raises instead of silently doing nothing."""
+    status, offset = analyse_on_touch(Dex(dex_data))
+    if status != FIX_APPLIED or offset is None:
+        return status, dex_data
+    patched = bytearray(dex_data)
+    (word,) = struct.unpack_from("<H", patched, offset)
+    if word & 0xFF != OP_GOTO:  # defensive: the analysis already checked this
+        raise PatchError(f"unexpected instruction word 0x{word:04x} at DEX offset 0x{offset:x}")
+    struct.pack_into("<H", patched, offset, OP_NOP)
+    fix_dex_checksums(patched)
+    return FIX_APPLIED, bytes(patched)
+
+
 def require_tool(name: str) -> str:
     path = shutil.which(name)
     if not path:
@@ -315,6 +548,17 @@ def patch(args: argparse.Namespace) -> int:
                     )
 
         if args.dry_run:
+            if not args.skip_java_fixes:  # prove the fix applies, without writing anything
+                outcomes = {
+                    n: fix_right_button_drag(src.read(n))[0]
+                    for n in sorted(src.namelist())
+                    if re.fullmatch(r"classes\d*\.dex", n)
+                }
+                for n, status in outcomes.items():
+                    if status != FIX_ABSENT:
+                        print(f"  {n}: right-button drag fix: {status}")
+                if all(status == FIX_ABSENT for status in outcomes.values()):
+                    raise PatchError("no classes*.dex contains org.libsdl.app.SDLSurface")
             print("dry run: no files were written")
             return 0
 
@@ -336,6 +580,18 @@ def patch(args: argparse.Namespace) -> int:
                 patched_libs[member] = result
                 print(f"  {member}: DT_NEEDED now {elf_needed(result)}")
 
+            patched_dex: dict[str, bytes] = {}
+            if not args.skip_java_fixes:
+                for member in sorted(n for n in src.namelist() if re.fullmatch(r"classes\d*\.dex", n)):
+                    status, fixed = fix_right_button_drag(src.read(member))
+                    if status == FIX_APPLIED:
+                        patched_dex[member] = fixed
+                        print(f"  {member}: right-button drag fix applied (1 instruction word, checksums updated)")
+                    elif status == FIX_NOT_NEEDED:
+                        print(f"  {member}: no Java fix needed (this build separates mouse and touch itself)")
+                if len(patched_dex) > 1:
+                    raise PatchError(f"SDLSurface found in several dex files: {sorted(patched_dex)}")
+
             with zipfile.ZipFile(unsigned, "w") as dst:
                 for info in src.infolist():
                     name = info.filename
@@ -343,7 +599,7 @@ def patch(args: argparse.Namespace) -> int:
                         continue  # old signature
                     if name.startswith("lib/") and name.count("/") == 2 and name.split("/")[1] in dropped:
                         continue  # unsupported ABI
-                    write_entry(dst, info, patched_libs.get(name) or src.read(name))
+                    write_entry(dst, info, patched_libs.get(name) or patched_dex.get(name) or src.read(name))
                     # The standard ZipInfo for new entries mirrors the game library's.
                     if name in patched_libs:
                         abi = name.split("/")[1]
@@ -403,6 +659,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--keystore", default="~/.eeex/eeex.keystore", help="signing key (created on first use)")
     parser.add_argument("--min-sdk-version", type=int, help="pass through to apksigner (normally read from the APK)")
     parser.add_argument("--allow-unverified", action="store_true", help="patch an APK whose SHA-256 is not listed")
+    parser.add_argument(
+        "--skip-java-fixes",
+        action="store_true",
+        help="do not apply the Java-level right-button fix to classes*.dex (see docs/PATCHING.md)",
+    )
     parser.add_argument("--skip-sign", action="store_true", help="stop before signing (for testing)")
     parser.add_argument("--dry-run", action="store_true", help="validate inputs and print the plan only")
     return parser
