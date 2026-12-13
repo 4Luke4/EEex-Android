@@ -1,0 +1,65 @@
+# ADR-0004: Desktop input - modes, mouse-button fix, hidden Android pointer
+
+- **Status:** Accepted for IWD:EE 2.7.3.2 on arm64-v8a (device-tested on one tablet with a Bluetooth mouse). The other three 2.7.3.2 games
+  get the same patch and hooks (identical libraries) but were not run. PST 3.2.2.0 and other ABIs/devices are untested, see *Pending*.
+- **Date:** 2026-12-13
+- **Deciders:** project maintainer (approved the Java edit, the `auto` default and the mouse rule on 2026-12-13)
+- **Supersedes in part:** [ADR-0003](0003-touch-ui-experiment.md) (the experiment's opt-in property and its 4-byte-branch assumption).
+- **Relates to:** InfinityLoader-Android ADR-0006 (analysis), ADR-0001 (hooking), ADR-0004 (client API), EEex-Android ADR-0001 (patcher).
+
+## Context
+
+With an external mouse the Android builds of the games run the engine's touch UI (`CChitin::IsTouchUI()` is a constant true), the Android arrow
+is drawn instead of the in-game cursor, a right-button drag ends at the first movement and a left-button drag pans the map instead of drawing a
+selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover and edge scrolling; this ADR finishes the job and adds a switch.
+
+## Verified facts
+
+| # | Fact | Evidence |
+| --- | --- | --- |
+| 1 | **A 4-byte-branch hook on a short function is not reliable.** `IsTouchUI` is 8 bytes and `onNativeMouse` 12 bytes, shorter than the loader's 16-byte absolute-jump patch, so only `b <replacement>` (reach +-128 MiB) can hook them. `libEEex.so` was within reach on one launch (`4-byte patch`) and out of reach on the next (`hook 'CChitin::IsTouchUI': target size 8 is unknown or smaller than the 16-byte patch`, game ran untouched). With a veneer page placed near the target (`src/near_island.*`) all three consecutive launches installed all hooks (`target ... is only 8 bytes: using the veneer at ...`, `4-byte patch`). | logcat `EEex`, `InfinityLoader` on the test device |
+| 2 | **Java, `SDLSurface.onTouch` (2.7.3.2):** for a mouse source it forwards `onNativeMouse(buttonState, action, x, y)` only when `getButtonState() == 2` (right) **and** the action is DOWN/UP. A left click (state 1) falls through to the finger/gesture code (a left drag therefore pans), and any other action while the right button is held jumps to code that sends a right-button release and clears `mouseRightClick`. The patcher changes two 16-bit code units: `if-ne vS, v2` -> `if-eqz vS` and the `goto` -> `nop`, so every pressed button and its MOVE events take the mouse path. Verified by `dexdump -d` on the patched file: exactly `0032: if-ne v1, v4, 0047` -> `if-eqz v1, 0047` and `0038: goto 0047` -> `nop`, and `dexdump -c` reports the checksum valid. | `dexdump -d classes3.dex` before/after; `tools/patch_apk.py`, `tools/tests/test_patch_apk.py` |
+| 3 | **Native `Android_OnMouse`** (reached from the exported `Java_org_libsdl_app_SDLActivity_onNativeMouse`, 2.7.3.2 `0x5bf510`): actions 2-6 (including ACTION_MOVE) jump to a bare `ret` - they are ignored; action 7 (HOVER_MOVE) updates the pointer position; action 0 (DOWN) presses SDL button 1, or 3 for Android button 2, or 2 for button 4, and remembers it in a global; action 1 (UP) releases the **remembered** button, not the argument. So a MOVE with a button held must be sent as action 7, and the release is correct whichever button was pressed. | `disasm --start 0x5bf510 --stop 0x5bf630`; action->case table at `0x3b88e0` read from the library bytes |
+| 4 | **`SDL_ShowCursor`** (2.7.3.2 `0x594b74`) only stores the requested state and calls an optional per-backend callback; with the stock library the Android arrow stayed visible next to the in-game cursor (ADR-0003 result 5). With the hooks of this ADR, and the in-game option *Options -> Graphics -> hardware mouse cursor* off, the maintainer saw only the in-game cursor; with the option on the arrow is shown (the engine then asks `SDL_ShowCursor(1)`). The log shows the chain `engine asked SDL_ShowCursor(0)` -> `Android pointer hidden`, and `SDL_ShowCursor(1)` -> `Android pointer restored`. | `disasm --symbol SDL_ShowCursor`; `session.log` of the device run; maintainer's observation |
+| 5 | **Mode resolution works as specified** (property > `eeex.conf` in the game's data folder > default `auto`), seen on screen (the desktop UI adds a *Quit Game* button and the in-game cursor): `input_mode = touch` in `eeex.conf` with the mouse attached -> touch UI; property `desktop` + file `touch` -> desktop UI; no file, `auto`, mouse attached -> desktop UI. The data folder is `SDL_AndroidGetExternalStoragePath()`, which is what the engine's own `CPlatform::GetWriteableDirectory()` returns (it calls exactly that function, 2.7.3.2 `0x5c1004`). | screenshots; `disasm --symbol "CPlatform::GetWriteableDirectory()"` |
+| 6 | This device's Android build throttles a process's log during start-up (`LOG_FLOWCTRL: ==LOGS OVER PROC QUOTA(300) ... DROPPED==`), which dropped the single "input mode" line. The module therefore repeats its decision at the first mouse event (`(repeated after start-up)`). | logcat of the device |
+| 7 | **Final device result** (IWD:EE 2.7.3.2, auto mode, Bluetooth mouse): left-button drag draws the selection box and no longer pans; right-button drag (formation) works; edge scrolling and hover work (ADR-0003); the Android arrow is hidden when the in-game hardware cursor option is off. No new regressions were reported. | maintainer's report; `session.log` |
+| 8 | **PST 3.2.2.0** already separates mouse from touch in Java: its `onTouch` reads the static flag `SDLActivity.mSeparateMouseAndTouch` and forwards every mouse action itself. The patcher recognises this and applies no Java change (`not-needed`). The flag is set through the SDL hint `SDL_ANDROID_SEPARATE_MOUSE_AND_TOUCH`, which nothing sets, so on PST mouse handling is still the touch path until that hint is set (not done here). | `dexdump -d` of PST's `onTouch`; `patch_apk.py --dry-run` |
+
+## Decision
+
+1. **Three modes**: `touch` (the unpatched behaviour), `desktop`, `auto` (desktop UI if a mouse is attached while the game starts). **Default `auto`**
+   (maintainer's choice). The mode is decided once, at the first `IsTouchUI()` call (SDL's JNI and the data folder are not ready earlier), and then
+   frozen for that launch; a mouse attached later needs a restart. In touch mode every replacement behaves exactly like the original.
+2. **Where the person chooses** (first match wins): Android property `debug.eeex.input_mode` (developer override, needs `adb`), then the line
+   `input_mode = touch|desktop|auto` in `eeex.conf` inside the game's data folder (the folder with the saves), then the default. Unknown values
+   are ignored and logged, never guessed. Parsing is pure and host-tested (`src/input_mode.*`).
+3. **What "a mouse is attached" means for `auto`**: an Android `InputDevice` with the mouse source (`SOURCE_MOUSE`, 0x2002) that is not virtual. It
+   is queried through JNI at the first call. Touchscreens and styluses do not have that source. The maintainer asked for "external only"; Android's public
+   API offers no external flag and a keyboard cover's touchpad is reported as an *external* mouse-source device too (it produces a pointer), so it
+   counts as a mouse. Choose `touch` in `eeex.conf` if that is unwanted.
+4. **Java edit (approved):** the patcher applies the two-code-unit change of fact 2, located by structure (names and branch targets, not fixed
+   offsets), verified before writing, with the DEX checksum and SHA-1 recomputed, and refuses loudly if the shape is not found (`--skip-java-fixes`
+   opts out). It applies in every mode: a mouse always acts as a mouse.
+5. **Native hooks** (`src/desktop_input.cpp`): `CChitin::IsTouchUI` (mode), `SDL_ShowCursor` (records the engine's hide/show request) and
+   `onNativeMouse` (turns MOVE-with-button into HOVER_MOVE, and applies the pointer request on the Android UI thread through JNI
+   `View.setPointerIcon(PointerIcon.getSystemIcon(TYPE_NULL))`, `src/android_input.cpp`). The pointer is hidden exactly when the engine asks for it.
+6. **Short functions get a veneer** (fact 1): a 16-byte `ldr x16,#8; br x16; .quad` page placed within 112 MiB of the target by reading
+   `/proc/self/maps`; the placement arithmetic is host-tested. This is a workaround in this repo; a loader-side fix is a ROADMAP item.
+
+## Consequences
+
+- With `touch` mode explicitly chosen and a mouse attached, the mouse now clicks (a left drag no longer pans, because the Java fix is global); use
+  the touchscreen to pan. Without a mouse nothing changes.
+- A mouse event sequence interrupted by `ACTION_CANCEL` with the right button down leaves the button logically pressed until the next click (the
+  old code released it on any other action). Unverified in practice.
+- Saves written in one mode and loaded in the other, and `Baldur.lua` written by each mode, are untested (`IsTouchUI()` is also read by the save
+  and option code).
+
+## Pending
+
+- PST 3.2.2.0, BG, BG2, SoD (same library as IWD but not run), other devices, ROMs and ABIs (the hook backend exists for arm64 only).
+- PST: set `SDL_ANDROID_SEPARATE_MOUSE_AND_TOUCH` so its Java path is used, and test the right/left buttons there.
+- Attaching a mouse after the game started (needs a restart); a runtime switch would have to re-run the UI loaders.
+- A systematic pass through every screen in desktop mode; save/option compatibility between modes.
+- Move the short-function veneer into InfinityLoader-Android's AArch64 backend (a new ADR there), and add a loader service to patch code in place.

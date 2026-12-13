@@ -1,6 +1,6 @@
 # ADR-0003: Experiment - turn the engine's touch UI off for external mouse use
 
-- **Status:** Experimental, **off by default**. Device-tested once: IWD:EE 2.7.3.2, arm64-v8a, OnePlus Pad 3 (Android 16),
+- **Status:** Superseded in part by [ADR-0004](0004-desktop-input.md): the opt-in property `debug.eeex.touch_ui` described below became `debug.eeex.input_mode` (touch/desktop/auto, default `auto`), and the 4-byte-branch reach assumption proved unreliable (ADR-0004 fact 1). The device results below stand. Originally: experimental, **off by default**. Device-tested once: IWD:EE 2.7.3.2, arm64-v8a, OnePlus Pad 3 (Android 16),
   Logitech MX Master 3S over Bluetooth. Other games, devices and ABIs are untested.
 - **Date:** 2026-12-13
 - **Deciders:** project maintainer

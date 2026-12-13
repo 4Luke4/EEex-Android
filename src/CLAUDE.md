@@ -11,5 +11,7 @@
   with InfinityLoader-Android and bump `IL_ABI_VERSION` there (`feat!`).
 - Build with `-fno-exceptions -fno-rtti -Werror`, all four ABIs (`tools/build_android.sh`); 32-bit ABIs
   expose sign/width warnings that 64-bit hides.
-- `touch_ui_mode.*` (pure, host-tested) and `touch_ui_override.*` (AArch64 hook) are the opt-in `IsTouchUI()` experiment
-  (`docs/adr/0003-*`). It must stay off unless the property `debug.eeex.touch_ui` is `off`; its result never changes the module's return value.
+- Desktop input (`docs/adr/0004-*`): `input_mode.*` (pure, host-tested: modes, property/file resolution, Android constants and decisions),
+  `near_island.*` (pure placement arithmetic; the OS part is `near_island_android.cpp`), `android_input.*` (JNI: mouse scan, pointer icon;
+  every Java call is followed by an exception check) and `desktop_input.cpp` (the three hooks, AArch64 only). In `touch` mode every hook must behave
+  exactly like the original; the module's return value never depends on this feature.

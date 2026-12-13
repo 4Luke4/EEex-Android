@@ -46,8 +46,10 @@ order PST:EE 3.2.x uses). The decision logic is engine-independent and unit-test
 An APK may ship four architectures. A device picks the first one it supports. If an ABI had no patched
 library it could be selected and EEex would silently not load. The patcher only keeps ABIs it patched.
 
-## Experiment: touch UI off (`debug.eeex.touch_ui=off`, AArch64, off by default)
+## Desktop input (arm64-v8a; modes touch / desktop / auto, default auto)
 
-`src/touch_ui_override.cpp` hooks `CChitin::IsTouchUI()` (a constant true in the Android builds) so the engine's desktop mouse code
-runs; the decision logic is `src/touch_ui_mode.*` (unit-tested). Device-tested on one game and device only:
-[ADR-0003](adr/0003-touch-ui-experiment.md).
+`src/desktop_input.cpp` hooks `CChitin::IsTouchUI()` (a constant true in the Android builds), `SDL_ShowCursor` and `onNativeMouse`;
+`src/android_input.cpp` makes the few JNI calls (mouse detection, hiding the Android pointer); `src/input_mode.*` (property > `eeex.conf` >
+default, unit-tested) and `src/near_island.*` (veneer placement for functions too short for the loader's 16-byte patch, unit-tested) hold the
+pure logic. The patcher additionally fixes `SDLSurface.onTouch` in the game's DEX (`tools/patch_apk.py`). Device-tested on one game and one
+device only: [ADR-0004](adr/0004-desktop-input.md).

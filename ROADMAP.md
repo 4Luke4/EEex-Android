@@ -40,9 +40,10 @@ to replace strings without touching game data.
    load, main menu reached. ❓ BG2, IWD, SoD, PST and other devices.
 6. 🚧 Confirm where the games keep saves/config, and document the exact backup procedure. Verified so far: the OBB files live in `Android/obb/<package>/` and are deleted on uninstall (BG:EE); `Android/data/<package>/files` held only `bgLog.txt`; saves are still unlocated.
 
-- 🚧 External mouse/keyboard: opt-in `IsTouchUI()` experiment ([ADR-0003](docs/adr/0003-touch-ui-experiment.md)). ✅ On IWD:EE
-  2.7.3.2 (one device) edge scrolling and hover work with it. ❓ Android arrow still drawn, right-button drag broken, other
-  games/devices untested, user-facing switch undecided.
+- 🚧 External mouse/keyboard ([ADR-0004](docs/adr/0004-desktop-input.md)): modes touch/desktop/auto (default auto), `eeex.conf` switch, Java
+  mouse-button fix in the patcher, hidden Android pointer. ✅ Device-tested on IWD:EE 2.7.3.2 (one tablet, Bluetooth mouse): hover, edge scroll,
+  in-game cursor, left selection box and right-button drag work. ❓ PST (needs the SDL separate-mouse hint), BG/BG2/SoD, other devices, save/option
+  compatibility between modes. ⬜ Move the short-function veneer into InfinityLoader-Android; attach-a-mouse-later without a restart.
 
 ## Milestone 2 - Lua API
 

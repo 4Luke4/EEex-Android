@@ -8,7 +8,7 @@
 > use an EEex-Android release newer than `v0.1.0-alpha.1`, which bundles a fixed loader. The other four games and
 > other devices are untested, and the EEex API itself is not implemented, so a
 > patched game only gains the first tweak (the `dialog.tlk` override, section 9b, confirmed working on a
-> real arm64 device) and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
+> real arm64 device) and the desktop mouse/keyboard mode of section 9c (tested on one game and one tablet), and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
 
 ## 1. What this does
 
@@ -193,19 +193,28 @@ Per-language files in `override/<LANG>/dialog.tlk` are tried first; whether the 
 language folder is **(unverified)** (only the plain `override/dialog.tlk` is confirmed). With `adb`,
 `adb logcat -s EEex` shows `dialog.tlk override loaded: <path>` and the exact path used.
 
-## 9c. Experimental: desktop mouse UI (arm64-v8a, off by default)
+## 9c. Mouse and keyboard (arm64-v8a)
 
-The Android builds always run the engine's *touch* UI, so an external mouse gets no hover and no edge scrolling.
-A patched game can switch that off (details and results: [ADR-0003](adr/0003-touch-ui-experiment.md)). Tested on **one**
-game (IWD:EE 2.7.3.2) on **one** device (compatibility of saves and options between the two modes is **(unverified)**: back up your saves first); known gaps: the Android arrow stays visible and holding the right button
-(formation drag) does not work. Touch-only use may be worse, so it is opt-in. With a computer and `adb`:
+Out of the box the Android games run their *touch* UI, so an external mouse has no hover, no edge scrolling and a wrong pointer. A patched
+game can switch to the engine's *desktop* UI (details, evidence and limits: [ADR-0004](adr/0004-desktop-input.md)). **Tested on one game
+(IWD:EE 2.7.3.2) on one tablet with a Bluetooth mouse**; the other 2.7.3.2 games share the same library but were not run, PST is untested.
+It gives: hover and tooltips, edge scrolling, the in-game cursor (the Android arrow is hidden), a working right-button drag (formation) and a
+left-button selection box. The patcher also changes two instructions in the game's Java code for this; `--skip-java-fixes` leaves them out.
 
-```sh
-adb shell setprop debug.eeex.touch_ui off     # desktop UI; effective at the next game start
-adb shell am force-stop <package>             # then start the game again
-adb shell setprop debug.eeex.touch_ui auto    # back to the normal touch UI (also: reboot the device)
-adb logcat -s EEex                            # shows "touch-UI experiment installed" when active
+Modes (`input_mode`): `auto` (**default**: desktop UI if a mouse is attached **when the game starts**), `desktop` (always) and `touch` (never, like the
+unpatched game). To choose without a computer, create a text file `eeex.conf` in the game's data folder (the folder that holds your `save`
+folder, usually `Android/data/<package>/files`) containing one line:
+
 ```
+input_mode = touch
+```
+
+Notes:
+- The mode is read once per start; attach the mouse before starting the game. A keyboard cover's touchpad counts as a mouse.
+- To get only the in-game cursor, turn **Options -> Graphics -> hardware mouse cursor** off in the game (with it on, the Android arrow is shown).
+- A wrong value in `eeex.conf` is ignored (the default applies) and reported in `adb logcat -s EEex`.
+- Developers can override the file with `adb shell setprop debug.eeex.input_mode desktop|touch|auto` (resets at reboot).
+- **(unverified)** Saves and options written in one mode and loaded in the other: back up your saves first.
 
 ## 10. Troubleshooting
 
