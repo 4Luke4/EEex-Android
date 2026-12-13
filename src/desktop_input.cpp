@@ -215,12 +215,19 @@ int decide_touch_ui_answer() noexcept {
     }
     if (folder == android::FolderRead::Ok) {
         std::snprintf(origin, sizeof origin, "%s in the Data Folder", kConfigFileName);
+    } else if (folder == android::FolderRead::NotFound) {
+        // A Data Folder is chosen and readable but has no eeex.conf: the default applies. The app
+        // files folder is deliberately NOT consulted here, because the game's Reload copies the
+        // Data Folder into it, so an old copy could silently keep an outdated mode after the player
+        // deleted the file from the Data Folder.
+        config_length = 0;
+        std::snprintf(origin, sizeof origin, "no %s in the Data Folder (default applies)",
+                      kConfigFileName);
     } else {
         config_length = 0;
-        // 2. Fallback: the same file in the app's own files folder, `home:/` as the ENGINE resolves
-        // it (the game copies the
-        //    Data Folder there when the player presses Reload, and `adb push` can put it there
-        //    directly).
+        // No Data Folder chosen, or it could not be read: the same file in the app's own files
+        // folder, `home:/` as the ENGINE resolves it (`adb push` can put it there; the game also
+        // copies the Data Folder there on Reload).
         char home_request[64] = {};
         std::snprintf(home_request, sizeof home_request, "home:/%s", kConfigFileName);
         const char* engine_path =
@@ -235,9 +242,8 @@ int decide_touch_ui_answer() noexcept {
             join_path(storage, kConfigFileName, path, sizeof path);
         }
         if (path[0] != '\0') config_length = read_small_file(path, config, sizeof config);
-        const char* folder_note = folder == android::FolderRead::NoFolder ? "no Data Folder chosen"
-                                  : folder == android::FolderRead::NotFound
-                                      ? "not in the Data Folder"
+        const char* folder_note = folder == android::FolderRead::NoFolder
+                                      ? "no Data Folder chosen"
                                       : "Data Folder not readable";
         std::snprintf(origin, sizeof origin, "%s (%s); app files folder %s: %s", kConfigFileName,
                       folder_note, path[0] != '\0' ? path : "<unknown>",
