@@ -22,7 +22,7 @@
 namespace eeex::touchui {
 
 /// Name of the Android system property that selects the mode (at most 31 chars, the limit of
-/// PROP_NAME_MAX before API 26; this name has 20).
+/// PROP_NAME_MAX before API 26; this name has 19).
 inline constexpr const char* kTouchUiProperty = "debug.eeex.touch_ui";
 
 /// What the module should do with the engine's touch-UI switch.

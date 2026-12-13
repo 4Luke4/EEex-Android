@@ -45,3 +45,9 @@ order PST:EE 3.2.x uses). The decision logic is engine-independent and unit-test
 
 An APK may ship four architectures. A device picks the first one it supports. If an ABI had no patched
 library it could be selected and EEex would silently not load. The patcher only keeps ABIs it patched.
+
+## Experiment: touch UI off (`debug.eeex.touch_ui=off`, AArch64, off by default)
+
+`src/touch_ui_override.cpp` hooks `CChitin::IsTouchUI()` (a constant true in the Android builds) so the engine's desktop mouse code
+runs; the decision logic is `src/touch_ui_mode.*` (unit-tested). Device-tested on one game and device only:
+[ADR-0003](adr/0003-touch-ui-experiment.md).

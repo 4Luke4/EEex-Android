@@ -33,7 +33,7 @@ This experiment answers: *what happens if that function returns 0?*
 | 1 | The patched, re-signed game starts and reaches the title screen with the property unset; logcat shows the loader, EEex, `touch-UI experiment: not requested` and `dialog.tlk override installed`. | `adb logcat -s EEex InfinityLoader`, screenshot |
 | 2 | With `off`: `hook 'CChitin::IsTouchUI' installed ... (4-byte patch ...)`, `touch-UI experiment installed`, no crash. The title screen changes to the desktop layout (a **Quit Game** button appears), which confirms the flag reaches the UI code. | logcat, screenshot |
 | 3 | **Edge scrolling works** (no button held). **Hover and tooltips work.** | reported by the maintainer while using the mouse |
-| 4 | **Right click opens character info but the formation drag does not work.** | reported by the maintainer |
+| 4 | **Right click opens character info but the formation drag does not work.** Before the experiment the maintainer saw right-click behave like left-click, so right-click *changed*; the drag is still broken. | reported by the maintainer |
 | 5 | The **Android arrow is still drawn**. With the in-game option *show hardware cursor* disabled, the in-game cursor appears **together with** the arrow; the pointer shape does not follow the hovered object because the arrow is what is visible. | reported by the maintainer |
 | 6 | Nothing else looked broken in the screens the maintainer opened (menus, options, inventory) - not a systematic check. | reported by the maintainer |
 
@@ -49,9 +49,20 @@ This experiment answers: *what happens if that function returns 0?*
   small dex edit is possible but is a new mechanism outside InfinityLoader-Android ADR-0001 and needs its own decision) or a
   JNI trick (calling `View.setPointerIcon` or clearing `SDLSurface.mouseRightClick`) whose threading is unverified.
 
+## Build provenance (the device test)
+
+EEex-Android `48f3e79` (working tree identical when built) with a loader built from InfinityLoader-Android `3a97b0e`, whose
+`src/` and `include/` equal tag `v0.1.0-alpha.2`. `libEEex.so` sha256 `b094b62e5318a9aa6673f6c4c91503e6f6f53d958d05748f9474ff807e2f6c3d`,
+`libInfinityLoader.so` sha256 `7cfe35a721b89d55dd30ee63c234139d69d896e106d8e6717d422e70173df619`, patched APK sha256
+`95d03e9622bc8b73594be10faf098ee337bc334bf4dce19f4f532ab904e5e31f` (original APK `46271ab7e75f...`, identical to the installed one). Built locally, not by CI.
+
 ## Pending
 
 - PST 3.2.2.0, the other 2.7.3.2 games, other devices and ROMs, a systematic pass through every screen with the flag on.
 - A user-facing switch and a decision between "always desktop UI", "desktop UI while a mouse is attached" and "ask".
 - Hiding the Android pointer and keeping the right button held (see Interpretation).
 - Other ABIs (the hook backend exists for arm64 only).
+- **Saves and options under the flag:** `CInfGame::SaveGame`, `CInfGame::LoadOptions` and `CBaldurChitin::LoadOptions` also read
+  `IsTouchUI()`; saving in one mode and loading in the other, and `Baldur.lua` written by each mode, were not tested.
+- **Reach of the 4-byte patch:** it needs `libEEex.so` within +-128 MiB of the engine library. True on this device and launch;
+  library placement can differ elsewhere. If it does not hold the loader logs the refusal and the game runs untouched.

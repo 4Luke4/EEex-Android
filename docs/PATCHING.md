@@ -197,7 +197,7 @@ language folder is **(unverified)** (only the plain `override/dialog.tlk` is con
 
 The Android builds always run the engine's *touch* UI, so an external mouse gets no hover and no edge scrolling.
 A patched game can switch that off (details and results: [ADR-0003](adr/0003-touch-ui-experiment.md)). Tested on **one**
-game (IWD:EE 2.7.3.2) on **one** device; known gaps: the Android arrow stays visible and holding the right button
+game (IWD:EE 2.7.3.2) on **one** device (compatibility of saves and options between the two modes is **(unverified)**: back up your saves first); known gaps: the Android arrow stays visible and holding the right button
 (formation drag) does not work. Touch-only use may be worse, so it is opt-in. With a computer and `adb`:
 
 ```sh
