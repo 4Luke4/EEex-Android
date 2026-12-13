@@ -290,18 +290,22 @@ class DexFixTests(unittest.TestCase):
         )
         self.assertEqual(dex.field(0), (SURFACE, "mouseRightClick"))
 
-    def test_fix_changes_exactly_the_goto_word_and_the_checksums(self):
+    def test_fix_changes_exactly_the_two_words_and_the_checksums(self):
         original = build_dex(on_touch_words())
         status, patched = pa.fix_right_button_drag(original)
         self.assertEqual(status, pa.FIX_APPLIED)
         self.assertEqual(len(patched), len(original))
-        changed = [i for i in range(len(original)) if original[i] != patched[i]]
-        # Bytes 8-31 are the checksum and the SHA-1 signature; everything else is the 2-byte goto.
-        self.assertEqual([i for i in changed if i >= 32], [i for i in changed if i >= 32][:2])
-        self.assertEqual(len([i for i in changed if i >= 32]), 2)
-        offset = changed[-1] - 1
-        self.assertEqual(struct.unpack_from("<H", original, offset)[0] & 0xFF, pa.OP_GOTO)
-        self.assertEqual(struct.unpack_from("<H", patched, offset)[0], pa.OP_NOP)
+        changed = [i for i in range(32, len(original)) if original[i] != patched[i]]  # 8-31: checksum + signature
+        words = sorted({i - (i % 2) for i in changed})  # the 16-bit code units that differ
+        self.assertEqual(len(words), 2, changed)
+        if_ne_offset, goto_offset = words
+        self.assertEqual(struct.unpack_from("<H", original, if_ne_offset)[0] & 0xFF, pa.OP_IF_NE)
+        # if-ne v2, v0 (0x0233) became if-eqz v2 (0x0238): the same register, a different opcode.
+        self.assertEqual(struct.unpack_from("<H", patched, if_ne_offset)[0], 0x0238)
+        self.assertEqual(struct.unpack_from("<H", original, goto_offset)[0] & 0xFF, pa.OP_GOTO)
+        self.assertEqual(struct.unpack_from("<H", patched, goto_offset)[0], pa.OP_NOP)
+        # The offset word that follows the if-ne is untouched (it still names the same target).
+        self.assertEqual(original[if_ne_offset + 2 : if_ne_offset + 4], patched[if_ne_offset + 2 : if_ne_offset + 4])
 
     def test_checksums_are_valid_after_the_fix(self):
         _, patched = pa.fix_right_button_drag(build_dex(on_touch_words()))

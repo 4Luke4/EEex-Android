@@ -2,6 +2,8 @@
 
 - `patch_apk.py`: user-facing and **stdlib-only** (must run in plain Termux). Errors are `PatchError`
   with a fix hint. Its ELF reader exists to verify patchelf's result without `readelf`.
+  It also patches `SDLSurface.onTouch` in the DEX (two code units, found by structure, checksum + SHA-1 recomputed; ADR-0004): the
+  synthetic-DEX tests are in `tests/test_patch_apk.py`; the real-APK tests skip when `../apk` is absent. Verify with `dexdump -d`/`-c`.
   Changing behaviour requires updating `docs/PATCHING.md` and `tests/test_patch_apk.py`.
 - `games.json`: supported builds; hashes/package names/version codes come from analysed APKs. Add a
   build only after analysing the real APK (never copy values from memory).

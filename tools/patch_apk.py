@@ -23,7 +23,7 @@ What "patching" means, step by step
    fresh ZIP whose stored entries are 4-byte aligned (required by Android for
    ``resources.arsc``).
 5. (Optional, default on) Apply the Java-level mouse fix to the game's ``classes*.dex`` (see
-   ``fix_right_button_drag``): one 16-bit instruction word, found by structure and verified
+   ``fix_right_button_drag``): two 16-bit instruction words, found by structure and verified
    before writing, with the DEX checksum and SHA-1 signature recomputed.
 6. Sign with *your own* key. The signer therefore differs from Beamdog's, so Android
    refuses to install it over the original: uninstall the original first (back up your
@@ -215,32 +215,39 @@ def write_entry(out: zipfile.ZipFile, template: zipfile.ZipInfo, data: bytes) ->
 # Tools
 # --------------------------------------------------------------------------- #
 # --------------------------------------------------------------------------------------
-# Java-level fix: right mouse button held while moving (SDLSurface.onTouch)
+# Java-level fix: mouse buttons in SDLSurface.onTouch
 # --------------------------------------------------------------------------------------
 #
-# WHY (evidence: InfinityLoader-Android ADR-0006 facts 13 and 17, EEex-Android ADR-0004)
-#   Android reports a held right mouse button as a stream of ACTION_MOVE events whose
-#   getButtonState() is 2 (BUTTON_SECONDARY). SDLSurface.onTouch forwards only ACTION_DOWN/UP
-#   of that button as a mouse event; for every other action it jumps ("goto") to the code that
-#   sends a right-button RELEASE and clears `mouseRightClick`. So the first mouse movement after
-#   pressing the right button releases it, and a right-button drag (formation drag) ends at once.
+# WHY (evidence: InfinityLoader-Android ADR-0006 facts 13 and 17, EEex-Android ADR-0004 facts 2 and 3)
+#   Android reports mouse buttons through onTouch with getButtonState() = 1 (left), 2 (right), 4 (middle).
+#   SDLSurface.onTouch of the 2.7.3.2 builds forwards a mouse event to onNativeMouse ONLY for the exact
+#   button state 2 and ONLY for ACTION_DOWN/UP; for every other combination it jumps ("goto") to code that
+#   (a) sends a right-button RELEASE if the right button was last pressed, then (b) feeds the event to the
+#   finger/touch gesture code. Two visible bugs follow:
+#     * a right-button drag ends at the first movement (the MOVE events reach (a));
+#     * a LEFT-button drag is handled as a finger swipe: it pans the map instead of drawing a selection box.
 #
-#   In Dalvik bytecode the relevant stretch of the method looks like this (code-unit offsets
-#   differ between builds, the shape does not):
+#   In Dalvik bytecode the relevant stretch looks like this (code-unit offsets differ between builds, the
+#   shape does not):
 #
-#       if-ne  vX, vY, :after_checks     ; buttonState != 2 -> skip
+#       if-ne  vS, vTwo, :after_checks   ; buttonState != 2 -> skip     <- change 1
 #       if-eqz vA, :send                 ; action == ACTION_DOWN
 #       if-eq  vA, vB, :send             ; action == ACTION_UP
-#       goto   :after_checks             ; <- any other action (MOVE): release the button
+#       goto   :after_checks             ; any other action (MOVE)      <- change 2
 #     :send
 #       ... onNativeMouse(buttonState, action, x, y); mouseRightClick = true; return true
 #     :after_checks
 #       sget-boolean vZ, SDLSurface.mouseRightClick
 #
-#   The fix replaces that single `goto` (one 16-bit code unit) with `nop`, so a MOVE with the
-#   right button held falls into :send and is forwarded (native code turns it into a motion
-#   event, see src/mouse_bridge.cpp). Nothing else changes: the real release still arrives as an
-#   UP event, which reaches :after_checks with buttonState 0 and releases the button.
+#   Change 1 turns `if-ne vS, vTwo` into `if-eqz vS` (the same two code units): now ANY pressed button
+#   (state != 0) is forwarded, not only the right one. Change 2 replaces the `goto` (one code unit) by
+#   `nop`, so MOVE events with a button held are forwarded too. Native code does the rest
+#   (src/desktop_input.cpp: a MOVE with a button held becomes a pointer-motion event; the native SDL layer
+#   remembers which button went down and releases that one). The real release still arrives as an UP event
+#   with button state 0, which reaches :after_checks and releases the button.
+#
+#   Only events whose source is a mouse reach this code (the method jumps over it for every other source),
+#   so touch-screen input is untouched.
 
 SDL_SURFACE_DESCRIPTOR = "Lorg/libsdl/app/SDLSurface;"
 ON_TOUCH_NAME = "onTouch"
@@ -369,10 +376,11 @@ FIX_NOT_NEEDED = "not-needed"  # onTouch already separates mouse and touch itsel
 FIX_APPLIED = "applied"
 
 
-def analyse_on_touch(dex: Dex) -> tuple[str, int | None]:
-    """Classify SDLSurface.onTouch of `dex`: (FIX_ABSENT, None), (FIX_NOT_NEEDED, None) or (FIX_APPLIED, offset).
+def analyse_on_touch(dex: Dex) -> tuple[str, tuple[int, int] | None]:
+    """Classify SDLSurface.onTouch of `dex`: (FIX_ABSENT, None), (FIX_NOT_NEEDED, None) or (FIX_APPLIED, edit).
 
-    `offset` is the file offset of the 16-bit `goto` to neutralise. Raises PatchError unless the method is
+    `edit` holds the file offsets of the two 16-bit words to change: the first word of the `if-ne` and the
+    `goto` (see the block comment above). Raises PatchError unless the method is
     absent, reads the separate-mouse flag, or contains exactly one match of the full structural pattern
     (see the block comment above). The pattern is anchored on names, not on numbers: the `goto` must jump
     to an `sget-boolean` of SDLSurface.mouseRightClick, be preceded by an `if-ne` that jumps to the same
@@ -402,7 +410,7 @@ def analyse_on_touch(dex: Dex) -> tuple[str, int | None]:
             continue
         if dex.field(words[target + 1]) != (SDL_SURFACE_DESCRIPTOR, RIGHT_CLICK_FIELD):
             continue
-        hits.append(base + 2 * (p + 4))
+        hits.append((base + 2 * (p - 2), base + 2 * (p + 4)))
     if len(hits) == 1:
         return FIX_APPLIED, hits[0]
     if not hits:
@@ -428,17 +436,24 @@ def fix_dex_checksums(data: bytearray) -> None:
 
 
 def fix_right_button_drag(dex_data: bytes) -> tuple[str, bytes]:
-    """Apply the right-button fix to one DEX. Returns (status, data); `data` is changed only for FIX_APPLIED.
+    """Apply the mouse-button fix to one DEX. Returns (status, data); `data` is changed only for FIX_APPLIED.
 
-    An already patched file has no matching `goto`, so it raises instead of silently doing nothing."""
-    status, offset = analyse_on_touch(Dex(dex_data))
-    if status != FIX_APPLIED or offset is None:
+    An already patched file has no matching pattern, so it raises instead of silently doing nothing."""
+    status, edit = analyse_on_touch(Dex(dex_data))
+    if status != FIX_APPLIED or edit is None:
         return status, dex_data
+    if_ne_offset, goto_offset = edit
     patched = bytearray(dex_data)
-    (word,) = struct.unpack_from("<H", patched, offset)
-    if word & 0xFF != OP_GOTO:  # defensive: the analysis already checked this
-        raise PatchError(f"unexpected instruction word 0x{word:04x} at DEX offset 0x{offset:x}")
-    struct.pack_into("<H", patched, offset, OP_NOP)
+    (if_ne,) = struct.unpack_from("<H", patched, if_ne_offset)
+    (goto,) = struct.unpack_from("<H", patched, goto_offset)
+    if if_ne & 0xFF != OP_IF_NE or goto & 0xFF != OP_GOTO:  # defensive: the analysis already checked this
+        raise PatchError(
+            f"unexpected words 0x{if_ne:04x}/0x{goto:04x} at DEX offsets 0x{if_ne_offset:x}/0x{goto_offset:x}"
+        )
+    # if-ne vA, vB, +off  (format 22t: op | (A | B << 4) << 8)  ->  if-eqz vA, +off  (format 21t: op | A << 8)
+    register_a = (if_ne >> 8) & 0x0F
+    struct.pack_into("<H", patched, if_ne_offset, OP_IF_EQZ | (register_a << 8))
+    struct.pack_into("<H", patched, goto_offset, OP_NOP)
     fix_dex_checksums(patched)
     return FIX_APPLIED, bytes(patched)
 
@@ -586,7 +601,7 @@ def patch(args: argparse.Namespace) -> int:
                     status, fixed = fix_right_button_drag(src.read(member))
                     if status == FIX_APPLIED:
                         patched_dex[member] = fixed
-                        print(f"  {member}: right-button drag fix applied (1 instruction word, checksums updated)")
+                        print(f"  {member}: mouse-button fix applied (2 instruction words, checksums updated)")
                     elif status == FIX_NOT_NEEDED:
                         print(f"  {member}: no Java fix needed (this build separates mouse and touch itself)")
                 if len(patched_dex) > 1:
