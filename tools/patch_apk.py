@@ -254,8 +254,8 @@ ON_TOUCH_NAME = "onTouch"
 ON_TOUCH_PARAMS = ("Landroid/view/View;", "Landroid/view/MotionEvent;")
 RIGHT_CLICK_FIELD = "mouseRightClick"
 # Newer SDL Java code (PST 3.2.2.0) reads a static flag in onTouch that routes mouse events through a
-# separate, button-aware path; such builds do not have the bug described above (EEex-Android ADR-0004).
-# (2.7.3.2 declares the flag but its onTouch never reads it, so the flag alone proves nothing.)
+# separate, button-aware path, but nothing sets it on Android (EEex-Android ADR-0004 fact 8; shape B in
+# analyse_on_touch). (2.7.3.2 declares the flag but its onTouch never reads it.)
 SDL_ACTIVITY_DESCRIPTOR = "Lorg/libsdl/app/SDLActivity;"
 SEPARATE_MOUSE_FIELD = "mSeparateMouseAndTouch"
 
@@ -372,57 +372,85 @@ class Dex:
 
 
 FIX_ABSENT = "absent"  # this DEX does not contain SDLSurface
-FIX_NOT_NEEDED = "not-needed"  # onTouch already separates mouse and touch itself
 FIX_APPLIED = "applied"
 
+# One 16-bit code-unit change: (file offset, expected old word, new word). The old word is re-checked when applying.
+Edit = tuple[int, int, int]
 
-def analyse_on_touch(dex: Dex) -> tuple[str, tuple[int, int] | None]:
-    """Classify SDLSurface.onTouch of `dex`: (FIX_ABSENT, None), (FIX_NOT_NEEDED, None) or (FIX_APPLIED, edit).
 
-    `edit` holds the file offsets of the two 16-bit words to change: the first word of the `if-ne` and the
-    `goto` (see the block comment above). Raises PatchError unless the method is
-    absent, reads the separate-mouse flag, or contains exactly one match of the full structural pattern
-    (see the block comment above). The pattern is anchored on names, not on numbers: the `goto` must jump
-    to an `sget-boolean` of SDLSurface.mouseRightClick, be preceded by an `if-ne` that jumps to the same
-    place, and be preceded by two conditional branches that both land right after the `goto`."""
+def analyse_on_touch(dex: Dex) -> tuple[str, list[Edit]]:
+    """Classify SDLSurface.onTouch of `dex`: (FIX_ABSENT, []) or (FIX_APPLIED, edits).
+
+    Two shapes of the method exist; exactly one match of exactly one shape is required, otherwise PatchError.
+    Both are anchored on names and branch targets, not on numbers.
+
+    Shape A (the 2.7.3.2 builds; the block comment above): the `goto` must jump to an `sget-boolean` of
+    SDLSurface.mouseRightClick, be preceded by an `if-ne` that jumps to the same place, and be preceded by two
+    conditional branches that both land right after the `goto`. Edits: `if-ne vS, vB` -> `if-eqz vS` and
+    `goto` -> `nop`.
+
+    Shape B (PST 3.2.2.0): newer SDL Java code already forwards every mouse action itself, but only when the static flag
+    SDLActivity.mSeparateMouseAndTouch is true, which nothing sets on Android:
+
+        if-ne  vS, vM, :touch         ; source != mouse
+        sget-boolean vF, SDLActivity.mSeparateMouseAndTouch
+        if-eqz vF, :touch             ; flag not set -> finger path       <- replaced by two `nop`
+        ... getButtonState via reflection; onNativeMouse(buttonState, action, x, y)
+
+    With the branch removed every mouse event takes the mouse path (touch-screen events are unaffected, they never
+    pass the `if-ne`). The `if-ne` and the `if-eqz` must jump to the same target."""
     code_off = dex.find_method_code(SDL_SURFACE_DESCRIPTOR, ON_TOUCH_NAME, ON_TOUCH_PARAMS)
     if code_off is None:
-        return FIX_ABSENT, None
+        return FIX_ABSENT, []
     # code_item: registers u16, ins u16, outs u16, tries u16, debug_info_off u32, insns_size u32, insns u16[]
     (insns_size,) = struct.unpack_from("<I", dex.data, code_off + 12)
     base = code_off + 16
     words = struct.unpack_from(f"<{insns_size}H", dex.data, base)
-    hits = []
+
+    def at(unit: int) -> int:
+        return base + 2 * unit
+
+    hits: list[list[Edit]] = []
     for p in range(2, insns_size - 5):
+        # Shape A
         if (
-            words[p] & 0xFF != OP_IF_EQZ
-            or words[p + 1] != 5
-            or words[p + 2] & 0xFF != OP_IF_EQ
-            or words[p + 3] != 3
-            or words[p + 4] & 0xFF != OP_GOTO
-            or words[p - 2] & 0xFF != OP_IF_NE
+            words[p] & 0xFF == OP_IF_EQZ
+            and words[p + 1] == 5
+            and words[p + 2] & 0xFF == OP_IF_EQ
+            and words[p + 3] == 3
+            and words[p + 4] & 0xFF == OP_GOTO
+            and words[p - 2] & 0xFF == OP_IF_NE
         ):
-            continue
-        target = p + 4 + _signed(words[p + 4] >> 8, 8)
-        if not 0 <= target < insns_size - 1 or words[target] & 0xFF != OP_SGET_BOOLEAN:
-            continue
-        if p - 2 + _signed(words[p - 1], 16) != target:
-            continue
-        if dex.field(words[target + 1]) != (SDL_SURFACE_DESCRIPTOR, RIGHT_CLICK_FIELD):
-            continue
-        hits.append((base + 2 * (p - 2), base + 2 * (p + 4)))
-    if len(hits) == 1:
-        return FIX_APPLIED, hits[0]
-    if not hits:
-        flag = dex.field_index(SDL_ACTIVITY_DESCRIPTOR, SEPARATE_MOUSE_FIELD)
-        if flag is not None and any(
-            words[i] & 0xFF == OP_SGET_BOOLEAN and words[i + 1] == flag for i in range(insns_size - 1)
+            target = p + 4 + _signed(words[p + 4] >> 8, 8)
+            if (
+                0 <= target < insns_size - 1
+                and words[target] & 0xFF == OP_SGET_BOOLEAN
+                and p - 2 + _signed(words[p - 1], 16) == target
+                and dex.field(words[target + 1]) == (SDL_SURFACE_DESCRIPTOR, RIGHT_CLICK_FIELD)
+            ):
+                register_a = (words[p - 2] >> 8) & 0x0F
+                hits.append(
+                    [
+                        (at(p - 2), words[p - 2], OP_IF_EQZ | (register_a << 8)),
+                        (at(p + 4), words[p + 4], OP_NOP),
+                    ]
+                )
+        # Shape B
+        if (
+            words[p - 2] & 0xFF == OP_IF_NE
+            and words[p] & 0xFF == OP_SGET_BOOLEAN
+            and words[p + 2] & 0xFF == OP_IF_EQZ
+            and dex.field(words[p + 1]) == (SDL_ACTIVITY_DESCRIPTOR, SEPARATE_MOUSE_FIELD)
+            and words[p + 2] >> 8 == words[p] >> 8  # the branch tests the register just loaded (both are 8-bit vAA)
+            and p - 2 + _signed(words[p - 1], 16) == p + 2 + _signed(words[p + 3], 16)
         ):
-            return FIX_NOT_NEEDED, None
-    raise PatchError(
-        f"expected exactly one right-button `goto` in SDLSurface.onTouch, found {len(hits)}; "
-        "this build is not what the fix was written for (use --skip-java-fixes to patch without it)"
-    )
+            hits.append([(at(p + 2), words[p + 2], OP_NOP), (at(p + 3), words[p + 3], OP_NOP)])
+    if len(hits) != 1:
+        raise PatchError(
+            f"expected exactly one known mouse-handling pattern in SDLSurface.onTouch, found {len(hits)}; "
+            "this build is not what the fix was written for (use --skip-java-fixes to patch without it)"
+        )
+    return FIX_APPLIED, hits[0]
 
 
 def fix_dex_checksums(data: bytearray) -> None:
@@ -438,22 +466,16 @@ def fix_dex_checksums(data: bytearray) -> None:
 def fix_right_button_drag(dex_data: bytes) -> tuple[str, bytes]:
     """Apply the mouse-button fix to one DEX. Returns (status, data); `data` is changed only for FIX_APPLIED.
 
-    An already patched file has no matching pattern, so it raises instead of silently doing nothing."""
-    status, edit = analyse_on_touch(Dex(dex_data))
-    if status != FIX_APPLIED or edit is None:
+    An already patched file matches no pattern, so it raises instead of silently doing nothing."""
+    status, edits = analyse_on_touch(Dex(dex_data))
+    if status != FIX_APPLIED:
         return status, dex_data
-    if_ne_offset, goto_offset = edit
     patched = bytearray(dex_data)
-    (if_ne,) = struct.unpack_from("<H", patched, if_ne_offset)
-    (goto,) = struct.unpack_from("<H", patched, goto_offset)
-    if if_ne & 0xFF != OP_IF_NE or goto & 0xFF != OP_GOTO:  # defensive: the analysis already checked this
-        raise PatchError(
-            f"unexpected words 0x{if_ne:04x}/0x{goto:04x} at DEX offsets 0x{if_ne_offset:x}/0x{goto_offset:x}"
-        )
-    # if-ne vA, vB, +off  (format 22t: op | (A | B << 4) << 8)  ->  if-eqz vA, +off  (format 21t: op | A << 8)
-    register_a = (if_ne >> 8) & 0x0F
-    struct.pack_into("<H", patched, if_ne_offset, OP_IF_EQZ | (register_a << 8))
-    struct.pack_into("<H", patched, goto_offset, OP_NOP)
+    for offset, old, new in edits:
+        (current,) = struct.unpack_from("<H", patched, offset)
+        if current != old:  # defensive: the analysis already read exactly this word
+            raise PatchError(f"unexpected word 0x{current:04x} (expected 0x{old:04x}) at DEX offset 0x{offset:x}")
+        struct.pack_into("<H", patched, offset, new)
     fix_dex_checksums(patched)
     return FIX_APPLIED, bytes(patched)
 
@@ -603,9 +625,7 @@ def patch(args: argparse.Namespace) -> int:
                     seen_class = seen_class or status != FIX_ABSENT
                     if status == FIX_APPLIED:
                         patched_dex[member] = fixed
-                        print(f"  {member}: mouse-button fix applied (2 instruction words, checksums updated)")
-                    elif status == FIX_NOT_NEEDED:
-                        print(f"  {member}: no Java fix needed (this build separates mouse and touch itself)")
+                        print(f"  {member}: mouse-button fix applied (checksums updated)")
                 if not patched_dex and not seen_class:
                     raise PatchError(
                         "no classes*.dex contains org.libsdl.app.SDLSurface; "

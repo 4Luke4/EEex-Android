@@ -281,6 +281,18 @@ def build_dex(insns: list[int], class_name: str = SURFACE, method_name: str = "o
     return bytes(data)
 
 
+def on_touch_words_shape_b() -> list[int]:
+    """PST-like onTouch: `if-ne` source check, then `sget-boolean` of the separate-mouse flag and `if-eqz` on it."""
+    target = 12
+    words = [0x0000, 0x0000]  # padding so that `p - 2` exists
+    words += [0x3133, target - 2]  # 2: if-ne v1, v3, :touch
+    words += [0x0163, 1]  # 4: sget-boolean v1, SDLActivity.mSeparateMouseAndTouch (field 1 of the synthetic DEX)
+    words += [0x0138, target - 6]  # 6: if-eqz v1, :touch        <- the branch the patcher removes
+    words += [0x0000, 0x0000, 0x0000, 0x0000]  # 8-11: the mouse path
+    words += [0x000E]  # 12: :touch  return-void
+    return words
+
+
 def on_touch_words(flag_check: bool = False, break_pattern: bool = False) -> list[int]:
     """The bytecode shape of the buggy stretch (indices explained in patch_apk.py)."""
     target = 12
@@ -336,10 +348,17 @@ class DexFixTests(unittest.TestCase):
         original = build_dex(on_touch_words(), class_name="Lcom/example/Other;")
         self.assertEqual(pa.fix_right_button_drag(original), (pa.FIX_ABSENT, original))
 
-    def test_a_build_that_separates_mouse_and_touch_itself_is_left_alone(self):
-        # A build whose onTouch reads the flag and has no buggy `goto` (here: the pattern is broken).
-        original = build_dex(on_touch_words(flag_check=True, break_pattern=True))
-        self.assertEqual(pa.fix_right_button_drag(original), (pa.FIX_NOT_NEEDED, original))
+    def test_a_build_with_a_separate_mouse_path_behind_a_flag_is_fixed(self):  # shape B (PST)
+        original = build_dex(on_touch_words_shape_b())
+        status, patched = pa.fix_right_button_drag(original)
+        self.assertEqual(status, pa.FIX_APPLIED)
+        # Shape B: the two code units of `if-eqz vF, :touch` became nops; nothing else (besides checksums) changed.
+        changed = [i for i in range(32, len(original)) if original[i] != patched[i]]
+        words = sorted({i - (i % 2) for i in changed})
+        self.assertEqual(len(words), 2)
+        for offset in words:
+            self.assertEqual(struct.unpack_from("<H", patched, offset)[0], pa.OP_NOP)
+        self.assertEqual(struct.unpack_from("<H", original, words[0])[0] & 0xFF, pa.OP_IF_EQZ)
 
     def test_unknown_shape_is_refused_loudly(self):
         with self.assertRaises(pa.PatchError):
@@ -375,10 +394,10 @@ class DexFixRealApkTests(unittest.TestCase):
             with self.subTest(apk=apk.name):
                 self.check(apk, pa.FIX_APPLIED)
 
-    def test_pst_needs_no_java_fix(self):
+    def test_pst_gets_the_flag_fix(self):
         for apk in sorted((APK_DIR / "3.2.2.0").glob("*.apk")):
             with self.subTest(apk=apk.name):
-                self.check(apk, pa.FIX_NOT_NEEDED)
+                self.check(apk, pa.FIX_APPLIED)
 
 
 if __name__ == "__main__":
