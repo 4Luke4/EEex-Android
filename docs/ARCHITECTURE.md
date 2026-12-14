@@ -51,7 +51,7 @@ library it could be selected and EEex would silently not load. The patcher only 
 `src/desktop_input.cpp` installs the AArch64 hooks: `CChitin::IsTouchUI()` (a constant true in the Android builds; the mode switch), `SDL_ShowCursor` and
 `onNativeMouse` (hide the Android pointer, turn a drag's MOVE into pointer motion), `BGGetPrivateProfileInt` (answers 0 for the hardware-cursor option in the desktop UI)
 and five gesture natives (`onNativeTap`, `LongTap`, `DoubleTap`, `Pan`, `Fling`) that are dropped while a mouse button is held. `src/android_input.cpp` makes the few
-JNI calls (mouse detection, hiding the Android pointer, reading `eeex.conf` from the Data Folder through SAF); `src/input_mode.*` (property > `eeex.conf` > default, button-held state, Android constants; unit-tested) and
+JNI calls (mouse detection, hiding the Android pointer, reading `eeex.conf` from the Data Folder through SAF); `src/input_mode.*` (property > `eeex.conf` > default, button-held state, Android constants; unit-tested) hold the pure logic.
 (Hooks on functions shorter than the loader's 16-byte patch need no code here: since loader v0.1.0-alpha.4 the loader places a veneer itself, InfinityLoader-Android ADR-0007.) The patcher additionally fixes
 `SDLSurface.onTouch` in the game's DEX (`tools/patch_apk.py`; two shapes: 2.7.3.2 and PST). Device-tested on IWD:EE 2.7.3.2 and PST:EE 3.2.2.0 on one tablet:
 [ADR-0004](adr/0004-desktop-input.md).
