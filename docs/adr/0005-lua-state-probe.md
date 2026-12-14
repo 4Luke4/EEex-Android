@@ -22,7 +22,7 @@ when the module initialises (same convention as `debug.eeex.trace_mouse`, ADR-00
 3. after each returns, and once more when the 150th `CChitin::Update()` (the per-frame function, hooked best effort; the replacement hands back whatever the original left in `x0`) has returned, runs one read-only Lua chunk that reports `_VERSION`, `type(_G[name])` for the standard
    libraries, the key names stored inside `io`, `os` and `package.preload`, and the global `eeex_probe_marker` (so a test file can prove it ran), then restores the Lua stack height, and logs the result under the tag `EEex`.
 
-The module's return value never depends on the probe. Use:
+A second property, `debug.eeex.cucumber_root`, is read only when the probe is on: if non-empty the module calls `setenv("CUCUMBER_TEST_ROOT", value, 1)` during init, i.e. before the engine's `SDL_main` reads it. (An app cannot be given an environment variable from `adb shell`: the `wrap.<package>` property is refused on the test device.) The module's return value never depends on the probe. Use:
 
 ```sh
 adb shell setprop debug.eeex.lua_probe 1      # then (re)start the game; clear with: setprop debug.eeex.lua_probe ''
@@ -39,10 +39,11 @@ adb logcat -v time -s EEex:V                  # lines starting with "lua probe"
 | 4 | With the property cleared, IWD runs with **no** `lua probe` log line and **no** hook on `bootstrapLua` or `LuaInit` (the other hooks are installed as before). With it set to `1`, the final build reproduces facts 1-3 on IWD and PST (PST: entered 36 ms after the hook). | `grep -c 'lua probe'` = 0 and `grep -c "hook 'bootstrapLua'\|LuaInit'"` = 0 on the IWD log with the property empty; `[after LuaInit]` line present on IWD and PST with `1` |
 | 5 | **Cucumber mode** (the engine's own test mode; InfinityLoader-Android ADR-0008 facts 16 and 20). With `SetPrivateProfileString('Program Options','Cucumber','1')` added to the game's `Baldur.lua` (in `/sdcard/Android/data/<package>/files/`) and a one-line `tests/cucumber.lua` in that folder, the state after `LuaInit` on IWD and PST was `package=table require=function io{output} os{getenv} preload{lpeg,mime.core,socket.core}` and `marker=cucumber.lua ran` (the engine executed the file); `coroutine` is a table on IWD and `nil` on PST. A baseline run without the key showed everything `nil`/empty. The original `Baldur.lua` files were restored byte for byte (SHA-256 against backups) and the `tests/` folders removed. | logcat line `lua probe [after LuaInit]: ... io{output} os{getenv} preload{lpeg,mime.core,socket.core} marker=cucumber.lua ran` |
 | 6 | **Cucumber flag and loaders** (InfinityLoader-Android ADR-0008 facts 21-22), with a throw-away `tests/cucumber.lua` on IWD and PST: `require` of `lpeg`, `mime.core` and `socket.core` succeeds and the modules work (`lpeg.match` returns `ccc`, `lpeg.version` is `0.12.1`, `mime.b64('abc')` is `YWJj`, LuaSocket reports `3.0-rc1`, `gettime()` is a number; no socket opened). The file's global `tick_cucumber` had run 150 times at the 150th `Update()`, and one `Infinity_Log` call reached the file's global `log` (`logs=1`). Files restored byte for byte afterwards. | logcat line `lua probe [after 150 updates]: ... ticks=150 logs=1 last=eeex test message` |
+| 7 | **`CUCUMBER_TEST_ROOT`** (InfinityLoader-Android ADR-0008 facts 16 and 23), IWD and PST, `Cucumber=1` in `Baldur.lua`, `debug.eeex.cucumber_root=<files>/testroot`: with a `cucumber.lua` in the root **and** one in `<files>/tests/`, only the root file ran (`marker=ROOT file ran; contentPath=<root>/`); with the root file missing the engine logged `Error [cannot open <root>/cucumber.lua: No such file or directory]`, did not fall back to `tests/`, and the game kept running. Files and properties restored afterwards (SHA-256 checked). | logcat lines `lua probe: set CUCUMBER_TEST_ROOT=...`, `lua probe [after LuaInit]: ... marker=ROOT file ran ...`, `Error [cannot open ...]` |
 
 ## Pending
 
-- Socket networking (no socket was opened), the `CUCUMBER_TEST_ROOT` path, and message forwarding beyond one `Infinity_Log` call.
+- Socket networking (no socket was opened), message forwarding beyond one `Infinity_Log` call, and the engine's `No External Storage Device.` exit branch (read in the disassembly, not run).
 - BG/BG2/SoD, other devices, 32-bit ABIs.
 
 ## Consequences

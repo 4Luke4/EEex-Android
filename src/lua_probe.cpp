@@ -25,6 +25,8 @@
 //      mods can call.
 //
 // SAFETY
+//   * `debug.eeex.cucumber_root` (only read when the probe is on) makes the module call
+//     setenv("CUCUMBER_TEST_ROOT", value) during init; see kRootProperty.
 //   * Off by default: nothing is resolved or hooked unless `debug.eeex.lua_probe` is "1".
 //   * The chunk only reads globals. The Lua stack is restored to its previous height, so the engine
 //     sees no difference. A Lua error is caught by lua_pcallk and logged, never propagated.
@@ -36,8 +38,11 @@
 #include <sys/system_properties.h>
 
 #include <atomic>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 
 namespace eeex::luaprobe {
@@ -47,6 +52,13 @@ namespace {
 constexpr const char* kTag = "EEex";
 // Read on every ABI (the early "disabled" return is architecture independent).
 constexpr const char* kProperty = "debug.eeex.lua_probe";
+// Second switch, only read when the probe is enabled: a directory to hand to the engine's Cucumber
+// test mode as the environment variable CUCUMBER_TEST_ROOT (InfinityLoader-Android ADR-0008 fact
+// 16). An app cannot be given an environment variable from `adb shell` (the `wrap.<package>`
+// property is refused on this device), so the module sets it itself during init, i.e. before
+// SDL_main reads it.
+constexpr const char* kRootProperty = "debug.eeex.cucumber_root";
+constexpr const char* kRootEnv = "CUCUMBER_TEST_ROOT";
 
 #if defined(__aarch64__)
 
@@ -189,6 +201,17 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
     __system_property_get(kProperty, value);
     if (value[0] != '1') {
         return InstallResult::Disabled;  // the default: not even a log line, nothing resolved
+    }
+    // Optional: export CUCUMBER_TEST_ROOT for the engine (see kRootProperty). Done first and
+    // independently of the hooks below, because it only prepares the process environment.
+    char root[PROP_VALUE_MAX] = {};
+    if (__system_property_get(kRootProperty, root) > 0) {
+        if (setenv(kRootEnv, root, 1) == 0) {
+            __android_log_print(ANDROID_LOG_INFO, kTag, "lua probe: set %s=%s", kRootEnv, root);
+        } else {
+            __android_log_print(ANDROID_LOG_ERROR, kTag, "lua probe: setenv(%s) failed: %s",
+                                kRootEnv, strerror(errno));
+        }
     }
     if (host == nullptr || host->abi_version != IL_ABI_VERSION || host->api == nullptr ||
         host->api->size < sizeof(il_api) || host->api->resolve_symbol == nullptr ||
