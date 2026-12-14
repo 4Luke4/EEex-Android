@@ -59,7 +59,14 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
    Five gesture natives (`onNativeTap`, `LongTap`, `DoubleTap`, `Pan`, `Fling`) are dropped while a mouse button is held, **in every mode** (the DEX edit applies in every mode; fact 11); a finger is
    unaffected because no button is held. `BGGetPrivateProfileInt` is hooked for the hardware-cursor option (fact 9).
 6. **Short functions get a veneer** (fact 1): a 16-byte `ldr x16,#8; br x16; .quad` page placed within 112 MiB of the target by reading
-   `/proc/self/maps`; the placement arithmetic is host-tested. This is a workaround in this repo; a loader-side fix is a ROADMAP item.
+   `/proc/self/maps`. *Superseded:* this module no longer contains that code. The loader does it itself since v0.1.0-alpha.4
+   (InfinityLoader-Android [ADR-0007](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0007-short-function-veneer.md)), and this
+   repository pins that release; `src/near_island*` and its tests were removed.
+   *Device check of the removal (2026-12-14, the same tablet):* a loader built from the `v0.1.0-alpha.4` source (commit `0f73a1ae...`, no instrumentation)
+   plus this module without its own veneer, signed with the test key. IWD:EE 2.7.3.2, 6 launches: all 10 hooks installed every time, and on 2 launches
+   the replacement was out of reach of a 4-byte branch and the loader built 7 veneers (`... installed ... via veneer`); 0 `not installed`, 0 loader warnings or errors,
+   0 crashes, the module's desktop-UI decision logged each time. PST:EE 3.2.2.0, 5 launches: all 9 hooks installed, the replacement was in reach every time
+   (no veneer needed), 0 problems. Libraries: `libEEex.so` sha256 `cec73113...e7b07`, `libInfinityLoader.so` sha256 `dfd8d2cd...4993`; IWD APK `2fafa83e...9f00`, PST APK `36771eb5...63a36`.
 
 ## Final verification (one tree, both games; the buttons and finger input)
 
@@ -99,4 +106,4 @@ and signed with a throw-away test key kept outside the repository.
 - Gesture suppression is on in every mode while a mouse button is held. With `input_mode = touch` and a mouse attached on PST this was not tried.
 - Attaching a mouse after the game started (needs a restart); a runtime switch would have to re-run the UI loaders.
 - A systematic pass through every screen in desktop mode; save/option compatibility between modes.
-- Move the short-function veneer into InfinityLoader-Android's AArch64 backend (a new ADR there), and add a loader service to patch code in place.
+- ~~Move the short-function veneer into InfinityLoader-Android's AArch64 backend~~ done (loader v0.1.0-alpha.4, ADR-0007). Still open: a loader service to patch code in place.

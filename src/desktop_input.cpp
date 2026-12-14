@@ -48,7 +48,6 @@
 
 #include "android_input.h"
 #include "input_mode.h"
-#include "near_island.h"
 
 namespace eeex::input {
 
@@ -138,25 +137,6 @@ std::atomic<int> g_trace_count{0};
 // CInfGame::LoadOptions; ADR-0004 fact 9).
 constexpr const char* kGraphicsSection = "Graphics";
 constexpr const char* kHardwareCursorKey = "Hardware Mouse Cursor";
-
-/// Size of the loader's absolute-jump entry patch (`ldr x16,#8; br x16; .quad`;
-/// InfinityLoader-Android ADR-0003). A function at least this long can always be hooked; a shorter
-/// one needs the 4-byte branch and therefore a replacement within +-128 MiB, which a veneer near
-/// the target guarantees (near_island.h).
-constexpr std::size_t kAbsoluteJumpBytes = 16;
-
-/// The address to hand to install_hook as the replacement for `target` (of `size` bytes), or
-/// nullptr if a short target cannot get a reachable veneer.
-void* reachable_replacement(const void* target, std::size_t size, void* replacement) noexcept {
-    if (size >= kAbsoluteJumpBytes) return replacement;
-    void* veneer = island::create_veneer_near(target, replacement);
-    if (veneer != nullptr) {
-        __android_log_print(ANDROID_LOG_INFO, kTag,
-                            "target %p is only %zu bytes: using the veneer at %p", target, size,
-                            veneer);
-    }
-    return veneer;
-}
 
 /// Read up to `capacity - 1` bytes of a small file into `buffer`; returns the length (0 if it
 /// cannot be read).
@@ -485,15 +465,12 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
 
     // 3. The mode switch is essential: without it nothing else makes sense.
     uint32_t handle = 0;
-    void* touch_ui_replacement = reachable_replacement(
-        is_touch_ui.address, is_touch_ui.size, reinterpret_cast<void*>(&is_touch_ui_replacement));
-    constexpr int32_t kSystemError =
-        6;  // il::Status::SystemError (InfinityLoader-Android status.h)
-    int32_t rc =
-        touch_ui_replacement == nullptr
-            ? kSystemError  // a short target and no veneer could be placed
-            : api->install_hook("CChitin::IsTouchUI", is_touch_ui.address, is_touch_ui.size,
-                                touch_ui_replacement, &g_unused_original, &handle);
+    // IsTouchUI is only 8 bytes, too short for the loader's 16-byte jump. The loader (>=
+    // 0.1.0-alpha.4, InfinityLoader-Android ADR-0007) therefore places a veneer within reach of the
+    // target itself when our replacement is out of reach of a 4-byte branch; nothing to do here.
+    int32_t rc = api->install_hook("CChitin::IsTouchUI", is_touch_ui.address, is_touch_ui.size,
+                                   reinterpret_cast<void*>(&is_touch_ui_replacement),
+                                   &g_unused_original, &handle);
     if (rc != 0) {
         __android_log_print(
             ANDROID_LOG_ERROR, kTag,
@@ -551,10 +528,7 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
         std::size_t size = 0;
         int32_t grc = api->resolve_symbol(kEngineLib, g.name, &address, &size);
         if (grc == 0) {
-            void* replacement = reachable_replacement(address, size, g.replacement);
-            grc = replacement == nullptr
-                      ? kSystemError
-                      : api->install_hook(g.name, address, size, replacement, g.original, &handle);
+            grc = api->install_hook(g.name, address, size, g.replacement, g.original, &handle);
         }
         if (grc != 0) {
             *g.original = nullptr;
@@ -564,14 +538,9 @@ InstallResult install_desktop_input(const il_host_info* host) noexcept {
                                 g.name, grc);
         }
     }
-    void* mouse_replacement =
-        reachable_replacement(on_native_mouse.address, on_native_mouse.size,
-                              reinterpret_cast<void*>(&on_native_mouse_replacement));
-    rc = mouse_replacement == nullptr
-             ? kSystemError
-             : api->install_hook("onNativeMouse", on_native_mouse.address, on_native_mouse.size,
-                                 mouse_replacement,
-                                 reinterpret_cast<void**>(&g_on_native_mouse_original), &handle);
+    rc = api->install_hook("onNativeMouse", on_native_mouse.address, on_native_mouse.size,
+                           reinterpret_cast<void*>(&on_native_mouse_replacement),
+                           reinterpret_cast<void**>(&g_on_native_mouse_original), &handle);
     if (rc != 0) {
         g_on_native_mouse_original = nullptr;
         __android_log_print(ANDROID_LOG_WARN, kTag,
