@@ -21,6 +21,7 @@
 
 #include "desktop_input.h"
 #include "infinityloader/loader.h"
+#include "lua_probe.h"
 #include "tlk_override.h"
 #include "version.h"
 
@@ -51,6 +52,10 @@ int32_t eeex_init(const il_host_info* host) {
     // never changes the module's result, because the dialog.tlk tweak below is the module's
     // established job; every outcome is logged.
     (void)eeex::input::install_desktop_input(host);
+
+    // Opt-in diagnostic (debug.eeex.lua_probe=1): observes the creation of the engine's Lua state.
+    // Disabled by default; like the input feature it never changes the module's result.
+    (void)eeex::luaprobe::install_lua_probe(host);
 
     switch (eeex::tlk::install_tlk_override(host)) {
         case eeex::tlk::InstallResult::Installed:
