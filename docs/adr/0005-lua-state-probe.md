@@ -3,7 +3,7 @@
 - **Status:** Accepted. Device-tested on one tablet (OnePlus Pad 3, Android 16, arm64) with IWD:EE 2.7.3.2 and PST:EE 3.2.2.0 on 2026-12-14; BG, BG2, SoD, other devices and 32-bit ABIs were not run (the device is one tablet).
 - **Date:** 2026-12-14
 - **Deciders:** project maintainer
-- **Relates to:** InfinityLoader-Android [ADR-0008](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0008-engine-embedded-lua.md) (the analysis this probe confirms); ROADMAP Milestone 2 item 7.
+- **Relates to:** InfinityLoader-Android [ADR-0008](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0008-engine-embedded-lua.md) and [ADR-0009](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0009-stock-lua-surface.md) (the analysis this probe confirms and extends); ROADMAP Milestone 2 item 7. Both ADRs live in the loader repository: merge InfinityLoader-Android#18 first or the two links do not resolve yet.
 
 ## Context
 
@@ -33,8 +33,8 @@ adb logcat -v time -s EEex:V                  # lines starting with "lua probe"
 
 | # | Fact | Evidence |
 | --- | --- | --- |
-| 1 | `g_lua` is null at install time and on entry to `bootstrapLua()`, and non-null on return; the replacement ran 35-41 ms after the hook was installed. | log lines `g_lua at install time = 0x0`, `entered ... g_lua before = 0x0`, `returned; g_lua after = 0xb400...` (IWD and PST) |
-| 2 | In both games, after both observation points: `_VERSION` is `Lua 5.2`; `_G`, `table`, `string`, `bit32`, `math`, `debug` are tables; `io`, `os`, `coroutine`, `package`, `require`, `lpeg`, `socket`, `mime` are `nil`. | log line `lua probe [after LuaInit]: Lua 5.2 _G=table ... io=nil os=nil coroutine=nil package=nil ...` |
+| 1 | `g_lua` is null at install time and on entry to `bootstrapLua()`, and non-null on return; the replacement ran 35-63 ms after the hook was installed (several runs, both games). | log lines `g_lua at install time = 0x0`, `entered ... g_lua before = 0x0`, `returned; g_lua after = 0xb400...` (IWD and PST) |
+| 2 | In both games, at the first two observation points (and at the frame-150 one in the later runs): `_VERSION` is `Lua 5.2`; `_G`, `table`, `string`, `bit32`, `math`, `debug` are tables; `io`, `os`, `coroutine`, `package`, `require`, `lpeg`, `socket`, `mime` are `nil`. | log line `lua probe [after LuaInit]: Lua 5.2 _G=table ... io=nil os=nil coroutine=nil package=nil ...` |
 | 3 | The probe leaves the Lua stack as found (height 0 before and after) and both games keep running (IWD alive after 30 s; PST played its intro cinematic). | `stack height 0 before, 0 after`; `pidof`; screenshot |
 | 4 | With the property cleared, IWD runs with **no** `lua probe` log line and **no** hook on `bootstrapLua` or `LuaInit` (the other hooks are installed as before). With it set to `1`, the final build reproduces facts 1-3 on IWD and PST (PST: entered 36 ms after the hook). | `grep -c 'lua probe'` = 0 and `grep -c "hook 'bootstrapLua'\|LuaInit'"` = 0 on the IWD log with the property empty; `[after LuaInit]` line present on IWD and PST with `1` |
 | 5 | **Cucumber mode** (the engine's own test mode; InfinityLoader-Android ADR-0008 facts 16 and 20). With `SetPrivateProfileString('Program Options','Cucumber','1')` added to the game's `Baldur.lua` (in `/sdcard/Android/data/<package>/files/`) and a one-line `tests/cucumber.lua` in that folder, the state after `LuaInit` on IWD and PST was `package=table require=function io{output} os{getenv} preload{lpeg,mime.core,socket.core}` and `marker=cucumber.lua ran` (the engine executed the file); `coroutine` is a table on IWD and `nil` on PST. A baseline run without the key showed everything `nil`/empty. The original `Baldur.lua` files were restored byte for byte (SHA-256 against backups) and the `tests/` folders removed. | logcat line `lua probe [after LuaInit]: ... io{output} os{getenv} preload{lpeg,mime.core,socket.core} marker=cucumber.lua ran` |

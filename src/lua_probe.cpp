@@ -1,37 +1,43 @@
 // SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
 //
 // lua_probe.cpp - answers, on a real device, the questions that static analysis left open about the
-// engine's embedded Lua (InfinityLoader-Android ADR-0008, "Pending"). It changes no game behaviour.
+// engine's embedded Lua (InfinityLoader-Android ADR-0008 and ADR-0009). By itself it changes no
+// game behaviour; the optional second switch only prepares an environment variable (see SAFETY).
 //
-// WHAT IS KNOWN STATICALLY (all from the game libraries, see ADR-0008 and its addendum)
+// WHAT IS KNOWN STATICALLY (from the game libraries; see ADR-0008)
 //   * The engine's `SDL_main` calls the exported function `bootstrapLua()` before anything else of
 //     the game's own start-up (before dimmInitPathNames, the CBaldurChitin constructor, ...).
-//   * After the CBaldurChitin constructor and Init, `SDL_main` calls `CLUAConsole::LuaInit()`,
-//   which
-//     also uses `g_lua` (what it adds to the state is NOT known statically; the probe looks).
+//   * Later, after the CBaldurChitin constructor and Init, `SDL_main` calls
+//     `CLUAConsole::LuaInit()`, which also uses `g_lua`. What it adds to the state is not known
+//     statically; the probe looks.
 //   * `bootstrapLua()` calls `luaL_newstate`, stores the result in the exported global `g_lua`,
 //     opens six libraries with `luaL_requiref` (_G, table, string, bit32, math, debug) and runs a
 //     few built-in Lua chunks.
+//   * `CChitin::Update()` runs once per frame.
 //
 // WHAT THIS PROBE ESTABLISHES AT RUN TIME
 //   1. ORDER. The hook is installed from the module's init function, which runs while the game
 //      library is being loaded, i.e. before SDL_main. If the replacement below ever runs, then the
 //      loader and this module were initialised before the Lua state existed. The log also prints
 //      the value of `g_lua` before and after the original runs (expected: null, then non-null).
-//   2. CONTENT. Right after `bootstrapLua()` returns, and again after `CLUAConsole::LuaInit()`
-//      returns (the later of the two is the state mods will see), we run one small Lua chunk
-//      through the engine's own exported C API and log which global libraries exist (`io`, `os`,
-//      `coroutine`, `package`, ...) and the value of `_VERSION`. This is the only way to know what
-//      mods can call.
+//   2. CONTENT. We run one small Lua chunk through the engine's own exported C API at three
+//      points: right after `bootstrapLua()` returns, after `CLUAConsole::LuaInit()` returns, and
+//      once more after the 150th `CChitin::Update()` (late enough for Lua files that run at
+//      start-up to have defined their callbacks and counters). It logs which global libraries
+//      exist (`io`, `os`, `coroutine`, `package`, ...), the keys inside
+//      `io`/`os`/`package.preload`,
+//      `_VERSION`, and the text of the global `eeex_probe_marker`, which a test file may set.
 //
 // SAFETY
-//   * `debug.eeex.cucumber_root` (only read when the probe is on) makes the module call
-//     setenv("CUCUMBER_TEST_ROOT", value) during init; see kRootProperty.
 //   * Off by default: nothing is resolved or hooked unless `debug.eeex.lua_probe` is "1".
-//   * The chunk only reads globals. The Lua stack is restored to its previous height, so the engine
-//     sees no difference. A Lua error is caught by lua_pcallk and logged, never propagated.
-//   * Everything runs on the thread that called bootstrapLua() (the game's main thread), before the
-//     game starts to use the state.
+//   * `debug.eeex.cucumber_root` (only read when the probe is on) makes the module call
+//     setenv("CUCUMBER_TEST_ROOT", value) during init; see kRootProperty. That is the one thing
+//     the probe changes besides observing, and only when that second property is set.
+//   * The chunk only reads globals (it may call a `__tostring` that a test file installed on the
+//     marker). The Lua stack is restored to its previous height, so the engine sees no difference.
+//     A Lua error is caught by lua_pcallk and logged, never propagated.
+//   * Everything runs on the game's main thread, from inside the hooked engine functions, never
+//     from inside a Lua call, so the Lua state is not in use while the chunk runs.
 #include "lua_probe.h"
 
 #include <android/log.h>
@@ -121,7 +127,7 @@ constexpr const char* kChunk =
     "for i = 1, #names do out[#out + 1] = names[i] .. '=' .. type(_G[names[i]]) end\n"
     // Names stored INSIDE tables: the engine's optional "Cucumber" test mode replaces io/os by
     // small stub tables and registers package.preload loaders instead of creating globals
-    // (InfinityLoader- Android ADR-0008 fact 16), so type() of the globals alone would hide it.
+    // (InfinityLoader-Android ADR-0008 fact 16), so type() of the globals alone would hide it.
     "local function keys(t)\n"
     "  local r = {}\n"
     "  if type(t) == 'table' then for k in pairs(t) do r[#r + 1] = tostring(k) end table.sort(r) "
