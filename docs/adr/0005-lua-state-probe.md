@@ -1,0 +1,48 @@
+# ADR-0005: Opt-in probe that observes the engine's Lua state
+
+- **Status:** Accepted. Device-tested on one tablet (OnePlus Pad 3, Android 16, arm64) with IWD:EE 2.7.3.2 and PST:EE 3.2.2.0 on 2026-12-14; BG, BG2, SoD, other devices and 32-bit ABIs were not run.
+- **Date:** 2026-12-14
+- **Deciders:** project maintainer
+- **Relates to:** InfinityLoader-Android [ADR-0008](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0008-engine-embedded-lua.md) (the analysis this probe confirms); ROADMAP Milestone 2 item 7.
+
+## Context
+
+Before a Lua bridge is written, three things about the engine's own Lua state had to be known from a running game,
+not guessed: when it is created relative to the loader, whether it can be captured, and which standard libraries a mod
+would find. Static analysis gave strong answers (ADR-0008 facts 14-16); only a run can confirm them.
+
+## Decision
+
+Add `src/lua_probe.{h,cpp}`: a diagnostic that does **nothing** unless the system property `debug.eeex.lua_probe` is `1`
+when the module initialises (same convention as `debug.eeex.trace_mouse`, ADR-0004). When enabled it:
+
+1. resolves `bootstrapLua()`, `CLUAConsole::LuaInit()`, `g_lua` and five Lua 5.2 C-API functions by exported name
+   *before* patching anything, and logs `g_lua` at install time;
+2. hooks `bootstrapLua()` and `CLUAConsole::LuaInit()` (both `void()`; each a 4-byte patch on the tested devices);
+3. after each returns, runs one read-only Lua chunk that reports `_VERSION` and `type(_G[name])` for the standard
+   libraries, then restores the Lua stack height, and logs the result under the tag `EEex`.
+
+The module's return value never depends on the probe. Use:
+
+```sh
+adb shell setprop debug.eeex.lua_probe 1      # then (re)start the game; clear with: setprop debug.eeex.lua_probe ''
+adb logcat -v time -s EEex:V                  # lines starting with "lua probe"
+```
+
+## Verified facts (device run, 2026-12-14)
+
+| # | Fact | Evidence |
+| --- | --- | --- |
+| 1 | `g_lua` is null at install time and on entry to `bootstrapLua()`, and non-null on return; the replacement ran 35-41 ms after the hook was installed. | log lines `g_lua at install time = 0x0`, `entered ... g_lua before = 0x0`, `returned; g_lua after = 0xb400...` (IWD and PST) |
+| 2 | In both games, after both observation points: `_VERSION` is `Lua 5.2`; `_G`, `table`, `string`, `bit32`, `math`, `debug` are tables; `io`, `os`, `coroutine`, `package`, `require`, `lpeg`, `socket`, `mime` are `nil`. | log line `lua probe [after LuaInit]: Lua 5.2 _G=table ... io=nil os=nil coroutine=nil package=nil ...` |
+| 3 | The probe leaves the Lua stack as found (height 0 before and after) and both games keep running (IWD alive after 30 s; PST played its intro cinematic). | `stack height 0 before, 0 after`; `pidof`; screenshot |
+| 4 | With the property cleared, IWD runs with **no** `lua probe` log line and **no** hook on `bootstrapLua` or `LuaInit` (the other hooks are installed as before). With it set to `1`, the final build reproduces facts 1-3 on IWD and PST (PST: entered 36 ms after the hook). | `grep -c 'lua probe'` = 0 and `grep -c "hook 'bootstrapLua'\|LuaInit'"` = 0 on the IWD log with the property empty; `[after LuaInit]` line present on IWD and PST with `1` |
+
+## Pending
+
+- Behaviour with the ini option `Cucumber=1` (InfinityLoader-Android ADR-0008 fact 16), BG/BG2/SoD, other devices, 32-bit ABIs.
+
+## Consequences
+
+- The state-capture point for the future Lua bridge (ROADMAP Milestone 2 item 7) is confirmed; the bridge must not assume `io`, `os`, `coroutine` or `package` exist.
+- The probe stays in the tree as a regression check for new game builds and ROMs; it is off by default and costs nothing when off.

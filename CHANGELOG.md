@@ -10,6 +10,10 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+### Added
+
+- **diag:** opt-in Lua state probe (`debug.eeex.lua_probe=1`): logs when the engine creates its Lua state relative to the loader and which standard libraries exist; confirmed on IWD 2.7.3.2 and PST 3.2.2.0 on one tablet ([ADR-0005](docs/adr/0005-lua-state-probe.md))
+
 ## [0.1.0-alpha.4] - 2026-12-14
 
 ### Changed

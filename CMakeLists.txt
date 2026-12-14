@@ -71,7 +71,7 @@ target_include_directories(infinityloader_import_stub PRIVATE include)
 target_compile_options(infinityloader_import_stub PRIVATE -fvisibility=default)
 
 # ---- The module ---------------------------------------------------------------
-add_library(eeex SHARED src/eeex_module.cpp src/tlk_override.cpp src/desktop_input.cpp src/android_input.cpp)
+add_library(eeex SHARED src/eeex_module.cpp src/tlk_override.cpp src/desktop_input.cpp src/android_input.cpp src/lua_probe.cpp)
 set_target_properties(eeex PROPERTIES OUTPUT_NAME "EEex")
 target_include_directories(eeex PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(eeex PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)

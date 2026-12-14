@@ -5,6 +5,7 @@
 - `tlk_paths.*` is pure logic (host-tested, no engine/NDK/heap); `tlk_override.*` is the AArch64-only engine hook.
   Engine symbol names must come from `analyze_lib.py symbols --mangled` and be recorded in the ADR of the feature (`docs/adr/0002-*`, `docs/adr/0004-*`).
   Add host tests (`tools/run_host_tests.sh`) for any new pure logic.
+- `lua_probe.*` (ADR-0005): opt-in (`debug.eeex.lua_probe=1`) AArch64-only hooks on `bootstrapLua()` and `CLUAConsole::LuaInit()` that log the Lua state's creation and which standard libraries exist. Off by default; never changes the module's return value; the chunk is read-only and restores the stack.
 - `loader_import_stub.c` is link-time only (gives `libEEex.so` its `DT_NEEDED libInfinityLoader.so`);
   it must never be installed or shipped (`tools/verify_android_lib.sh` checks the dependency list).
 - `include/infinityloader/loader.h` is a vendored copy of the loader's C ABI. Change it only in step
