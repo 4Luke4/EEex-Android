@@ -10,6 +10,8 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2026-12-14
+
 ### Changed
 
 - Bundled loader pinned to `v0.1.0-alpha.4`, which places the veneer for hooks on functions shorter than 16 bytes itself; the module's own copy of that code was removed
@@ -68,7 +70,8 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - **BREAKING** Vendored loader C ABI is now version 2 (service table `il_api`); requires an InfinityLoader-Android
   build with ABI 2.
 
-[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.3...HEAD
+[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.4...HEAD
+[0.1.0-alpha.4]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/4Luke4/EEex-Android/releases/tag/v0.1.0-alpha.1
