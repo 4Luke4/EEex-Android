@@ -97,7 +97,19 @@ constexpr const char* kChunk =
     "'require','lpeg','socket','mime'}\n"
     "local out = {}\n"
     "for i = 1, #names do out[#out + 1] = names[i] .. '=' .. type(_G[names[i]]) end\n"
-    "return _VERSION .. ' ' .. table.concat(out, ' ')";
+    // Names stored INSIDE tables: the engine's optional "Cucumber" test mode replaces io/os by
+    // small stub tables and registers package.preload loaders instead of creating globals
+    // (InfinityLoader- Android ADR-0008 fact 16), so type() of the globals alone would hide it.
+    "local function keys(t)\n"
+    "  local r = {}\n"
+    "  if type(t) == 'table' then for k in pairs(t) do r[#r + 1] = tostring(k) end table.sort(r) "
+    "end\n"
+    "  return table.concat(r, ',')\n"
+    "end\n"
+    "return _VERSION .. ' ' .. table.concat(out, ' ') .. ' | io{' .. keys(io) .. '} os{' .. "
+    "keys(os)\n"
+    "  .. '} preload{' .. keys(type(package) == 'table' and package.preload or nil) .. '}'\n"
+    "  .. ' marker=' .. tostring(rawget(_G, 'eeex_probe_marker'))";
 
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
 void run_chunk(const char* when, void* L) {
