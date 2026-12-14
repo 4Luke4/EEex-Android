@@ -43,7 +43,7 @@ adb logcat -v time -s EEex:V                  # lines starting with "lua probe"
 
 ## Pending
 
-- Socket networking (no socket was opened), message forwarding beyond one `Infinity_Log` call, and the engine's `No External Storage Device.` exit branch (read in the disassembly, not run).
+- Socket networking beyond loopback (only loopback binds and a `localhost` lookup were done, InfinityLoader-Android ADR-0008 fact 26), and the engine's `No External Storage Device.` exit branch (read in the disassembly, not run).
 - BG/BG2/SoD, other devices, 32-bit ABIs.
 
 ## Consequences
