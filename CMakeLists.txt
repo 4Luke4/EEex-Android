@@ -36,7 +36,7 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 configure_file(cmake/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h" @ONLY)
 
 # ---- Engine-independent logic (host + Android) ------------------------------------
-add_library(eeex_core STATIC src/tlk_paths.cpp src/input_mode.cpp src/near_island.cpp)
+add_library(eeex_core STATIC src/tlk_paths.cpp src/input_mode.cpp)
 target_include_directories(eeex_core PUBLIC src)
 target_compile_options(eeex_core PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
 
@@ -51,10 +51,6 @@ if(EEEX_BUILD_TESTS)
     target_compile_options(test_input_mode PRIVATE -Wall -Wextra -Werror)
     target_compile_definitions(test_input_mode PRIVATE EEEX_CONF_TEMPLATE="${CMAKE_CURRENT_SOURCE_DIR}/docs/eeex.conf")
     add_test(NAME input_mode COMMAND test_input_mode)
-    add_executable(test_near_island tests/test_near_island.cpp)
-    target_link_libraries(test_near_island PRIVATE eeex_core)
-    target_compile_options(test_near_island PRIVATE -Wall -Wextra -Werror)
-    add_test(NAME near_island COMMAND test_near_island)
 endif()
 
 if(NOT ANDROID)
@@ -75,7 +71,7 @@ target_include_directories(infinityloader_import_stub PRIVATE include)
 target_compile_options(infinityloader_import_stub PRIVATE -fvisibility=default)
 
 # ---- The module ---------------------------------------------------------------
-add_library(eeex SHARED src/eeex_module.cpp src/tlk_override.cpp src/desktop_input.cpp src/android_input.cpp src/near_island_android.cpp)
+add_library(eeex SHARED src/eeex_module.cpp src/tlk_override.cpp src/desktop_input.cpp src/android_input.cpp)
 set_target_properties(eeex PROPERTIES OUTPUT_NAME "EEex")
 target_include_directories(eeex PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(eeex PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)

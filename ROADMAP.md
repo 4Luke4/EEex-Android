@@ -43,7 +43,7 @@ to replace strings without touching game data.
 - 🚧 External mouse/keyboard ([ADR-0004](docs/adr/0004-desktop-input.md)): modes touch/desktop/auto (default auto), `eeex.conf` switch, Java
   mouse-button fix in the patcher, hidden Android pointer, commented `eeex.conf` read from the Data Folder (docs/eeex.conf). ✅ Device-tested on IWD:EE 2.7.3.2 (one tablet, Bluetooth mouse): hover, edge scroll,
   in-game cursor, left selection box and right-button drag work. ✅ PST (same tablet): hover, edge scroll, cursor, both buttons (PST's Java also fed mouse events to the gesture detectors; the module drops those gestures while a button is held). ❓ BG/BG2/SoD, other devices, save/option
-  compatibility between modes. ⬜ Move the short-function veneer into InfinityLoader-Android; attach-a-mouse-later without a restart.
+  compatibility between modes. ✅ The short-function veneer moved into InfinityLoader-Android (loader v0.1.0-alpha.4, its ADR-0007; this repo pins that release and no longer has its own copy). ⬜ Attach-a-mouse-later without a restart.
 
 ## Milestone 2 - Lua API
 

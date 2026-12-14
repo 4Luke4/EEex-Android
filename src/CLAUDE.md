@@ -12,6 +12,6 @@
 - Build with `-fno-exceptions -fno-rtti -Werror`, all four ABIs (`tools/build_android.sh`); 32-bit ABIs
   expose sign/width warnings that 64-bit hides.
 - Desktop input (`docs/adr/0004-*`): `input_mode.*` (pure, host-tested: modes, property/file resolution, Android constants and decisions),
-  `near_island.*` (pure placement arithmetic; the OS part is `near_island_android.cpp`), `android_input.*` (JNI: mouse scan, pointer icon, reading a file from the player's Data Folder through SAF;
-  every Java call is followed by an exception check) and `desktop_input.cpp` (the AArch64-only hooks: `IsTouchUI`, `SDL_ShowCursor`, `BGGetPrivateProfileInt`, `onNativeMouse` and five gesture natives; all independent except `IsTouchUI`). In `touch` mode every hook must behave
+  `android_input.*` (JNI: mouse scan, pointer icon, reading a file from the player's Data Folder through SAF;
+  every Java call is followed by an exception check) and `desktop_input.cpp` (the AArch64-only hooks: `IsTouchUI`, `SDL_ShowCursor`, `BGGetPrivateProfileInt`, `onNativeMouse` and five gesture natives; all independent except `IsTouchUI`). Hooks on functions shorter than 16 bytes are passed to the loader as they are: it builds the veneer when needed (loader ADR-0007, needs the pinned loader >= v0.1.0-alpha.4). In `touch` mode every hook must behave
   exactly like the original, except that gestures are dropped while a mouse button is held (that compensates for the DEX edit, which applies in every mode); the module's return value never depends on this feature.

@@ -10,6 +10,10 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+### Changed
+
+- Bundled loader pinned to `v0.1.0-alpha.4`, which places the veneer for hooks on functions shorter than 16 bytes itself; the module's own copy of that code was removed
+
 ## [0.1.0-alpha.3] - 2026-12-13
 
 ### Added
