@@ -66,7 +66,9 @@ selection box. ADR-0003 showed that returning 0 from `IsTouchUI()` fixes hover a
    plus this module without its own veneer, signed with the test key. IWD:EE 2.7.3.2, 6 launches: all 10 hooks installed every time, and on 2 launches
    the replacement was out of reach of a 4-byte branch and the loader built 7 veneers (`... installed ... via veneer`); 0 `not installed`, 0 loader warnings or errors,
    0 crashes, the module's desktop-UI decision logged each time. PST:EE 3.2.2.0, 5 launches: all 9 hooks installed, the replacement was in reach every time
-   (no veneer needed), 0 problems. Libraries: `libEEex.so` sha256 `cec73113...e7b07`, `libInfinityLoader.so` sha256 `dfd8d2cd...4993`; IWD APK `2fafa83e...9f00`, PST APK `36771eb5...f7a363a1`.
+   (no veneer needed), 0 problems. A second PST session with the same APK: on its first launch the module's replacement was naturally out of reach (no forcing, no instrumentation)
+   and the loader built 7 veneers (`CChitin::IsTouchUI` 8 B, `onNativeTap`/`LongTap`/`DoubleTap` 12 B, `onNativePan`/`Fling` 4 B, `onNativeMouse` 12 B) - 9 hooks installed, 0 `not installed`,
+   0 loader warnings or errors, the desktop-UI decision logged, the process still running afterwards; the 10 following launches were in reach (9 hooks, 0 veneers, no crash), i.e. 1 natural veneer launch in 16 PST launches with this module. Libraries: `libEEex.so` sha256 `cec73113...e7b07`, `libInfinityLoader.so` sha256 `dfd8d2cd...4993`; IWD APK `2fafa83e...9f00`, PST APK `36771eb5...f7a363a1`.
 
 ## Final verification (one tree, both games; the buttons and finger input)
 
