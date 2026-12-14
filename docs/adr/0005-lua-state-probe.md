@@ -19,7 +19,7 @@ when the module initialises (same convention as `debug.eeex.trace_mouse`, ADR-00
 1. resolves `bootstrapLua()`, `CLUAConsole::LuaInit()`, `g_lua` and five Lua 5.2 C-API functions by exported name
    *before* patching anything, and logs `g_lua` at install time;
 2. hooks `bootstrapLua()` and `CLUAConsole::LuaInit()` (both `void()`; the loader logged a `4-byte patch` or `16-byte patch` for each, never a `veneer` line);
-3. after each returns, runs one read-only Lua chunk that reports `_VERSION`, `type(_G[name])` for the standard
+3. after each returns, and once more when the 150th `CChitin::Update()` (the per-frame function, hooked best effort; the replacement hands back whatever the original left in `x0`) has returned, runs one read-only Lua chunk that reports `_VERSION`, `type(_G[name])` for the standard
    libraries, the key names stored inside `io`, `os` and `package.preload`, and the global `eeex_probe_marker` (so a test file can prove it ran), then restores the Lua stack height, and logs the result under the tag `EEex`.
 
 The module's return value never depends on the probe. Use:
@@ -38,10 +38,11 @@ adb logcat -v time -s EEex:V                  # lines starting with "lua probe"
 | 3 | The probe leaves the Lua stack as found (height 0 before and after) and both games keep running (IWD alive after 30 s; PST played its intro cinematic). | `stack height 0 before, 0 after`; `pidof`; screenshot |
 | 4 | With the property cleared, IWD runs with **no** `lua probe` log line and **no** hook on `bootstrapLua` or `LuaInit` (the other hooks are installed as before). With it set to `1`, the final build reproduces facts 1-3 on IWD and PST (PST: entered 36 ms after the hook). | `grep -c 'lua probe'` = 0 and `grep -c "hook 'bootstrapLua'\|LuaInit'"` = 0 on the IWD log with the property empty; `[after LuaInit]` line present on IWD and PST with `1` |
 | 5 | **Cucumber mode** (the engine's own test mode; InfinityLoader-Android ADR-0008 facts 16 and 20). With `SetPrivateProfileString('Program Options','Cucumber','1')` added to the game's `Baldur.lua` (in `/sdcard/Android/data/<package>/files/`) and a one-line `tests/cucumber.lua` in that folder, the state after `LuaInit` on IWD and PST was `package=table require=function io{output} os{getenv} preload{lpeg,mime.core,socket.core}` and `marker=cucumber.lua ran` (the engine executed the file); `coroutine` is a table on IWD and `nil` on PST. A baseline run without the key showed everything `nil`/empty. The original `Baldur.lua` files were restored byte for byte (SHA-256 against backups) and the `tests/` folders removed. | logcat line `lua probe [after LuaInit]: ... io{output} os{getenv} preload{lpeg,mime.core,socket.core} marker=cucumber.lua ran` |
+| 6 | **Cucumber flag and loaders** (InfinityLoader-Android ADR-0008 facts 21-22), with a throw-away `tests/cucumber.lua` on IWD and PST: `require` of `lpeg`, `mime.core` and `socket.core` succeeds and the modules work (`lpeg.match` returns `ccc`, `lpeg.version` is `0.12.1`, `mime.b64('abc')` is `YWJj`, LuaSocket reports `3.0-rc1`, `gettime()` is a number; no socket opened). The file's global `tick_cucumber` had run 150 times at the 150th `Update()`, and one `Infinity_Log` call reached the file's global `log` (`logs=1`). Files restored byte for byte afterwards. | logcat line `lua probe [after 150 updates]: ... ticks=150 logs=1 last=eeex test message` |
 
 ## Pending
 
-- What the `CBaldurChitin` flag set by Cucumber mode does, and whether its preloaded `socket.core`/`mime.core`/`lpeg` loaders work (not `require`d).
+- Socket networking (no socket was opened), the `CUCUMBER_TEST_ROOT` path, and message forwarding beyond one `Infinity_Log` call.
 - BG/BG2/SoD, other devices, 32-bit ABIs.
 
 ## Consequences

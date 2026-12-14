@@ -35,6 +35,7 @@
 #include <android/log.h>
 #include <sys/system_properties.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
@@ -54,6 +55,7 @@ constexpr const char* kEngineLib = "libBaldursGate.so";
 // Exact exported names, read with `tools/analyze_lib.py symbols --mangled` (InfinityLoader-Android
 // ADR-0008). `bootstrapLua()` is `_Z12bootstrapLuav` in both the 2.7.3.2 and PST 3.2.2.0 libraries.
 constexpr const char* kSymBootstrapLua = "_Z12bootstrapLuav";
+constexpr const char* kSymUpdate = "_ZN7CChitin6UpdateEv";  // CChitin::Update(): once per frame
 constexpr const char* kSymLuaInit =
     "_ZN11CLUAConsole7LuaInitEv";                 // static, no arguments (SDL_main passes none)
 constexpr const char* kSymGlobalState = "g_lua";  // lua_State* g_lua (8-byte object in .bss)
@@ -75,7 +77,15 @@ using BootstrapFn = void (*)();
 // Filled once during install (loader init phase) and then only read.
 BootstrapFn g_original = nullptr;
 BootstrapFn g_original_lua_init = nullptr;  // same shape: void()
-void** g_state_slot = nullptr;              // address of the engine's global `g_lua`
+// CChitin::Update(this). Treated as returning a full register so that whatever the original leaves
+// in x0 is handed back unchanged (correct for a void or an int/bool result alike).
+using UpdateFn = std::uintptr_t (*)(void* self);
+UpdateFn g_original_update = nullptr;
+std::atomic<int> g_updates{0};
+// A late observation point: by the 150th frame a Lua file run at start-up has had time to define
+// callbacks that the engine calls every frame (e.g. Cucumber mode's `tick_cucumber`).
+constexpr int kObserveAfterUpdates = 150;
+void** g_state_slot = nullptr;  // address of the engine's global `g_lua`
 LoadStringFn g_load_string = nullptr;
 PcallkFn g_pcallk = nullptr;
 ToLStringFn g_to_lstring = nullptr;
@@ -161,6 +171,15 @@ void lua_init_replacement() {
     }
 }
 
+/// Replacement for CChitin::Update(): delegate, count the frame, observe once at frame 150.
+std::uintptr_t update_replacement(void* self) {
+    const std::uintptr_t result = g_original_update(self);
+    if (g_updates.fetch_add(1) + 1 == kObserveAfterUpdates && *g_state_slot != nullptr) {
+        run_chunk("after 150 updates", *g_state_slot);
+    }
+    return result;
+}
+
 #endif  // __aarch64__
 
 }  // namespace
@@ -193,6 +212,7 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
     };
     Wanted bootstrap{kSymBootstrapLua, nullptr, 0};
     Wanted lua_init{kSymLuaInit, nullptr, 0};
+    Wanted update{kSymUpdate, nullptr, 0};  // optional: only the late observation point needs it
     Wanted state{kSymGlobalState, nullptr, 0};
     Wanted load_string{kSymLoadString, nullptr, 0};
     Wanted pcallk{kSymPcallk, nullptr, 0};
@@ -243,8 +263,24 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
                             "observation point is active",
                             init_rc);
     }
-    __android_log_print(ANDROID_LOG_INFO, kTag, "lua probe installed (hooks %u, %u)", handle,
-                        init_handle);
+    // The third observation point (frame 150) is best effort in the same way.
+    uint32_t update_handle = 0;
+    if (api->resolve_symbol(kEngineLib, kSymUpdate, &update.address, &update.size) == 0) {
+        const int32_t update_rc =
+            api->install_hook("CChitin::Update", update.address, update.size,
+                              reinterpret_cast<void*>(&update_replacement),
+                              reinterpret_cast<void**>(&g_original_update), &update_handle);
+        if (update_rc != 0) {
+            update_handle = 0;
+            __android_log_print(ANDROID_LOG_WARN, kTag, "lua probe: Update hook failed (status %d)",
+                                update_rc);
+        }
+    } else {
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "lua probe: cannot resolve %s; no late observation point", kSymUpdate);
+    }
+    __android_log_print(ANDROID_LOG_INFO, kTag, "lua probe installed (hooks %u, %u, %u)", handle,
+                        init_handle, update_handle);
     return InstallResult::Installed;
 #endif
 }
