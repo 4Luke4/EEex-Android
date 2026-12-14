@@ -47,7 +47,7 @@ to replace strings without touching game data.
 
 ## Milestone 2 - Lua API
 
-7. ⬜ Lua bridge on top of the engine's own Lua (depends on InfinityLoader-Android Milestone 3). Groundwork ✅: the engine's Lua is 5.2.4, its state is created by `bootstrapLua()` after the loader is initialised, and the default state has only `_G`, `table`, `string`, `bit32`, `math`, `debug` (no `io`/`os`/`coroutine`/`package`); device-confirmed with the opt-in probe ([ADR-0005](docs/adr/0005-lua-state-probe.md)). Also found (loader repo ADR-0009): the stock engine runs imported `override/M_*.lua` files at start-up, a Lua-only channel that needs no repackaging; the EEex native API still needs the patched APK.
+7. ⬜ Lua bridge on top of the engine's own Lua (depends on InfinityLoader-Android Milestone 3). Groundwork ✅: the engine's Lua is 5.2.4, its state is created by `bootstrapLua()` after the loader is initialised, and the default state has only `_G`, `table`, `string`, `bit32`, `math`, `debug` (no `io`/`os`/`coroutine`/`package`); device-confirmed with the opt-in probe ([ADR-0005](docs/adr/0005-lua-state-probe.md)). Also found (loader repo ADR-0009): the stock engine runs imported `override/M_*.lua` files at start-up, a Lua-only channel that needs no repackaging (observed on patched builds, not yet on an unmodified APK); the EEex native API still needs the patched APK.
 8. ⬜ Implement the registry bottom-up, starting with the upstream-documented functions
    (`python3 tools/check_api.py --list unimplemented --public --documented`).
 9. ❓ Engine userdata types/fields exposed to Lua (e.g. sprite members, the type aliases in upstream's
