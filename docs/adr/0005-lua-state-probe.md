@@ -1,6 +1,6 @@
 # ADR-0005: Opt-in probe that observes the engine's Lua state
 
-- **Status:** Accepted. Device-tested on one tablet (OnePlus Pad 3, Android 16, arm64) with IWD:EE 2.7.3.2 and PST:EE 3.2.2.0 on 2026-12-14; BG, BG2, SoD, other devices and 32-bit ABIs were not run.
+- **Status:** Accepted. Device-tested on one tablet (OnePlus Pad 3, Android 16, arm64) with IWD:EE 2.7.3.2 and PST:EE 3.2.2.0 on 2026-12-14; BG, BG2, SoD, other devices and 32-bit ABIs were not run (the device is one tablet).
 - **Date:** 2026-12-14
 - **Deciders:** project maintainer
 - **Relates to:** InfinityLoader-Android [ADR-0008](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0008-engine-embedded-lua.md) (the analysis this probe confirms); ROADMAP Milestone 2 item 7.
@@ -18,7 +18,7 @@ when the module initialises (same convention as `debug.eeex.trace_mouse`, ADR-00
 
 1. resolves `bootstrapLua()`, `CLUAConsole::LuaInit()`, `g_lua` and five Lua 5.2 C-API functions by exported name
    *before* patching anything, and logs `g_lua` at install time;
-2. hooks `bootstrapLua()` and `CLUAConsole::LuaInit()` (both `void()`; each a 4-byte patch on the tested devices);
+2. hooks `bootstrapLua()` and `CLUAConsole::LuaInit()` (both `void()`; the loader logged `4-byte patch` for each on both games);
 3. after each returns, runs one read-only Lua chunk that reports `_VERSION` and `type(_G[name])` for the standard
    libraries, then restores the Lua stack height, and logs the result under the tag `EEex`.
 
