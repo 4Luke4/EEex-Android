@@ -5,6 +5,9 @@
   It also patches `SDLSurface.onTouch` in the DEX (two code units, found by structure, checksum + SHA-1 recomputed; ADR-0004): the
   synthetic-DEX tests are in `tests/test_patch_apk.py`; the real-APK tests skip when `../apk` is absent. Verify with `dexdump -d`/`-c`.
   Changing behaviour requires updating `docs/PATCHING.md` and `tests/test_patch_apk.py`.
+- `eeex_install.py`: Termux orchestrator (adb pair/connect, pull APK, verified backup, patch via `patch_apk.build_parser()`, install,
+  restore, resume after a failed install via the `COMPLETE` backup marker, `--vanilla-apk` for hand-patched games). **Invariant: nothing is uninstalled before every backup is SHA-256 verified and the user typed the package name.**
+  Stdlib-only; libraries via `urllib`; the PATCHING.md bootstrap uses `curl` (`gh release download` asked for a login in Termux); `--tag TAG|latest`, default = the script's own release. Shipped in releases with `VERSION`. Tests: `tests/test_eeex_install.py` (scripted fake adb).
 - `games.json`: supported builds; hashes/package names/version codes come from analysed APKs. Add a
   build only after analysing the real APK (never copy values from memory).
 - `loader_pin.py` + `loader.lock.json`: pin (tag + full commit SHA) of the InfinityLoader-Android source that the EEex

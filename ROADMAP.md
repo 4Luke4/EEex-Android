@@ -62,7 +62,7 @@ to replace strings without touching game data.
 
 ## Later
 
-- ⬜ `patch_apk.py --download` to fetch libraries from the (public) releases and verify them against `SHA256SUMS`.
+- 🚧 `eeex_install.py` downloads the libraries from the public release and verifies them against `SHA256SUMS`; a fresh install was verified on one phone (PST:EE 3.2.2.0, host `adb`); the run inside Termux itself and the same-key in-place upgrade are still pending ([ADR-0006](docs/adr/0006-termux-automated-install.md)).
 - ⬜ Report newer InfinityLoader-Android releases than the one pinned in `tools/loader.lock.json` (Dependabot cannot see it).
-- ⬜ Optional GUI-less one-liner bootstrap script for Termux.
+- ⬜ One-line bootstrap that fetches and verifies `eeex_install.py` itself.
 - ⬜ Release provenance/attestation, performance budget tests.

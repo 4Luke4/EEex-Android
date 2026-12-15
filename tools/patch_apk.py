@@ -738,7 +738,12 @@ def patch(args: argparse.Namespace) -> int:
     else:
         config_note = f"left the existing {config_path} untouched"
     print(f"\nDONE: {out_apk}\nsha256 {sha256_file(out_apk)}\n{config_note}")
-    print("Next: uninstall the ORIGINAL app (back up your saves first), then install this APK. See docs/PATCHING.md.")
+    # eeex_install.py does the uninstall/install itself and sets this to False; run standalone, the player
+    # still needs to be told what comes next.
+    if getattr(args, "print_next_steps", True):
+        print(
+            "Next: uninstall the ORIGINAL app (back up your saves first), then install this APK. See docs/PATCHING.md."
+        )
     return 0
 
 

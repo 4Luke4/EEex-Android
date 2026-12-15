@@ -39,9 +39,12 @@ APK on the phone with a Python script in [Termux](https://termux.dev), re-sign i
 install the result. WeiDU is used *afterwards*, only to install mods on top of the patched game.
 
 ```sh
-pkg install python patchelf apksigner          # in Termux
-python patch_apk.py --apk Game.apk --libs ~/eeex-libs   # verifies, patches, signs
+pkg install python patchelf apksigner android-tools curl   # in Termux
+python eeex_install.py    # pairs with the phone's own adb, backs up, patches, signs, installs, restores
 ```
+
+`eeex_install.py` needs no computer: it uses *Wireless debugging* to read the installed APK and back up the hidden
+`Android/obb` folder. The lower-level `patch_apk.py --apk Game.apk --libs ~/eeex-libs` is still available.
 
 The complete, step-by-step guide - including what to back up, why you must uninstall the original
 first, and what is not yet verified - is **[docs/PATCHING.md](docs/PATCHING.md)**.

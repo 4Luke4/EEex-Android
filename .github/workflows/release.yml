@@ -62,7 +62,7 @@ jobs:
           echo "::error title=Wrong branch::Releases are prepared from ${{ github.event.repository.default_branch }} only (selected: ${{ github.ref_name }})."
           exit 1
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # tags and full history are needed to compute the version
 
@@ -123,7 +123,7 @@ jobs:
           echo "::error title=Wrong branch::Publishing is only allowed from ${{ github.event.repository.default_branch }}."
           exit 1
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -170,7 +170,7 @@ jobs:
       # The loader is built from the exact pinned commit with ITS OWN pinned toolchain (its flake),
       # so the library is what InfinityLoader-Android's CI verifies. Nothing is downloaded as a binary.
       - name: Check out the pinned InfinityLoader-Android commit
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.loader.outputs.repository }}
           ref: ${{ steps.loader.outputs.commit }}
@@ -197,9 +197,11 @@ jobs:
             cp "build/android/$abi/libEEex.so" "dist/libEEex-$abi.so"
             cp "loader-src/build/android/$abi/libInfinityLoader.so" "dist/libInfinityLoader-$abi.so"
           done
-          # The patcher, its game manifest and the loader are shipped next to libEEex-<abi>.so,
-          # so a user needs exactly one download (see docs/PATCHING.md).
-          cp tools/patch_apk.py tools/games.json dist/
+          # The installer, patcher, game manifest and VERSION (the installer derives its release tag from
+          # it) are shipped next to the libraries, so a user needs exactly one release (see docs/PATCHING.md).
+          # eeex_install.py derives its download tag as v<VERSION> from the shipped VERSION file; the tag
+          # created below is v<VERSION> read from that same file (steps.meta), so the two agree by construction.
+          cp tools/patch_apk.py tools/eeex_install.py tools/games.json VERSION dist/
           (cd dist && sha256sum ./* > SHA256SUMS)
           ls -l dist
           # Independent second guard against shipping game files.

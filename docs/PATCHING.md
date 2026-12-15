@@ -10,6 +10,70 @@
 > patched game only gains the first tweak (the `dialog.tlk` override, section 9b, confirmed working on a
 > real arm64 device) and the desktop mouse/keyboard mode of section 9c (tested on IWD:EE and PST:EE on one tablet), and otherwise runs vanilla. Items marked **(unverified)** below have not been confirmed.
 
+## 0. Quick path: one script does everything (Termux only, no computer)
+
+**Status:** the logic is unit-tested with a scripted `adb`. On one Xiaomi phone (model 2107113SG, Android 14; `adb` from a host over Wireless debugging) these
+device steps are verified: `pm path` and `adb pull` of the installed IWD and PST APKs (recognised as vanilla), `--dry-run` of both,
+`df`/`du`, and the verified copy (`cp -r` + `find -exec sha256sum`) of `Android/data/<pkg>/files` (21 files) and of a 1.8 GB OBB into a scratch
+folder. A **complete fresh install** was also run on PST:EE 3.2.2.0 on that phone (host `adb`, test key): vanilla APK and the 1.8 GB OBB backed up and verified, uninstall, install, OBB restored (identical SHA-256, owner `shell`), resume marker cleared, and the game process started with `InfinityLoader ... module 'EEex' initialised` in the log. That PST had no `Android/data/<pkg>/files` folder, so restoring game files was not exercised.
+**Not yet verified:** running it inside Termux itself, the in-place upgrade (same key), the refusal with a different key inside the script, restoring `Android/data/<pkg>/files`, and the points marked **(unverified)** below.
+
+`eeex_install.py` automates sections 4-7 below: it talks to the phone's own `adb` daemon through Android's
+*Wireless debugging*, pulls the installed vanilla APK, backs up `Android/obb/<package>` and `Android/data/<package>/files`
+**on the device** (the adb shell may read them; Termux cannot), patches and signs, installs, and restores.
+
+```sh
+pkg update
+pkg install python patchelf apksigner android-tools curl
+termux-setup-storage            # optional; not needed by the script
+```
+
+Pick the release. The first command asks GitHub's public API (no login) for the **newest stable release, or the newest
+release if there is no stable one** (all releases so far are pre-releases); to use another release set `TAG` yourself,
+for example `TAG=v0.1.0-alpha.5`. Then download the installer files with plain `curl` and check them.
+`eeex_install.py` exists only in releases **after** `v0.1.0-alpha.4`; for older tags the download fails with 404.
+
+```sh
+TAG=$(curl -fsSL https://api.github.com/repos/4Luke4/EEex-Android/releases | python -c 'import json,sys; r=[x for x in json.load(sys.stdin) if not x["draft"]]; print(([x for x in r if not x["prerelease"]] or r)[0]["tag_name"])')
+echo "$TAG"
+mkdir -p ~/eeex && cd ~/eeex
+for f in SHA256SUMS eeex_install.py patch_apk.py games.json VERSION; do
+  curl -fsSLO "https://github.com/4Luke4/EEex-Android/releases/download/$TAG/$f"   # or: wget "<same URL>"
+done
+sha256sum -c SHA256SUMS --ignore-missing      # the files above must say OK
+```
+
+`gh release download "$TAG" -R 4Luke4/EEex-Android -p ...` is an alternative, but **it asked for `gh auth login` in the
+maintainer's Termux (gh 2.95, unverified cause)**, although it worked without login with gh 2.106 on a PC. Prefer `curl`,
+or run `gh auth login` once.
+
+Open **Settings > Developer options > Wireless debugging** and enable it, with Termux and Settings in split-screen so
+you can read the numbers while typing. Then:
+
+```sh
+python eeex_install.py --dry-run     # connects, inspects, validates; changes nothing
+python eeex_install.py               # the real run
+```
+
+It asks for the pairing address and six-digit code (*Pair device with pairing code*) once, then for the
+IP:PORT shown on the main Wireless debugging screen. Options: `--game iwd|bg1|bg2|sod|pst`, `--backup-dir` (a folder
+**on the device**, default `/sdcard/EEex-Backup`), `--keystore`, `--tag TAG|latest`, `--libs DIR` (skip the download), `--vanilla-apk PATH` (see below), `--verify-log`.
+
+What it guarantees:
+
+- Libraries are downloaded from the release and checked against its `SHA256SUMS`; the game APK against `games.json`.
+- The vanilla APK, OBB and game files are copied to `--backup-dir` and compared file by file (SHA-256). Backups are never
+  overwritten or deleted. The vanilla APK stays there for later updates.
+- The **only** destructive step (uninstalling the original) happens after that and needs you to type the package name.
+- Running it again on an already patched game compares the signing certificates: with the same key it updates in place
+  (`adb install -r`; data and OBB stay), with a different key it stops before touching anything.
+- If the install fails after the uninstall (for example `INSTALL_FAILED_USER_RESTRICTED`), nothing is lost: run the same command again; with a complete backup it finishes the job (install if the game is missing, then restore the OBB and game files, replacing a half-restored copy).
+- A game you patched by hand earlier has no saved vanilla APK: pass your original with `--vanilla-apk "Icewind Dale_2.7.3.2.apk"` (checked against `games.json`) to upgrade it in place with the same `--keystore`.
+- After a fresh install, select *Options -> Data Folder* in the game again: the folder grant belonged to the old installation **(unverified)**.
+- Restoring `Android/data/<package>/files` through the adb shell may leave files owned by the shell user instead of the game **(unverified)**.
+
+If a step fails, the message says what to fix; the manual procedure below (sections 3-8) remains valid and uses the same files.
+
 ## 1. What this does
 
 You own an Enhanced Edition APK. `patch_apk.py` copies it, changes the game's native library so that it
@@ -37,7 +101,7 @@ Any other build is refused unless you pass `--allow-unverified` (at your own ris
 2. **Back up your saves first.** Where the games keep saves on Android **(unverified)**: most likely
    `Android/data/<package>/files` in shared storage (packages are in the table in the README). Copy that
    folder somewhere safe *before* uninstalling. On Android 11+ regular file managers and Termux cannot
-   read `Android/data`; use a file manager that supports it or a computer over USB.
+   read `Android/data`. Section 0's `eeex_install.py` copies it for you through Wireless-debugging `adb`; by hand, use a file manager that supports it or a computer over USB.
 3. **Keep your signing key.** It is created once at `~/.eeex/eeex.keystore` (+ `.pass`). Updating the
    patched game later requires the *same key*; if you lose it, you must uninstall again.
 4. **Play licensing.** The APKs contain Google Play billing/licensing code. On the one phone tested
@@ -93,13 +157,16 @@ and is **not** meant to be installed on its own; its releases carry no downloada
 > the game at start-up. Use a newer EEex-Android release.
 
 Download the files of the release for your phone's ABI (`arm64-v8a` for virtually every current phone) into
-the layout below and verify them. Replace `<tag>` by the release you chose:
+the layout below and verify them. `$TAG` is the release you chose (section 0 shows how to look it up):
 
 ```sh
-pkg install gh                         # optional downloader (unverified in Termux); a browser works as well
 mkdir -p ~/eeex ~/eeex-libs
-gh release download <tag> -R 4Luke4/EEex-Android -D ~/eeex-libs   # public repository: no login needed
-cd ~/eeex-libs && sha256sum -c SHA256SUMS    # every line must say OK
+cd ~/eeex-libs
+# TAG as in section 0 (newest stable release, else the newest release); plain curl needs no GitHub login
+for f in SHA256SUMS libEEex-arm64-v8a.so libInfinityLoader-arm64-v8a.so patch_apk.py games.json; do
+  curl -fsSLO "https://github.com/4Luke4/EEex-Android/releases/download/$TAG/$f"
+done
+sha256sum -c SHA256SUMS --ignore-missing    # every line must say OK
 mv patch_apk.py games.json ~/eeex/
 ```
 
@@ -150,7 +217,7 @@ Useful options: `--abis arm64-v8a` (patch only the ABIs your phone uses; other A
    "install unknown apps" for that file manager when asked.
 3. Start the game. Right now you should get the **vanilla** game; that means the patch is harmless.
 
-## 8. Check that EEex loaded (needs a computer with `adb`)
+## 8. Check that EEex loaded (`adb`)
 
 ```sh
 adb logcat -s EEex InfinityLoader
@@ -164,6 +231,9 @@ open an issue with the full log.
 If the game closes at start-up, capture `adb logcat -b all -d` right after the crash and look for
 `Fatal signal` and the `DEBUG` backtrace. With the Nix dev shell no global install is needed:
 `nix develop -c adb pair <ip>:<pairing-port>`, then `nix develop -c adb connect <ip>:<port>`.
+
+From Termux itself, `python eeex_install.py --verify-log` starts the game and prints the `EEex`/`InfinityLoader` log lines, and plain
+`adb logcat -s EEex InfinityLoader` works there after the pairing of section 0 **(unverified: both were only run from a host `adb`)**.
 
 ## 9. Installing mods
 
