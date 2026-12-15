@@ -8,8 +8,10 @@ nested `CLAUDE.md` of the directory you touch.
 
 1. **Never guess, speculate or hard-code.** Facts about the game come from inspecting it and are recorded
    with evidence in `docs/adr/`; unverified claims are marked *pending/unverified*.
-2. **Clean-room.** Never copy or paraphrase upstream EEex/InfinityLoader code or comments (no license).
-   Only Lua API *names, parameter lists and documented behaviour* are reproduced.
+2. **No copying; read the code for behaviour.** Never copy, translate or paraphrase upstream EEex/InfinityLoader code or
+   comments (no license). The Lua API *names and parameter lists* are reproduced, and the *behaviour* of a function you
+   reimplement must be taken from what upstream's **code** actually does (comments can lie): read it, specify it in
+   your own words (ADR + tests), then implement independently (CONTRIBUTING §1).
 3. **Preserve the public Lua API exactly** (e.g. `EEex_Area_GetVisible()`); `api/eeex_api.json` is the
    contract. Never rename a function or reorder parameters.
 4. **No game files in git or releases** (APK/AAB/OBB/keys). Read APKs in memory or work in the scratchpad.

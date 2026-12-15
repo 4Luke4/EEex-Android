@@ -112,8 +112,7 @@ class NativeFunctionRegistryTests(unittest.TestCase):
     """The names registered by src/lua_natives.cpp and the registry must agree, both ways.
 
     A native function that the registry does not list as `implemented` (or the reverse) would make
-    the coverage report lie. Natives are also restricted to functions whose behaviour upstream
-    documents (the `documented` flag): implementing an undocumented one would mean guessing.
+    the coverage report lie, and a native must be a public registry function.
     """
 
     SOURCE = Path(__file__).resolve().parent.parent.parent / "src" / "lua_natives.cpp"
@@ -132,12 +131,11 @@ class NativeFunctionRegistryTests(unittest.TestCase):
         # direction "every native is registered as implemented" is an invariant.
         self.assertEqual(natives - implemented, set())
 
-    def test_natives_are_documented_public_functions(self):
+    def test_natives_are_public_registry_functions(self):
         registry_data = json.loads(check_api.REGISTRY.read_text(encoding="utf-8"))
         by_name = {f["name"]: f for f in registry_data["functions"]}
         for name in self.native_names():
             self.assertIn(name, by_name)
-            self.assertTrue(by_name[name]["documented"], f"{name}: upstream does not document it")
             self.assertEqual(by_name[name]["visibility"], "public")
 
 

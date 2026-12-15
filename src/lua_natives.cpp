@@ -24,8 +24,9 @@ namespace {
 // since EEex's initialization". We take "EEex's initialization" to be the moment the module's
 // init function started (mark_initialized() is its first action). CLOCK_MONOTONIC is used so the
 // value never jumps backwards when the user changes the wall clock; it does not advance while the
-// device is suspended (CLOCK_BOOTTIME would). The documentation does not say which is meant, so
-// this is a recorded choice (ADR-0007), not a claim about upstream.
+// device is suspended (CLOCK_BOOTTIME would). Neither the documentation nor the callers we know of
+// (they only subtract two readings) fix the origin or the suspend behaviour, so this is a recorded
+// choice (ADR-0007), not a claim about upstream.
 
 constexpr std::int64_t kUnset = -1;
 std::atomic<std::int64_t> g_epoch_us{kUnset};

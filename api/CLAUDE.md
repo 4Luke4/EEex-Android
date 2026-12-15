@@ -5,4 +5,5 @@
   (`unimplemented` → `implemented` → `verified`). Re-running the extractor preserves statuses.
 - `verified` means checked on a device against a real mod. Never set it from reasoning alone.
 - Validate with `python3 tools/check_api.py`. Do not hand-edit other fields.
+- The registry holds names and parameters only; behaviour is established from upstream's code per CONTRIBUTING §1 (read it, specify it in your own words, implement independently).
 - Not covered yet: engine userdata types/fields, and x86-assembly hook helpers (see ROADMAP).

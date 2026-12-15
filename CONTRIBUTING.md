@@ -14,8 +14,15 @@ by their author. Therefore:
 - **Never copy, translate or paraphrase upstream code or comments** - not a helper, not a comment. Do not
   paste upstream code into issues, PRs or AI prompts.
 - What **is** allowed, and required for mod compatibility, is the **public interface**: Lua function
-  *names*, *parameter lists* and *documented behaviour*. `tools/extract_api.py` records exactly that
-  (and nothing else) into `api/eeex_api.json`.
+  *names* and *parameter lists* (`tools/extract_api.py` records exactly that, and nothing else, into
+  `api/eeex_api.json`) and the **behaviour** of each function.
+- **Behaviour comes from reading the upstream code, not from its comments or names** (maintainer rule,
+  2026-12-15: comments can lie, code does not). When you reimplement a public function, read what upstream
+  actually does (edge cases, return values, errors, side effects, ordering), write that down **in your own
+  words** as a specification (the ADR and the tests), and then write the implementation and its comments
+  yourself from that specification. Reading is required; copying, translating or paraphrasing the code or
+  its comments is still forbidden. Upstream stays outside this repository (a local checkout, never pasted
+  into issues, PRs or AI prompts).
 - Implementation comes from your own analysis of the game libraries, recorded with evidence in `docs/adr/`.
   **Never guess, speculate or hard-code**; mark unverified facts as pending.
 - Never commit game files (APK, AAB, OBB, game libraries) or signing keys. Hooks, CI and the release

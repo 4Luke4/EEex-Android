@@ -4,9 +4,10 @@
 // registers them as globals of the engine's Lua state. Pure logic: it knows nothing about the
 // engine's memory, so it is unit-tested on the host (tests/test_lua_natives.cpp).
 //
-// A function belongs here only when upstream EEex DOCUMENTS its behaviour (the registry flag
-// `documented` in api/eeex_api.json) and that behaviour needs no engine structure. Each entry's
-// contract below is reproduced from that documentation, never from upstream code.
+// A function belongs here only when its behaviour needs no engine structure. Its contract comes
+// from what upstream's code actually does (comments can lie), written down in our own words in the
+// ADR and the tests; the implementation is ours (CONTRIBUTING.md section 1). Never copy upstream
+// code.
 #pragma once
 
 #include <cstddef>
