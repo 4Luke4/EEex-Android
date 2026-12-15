@@ -1,6 +1,6 @@
 # ADR-0007: The Lua bridge - native EEex functions registered in the engine's own Lua state
 
-- **Status:** Accepted. Facts 1-3 are host tests against a real Lua 5.2.4; facts 4-8 were **run on one device** (Xiaomi 2107113SG, Android 14, arm64, PST:EE 3.2.2.0 patched with the test key, 2026-12-15). BG, BG2, IWD, SoD, other devices and the 32-bit ABIs were not run. Anything not covered is under *Pending*.
+- **Status:** Accepted. Facts 1-3 are host tests against a real Lua 5.2.4; facts 4-9 were **run on one device** (Xiaomi 2107113SG, Android 14, arm64, PST:EE 3.2.2.0 patched with the test key, 2026-12-15): facts 4-8 with the opt-in probe on (`debug.eeex.lua_probe=1`), fact 9 with it off (what users get). The phone was returned to the APK it had before (SHA-256 verified) and the logs are kept in `/home/drizzt/eeex-test/lua-bridge-2026-12-15/` (outside the repository). BG, BG2, IWD, SoD, other devices and the 32-bit ABIs were not run. Anything not covered is under *Pending*.
 - **Date:** 2026-12-15
 - **Deciders:** project maintainer
 - **Relates to:** [ADR-0005](0005-lua-state-probe.md) (when the state is created); InfinityLoader-Android [ADR-0008](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0008-engine-embedded-lua.md) (Lua 5.2.4 and its exported API) and [ADR-0010](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0010-lua-number-types-and-hook-collision.md) (number types, hook collision); ROADMAP Milestone 2 items 7-8.
@@ -31,6 +31,7 @@ Mods call EEex through Lua globals such as `EEex_Utility_GetMicroseconds()`. The
 | 6 | The Lua stack height is 0 before and after the probe's chunk at every point (the bridge left nothing behind); the state pointer logged at `bootstrapLua()` and after `LuaInit()` is the same, `0xb40000755b9b9e00`. | probe lines `stack height 0 before, 0 after`; `LuaInit() returned; g_lua = 0xb40000755b9b9e00` |
 | 7 | The game kept running after the 150th frame (the process was alive, no entry in the crash log buffer). The probe subscribes to the shared hook (the loader would have refused a second hook on `bootstrapLua`): `lua probe installed (bootstrapLua subscription, hooks 10, 11)`, bridge hook 12. | `pidof com.beamdog.pstee`, `adb logcat -b crash`, startup log |
 | 8 | PST 3.2.2.0 keeps its own dialog.tlk override: `dialog.tlk override: engine implements it natively; not hooking`, so the tweak status in `eeex_init` is unchanged. | startup log |
+| 9 | **Default configuration (probe off):** `Lua bridge installed (hook 10, 0 subscriber(s))`, then `Lua bridge: registered 1 native function(s) in the engine's Lua state 0xb4000075487c6300`; the process stayed alive and a screenshot after ~25 s shows the game rendering PST's intro movie. The main menu was **not** reached/observed in this run, and the function was not called from Lua in this configuration (only the probe calls it, fact 5). | startup log and `screencap`, same phone |
 
 ## Pending
 
