@@ -3,7 +3,7 @@
 - **Status:** Accepted. Facts 1-3 are host tests against a real Lua 5.2.4; facts 4-9 were **run on one device** (Xiaomi 2107113SG, Android 14, arm64, PST:EE 3.2.2.0 patched with the test key, 2026-12-15): facts 4-8 with the opt-in probe on (`debug.eeex.lua_probe=1`), fact 9 with it off (what users get). The phone was returned to the APK it had before (SHA-256 verified) and the logs are kept in `/home/drizzt/eeex-test/lua-bridge-2026-12-15/` (outside the repository). BG, BG2, IWD, SoD, other devices and the 32-bit ABIs were not run. Anything not covered is under *Pending*.
 - **Date:** 2026-12-15
 - **Deciders:** project maintainer
-- **Relates to:** [ADR-0005](0005-lua-state-probe.md) (when the state is created); InfinityLoader-Android [ADR-0008](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0008-engine-embedded-lua.md) (Lua 5.2.4 and its exported API) and [ADR-0010](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0010-lua-number-types-and-hook-collision.md) (number types, hook collision); ROADMAP Milestone 2 items 7-8.
+- **Relates to:** [ADR-0005](0005-lua-state-probe.md) (when the state is created); InfinityLoader-Android [ADR-0008](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0008-engine-embedded-lua.md) (Lua 5.2.4 and its exported API) and [ADR-0010](https://github.com/4Luke4/InfinityLoader-Android/blob/main/docs/adr/0010-lua-number-types-and-hook-collision.md) (number types, hook collision); ROADMAP Milestone 2 items 7-8. ADR-0010 lives in the loader repository: merge InfinityLoader-Android#21 first or the links to it do not resolve yet.
 
 ## Context
 
