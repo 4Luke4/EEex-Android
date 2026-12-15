@@ -27,6 +27,7 @@ nested `CLAUDE.md` of the directory you touch.
 | `src/`, `include/` | native module, loader ABI | [src/CLAUDE.md](src/CLAUDE.md) |
 | `tests/` | host unit tests for engine-independent logic | [tests/CLAUDE.md](tests/CLAUDE.md) |
 | `api/` | Lua API registry | [api/CLAUDE.md](api/CLAUDE.md) |
+| `lua/` | the EEex Lua functions written in Lua (embedded in the library) | [lua/CLAUDE.md](lua/CLAUDE.md) |
 | `tools/` | patcher, API/release/lint tooling, tests | [tools/CLAUDE.md](tools/CLAUDE.md) |
 | `docs/` | patching guide, ADRs | [docs/CLAUDE.md](docs/CLAUDE.md) |
 | `.github/` | workflows, Dependabot | [.github/CLAUDE.md](.github/CLAUDE.md) |
