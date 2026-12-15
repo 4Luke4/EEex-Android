@@ -12,7 +12,12 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ### Added
 
+- **tools:** `eeex_install.py` automates the whole patching procedure inside Termux: wireless-debugging `adb pair`/`connect`, extraction of the installed APK, SHA-256-verified backup of the vanilla APK, OBB and game files on the device, patch, sign, typed-confirmation uninstall, install and restore; it resumes after a failed install or restore, upgrades in place when the installed game carries the same signing key (`--vanilla-apk` for games patched by hand), downloads the libraries over HTTPS against `SHA256SUMS` (`--tag TAG|latest`), and ships with every release together with `VERSION`; `patch_apk.py` prints its manual next-steps hint only when run standalone. Verified on one phone (a fresh install of PST:EE 3.2.2.0); not yet run inside Termux itself nor the in-place upgrade ([ADR-0006](docs/adr/0006-termux-automated-install.md))
 - **diag:** opt-in Lua state probe (`debug.eeex.lua_probe=1`): logs when the engine creates its Lua state relative to the loader and which standard libraries exist (at three points: after `bootstrapLua()`, after `LuaInit()`, after the 150th frame); a second property `debug.eeex.cucumber_root` sets `CUCUMBER_TEST_ROOT` for the engine's test mode; confirmed on IWD 2.7.3.2 and PST 3.2.2.0 on one tablet ([ADR-0005](docs/adr/0005-lua-state-probe.md))
+
+### Security
+
+- **ci:** every GitHub Action is pinned to a full commit SHA (CodeQL `actions/unpinned-tag`); Dependabot keeps the pins current
 
 ## [0.1.0-alpha.4] - 2026-12-14
 
