@@ -167,6 +167,26 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual((tmp / "eeex.conf").read_text(encoding="utf-8"), "input_mode = touch\n")
 
+    @unittest.skipUnless(HAVE_APKSIGNER, "needs apksigner and keytool (nix dev shell)")
+    def test_manual_next_steps_hint_is_printed_only_when_asked(self):
+        import contextlib
+        import io
+
+        for silenced, expected in ((False, True), (True, False)):
+            with tempfile.TemporaryDirectory() as tmp_name:
+                tmp = Path(tmp_name)
+                apk, libs = self.make_inputs(tmp)
+                ns = pa.build_parser().parse_args(
+                    ["--apk", str(apk), "--libs", str(libs), "--out", str(tmp / "o.apk"), "--abis", "x86_64",
+                     "--allow-unverified", "--keystore", str(tmp / "ks" / "k.keystore"), "--min-sdk-version", "21"]
+                )  # fmt: skip
+                if silenced:
+                    ns.print_next_steps = False  # what eeex_install.py does: it performs those steps itself
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(pa.patch(ns), 0)
+                self.assertEqual("Next: uninstall the ORIGINAL app" in out.getvalue(), expected)
+
     def test_patch_without_signing(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)

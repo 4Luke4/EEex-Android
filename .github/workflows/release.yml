@@ -197,9 +197,11 @@ jobs:
             cp "build/android/$abi/libEEex.so" "dist/libEEex-$abi.so"
             cp "loader-src/build/android/$abi/libInfinityLoader.so" "dist/libInfinityLoader-$abi.so"
           done
-          # The patcher, its game manifest and the loader are shipped next to libEEex-<abi>.so,
-          # so a user needs exactly one download (see docs/PATCHING.md).
-          cp tools/patch_apk.py tools/games.json dist/
+          # The installer, patcher, game manifest and VERSION (the installer derives its release tag from
+          # it) are shipped next to the libraries, so a user needs exactly one release (see docs/PATCHING.md).
+          # eeex_install.py derives its download tag as v<VERSION> from the shipped VERSION file; the tag
+          # created below is v<VERSION> read from that same file (steps.meta), so the two agree by construction.
+          cp tools/patch_apk.py tools/eeex_install.py tools/games.json VERSION dist/
           (cd dist && sha256sum ./* > SHA256SUMS)
           ls -l dist
           # Independent second guard against shipping game files.
