@@ -139,5 +139,57 @@ class NativeFunctionRegistryTests(unittest.TestCase):
             self.assertEqual(by_name[name]["visibility"], "public")
 
 
+class LuaSourceRegistryTests(unittest.TestCase):
+    """The globals defined by lua/*.lua and the registry must agree, in both directions.
+
+    The parameter names are part of the contract (mods may be read against them), so a `function`
+    definition's parameter list must equal the registry's. An alias assignment must name the
+    registry's `alias_of` target.
+    """
+
+    LUA_DIR = Path(__file__).resolve().parent.parent.parent / "lua"
+    FUNCTION = re.compile(r"^function ([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)\)", re.M)
+    ALIAS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z_][A-Za-z0-9_]*)\s*$", re.M)
+
+    def setUp(self):
+        registry_data = json.loads(check_api.REGISTRY.read_text(encoding="utf-8"))
+        self.by_name = {f["name"]: f for f in registry_data["functions"]}
+        self.functions = {}  # name -> params, from `function NAME(params)` at column 0
+        self.aliases = {}  # name -> target, from `NAME = TARGET` at column 0
+        for path in sorted(self.LUA_DIR.glob("*.lua")):
+            text = path.read_text(encoding="utf-8")
+            for name, params in self.FUNCTION.findall(text):
+                self.assertNotIn(name, self.functions, f"{name} defined twice")
+                self.functions[name] = [p.strip() for p in params.split(",") if p.strip()]
+            for name, target in self.ALIAS.findall(text):
+                self.aliases[name] = target
+
+    def test_found_something(self):
+        self.assertTrue(self.functions and self.aliases, "no definitions found: the Lua style changed")
+
+    def test_every_defined_name_is_an_implemented_registry_function(self):
+        for name in [*self.functions, *self.aliases]:
+            self.assertIn(name, self.by_name, f"{name} is defined but not in the registry")
+            self.assertNotEqual(self.by_name[name]["status"], "unimplemented", f"{name} is defined but unimplemented")
+
+    def test_parameter_names_match_the_registry(self):
+        for name, params in self.functions.items():
+            self.assertEqual(params, self.by_name[name]["params"], f"{name}: parameter list differs from the registry")
+
+    def test_aliases_point_to_the_registry_target(self):
+        for name, target in self.aliases.items():
+            entry = self.by_name[name]
+            self.assertEqual(entry["source"], "alias", f"{name} is not an alias in the registry")
+            self.assertEqual(entry["alias_of"], target)
+            self.assertIn(target, self.functions, f"{name}: target {target} is not defined in lua/")
+
+    def test_every_implemented_name_has_an_implementation(self):
+        natives = NativeFunctionRegistryTests().native_names()
+        defined = {*self.functions, *self.aliases, *natives}
+        for name, entry in self.by_name.items():
+            if entry["status"] != "unimplemented":
+                self.assertIn(name, defined, f"{name} is marked {entry['status']} but nothing defines it")
+
+
 if __name__ == "__main__":
     unittest.main()

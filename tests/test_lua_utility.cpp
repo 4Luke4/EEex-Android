@@ -52,16 +52,38 @@ lua_State* new_engine_like_state() {
     return L;
 }
 
-void test_embedded_chunks_run() {
+void test_embedded_chunks_run_and_satisfy_the_spec() {
     lua_State* L = new_engine_like_state();
     const Api api = real_api();
     CHECK(eeex::lua::register_natives(api, L).ok);
+
     CHECK(eeex::lua::kEmbeddedChunkCount >= 1);
+    CHECK(std::strcmp(eeex::lua::kEmbeddedChunks[0].name, "EEex_Utility.lua") == 0 ||
+          eeex::lua::kEmbeddedChunkCount > 1);
     const int top = lua_gettop(L);
     const auto run = eeex::lua::run_embedded_chunks(api, L);
+    if (!run.ok) {
+        std::fprintf(stderr, "chunk %s failed (status %d): %s\n", run.failed ? run.failed : "?",
+                     run.status, run.message);
+    }
     CHECK(run.ok);
     CHECK(run.executed == eeex::lua::kEmbeddedChunkCount);
     CHECK(run.stack_restored && lua_gettop(L) == top);
+
+    // The spec: loaded from the source tree, run in the same state.
+    CHECK(luaL_loadfile(L, EEEX_LUA_SPEC) == 0);
+    if (lua_gettop(L) == top + 1 && lua_pcall(L, 0, 1, 0) == 0) {
+        const char* failures = lua_tostring(L, -1);
+        CHECK(failures != nullptr);
+        if (failures != nullptr && failures[0] != '\0') {
+            std::fprintf(stderr, "Lua spec failures:\n%s\n", failures);
+        }
+        CHECK(failures != nullptr && failures[0] == '\0');
+    } else {
+        std::fprintf(stderr, "cannot run the spec: %s\n", lua_tostring(L, -1));
+        CHECK(false);
+    }
+    lua_settop(L, top);
     lua_close(L);
 }
 
@@ -95,7 +117,7 @@ void test_no_stray_globals() {
     CHECK(eeex::lua::run_embedded_chunks(api, L).ok);
     int after_all = 0, after_eeex = 0;
     count_globals(L, &after_all, &after_eeex);
-    CHECK(after_eeex >= 1);  // at least the native EEex_Utility_GetMicroseconds
+    CHECK(after_eeex > 0);
     CHECK(after_all - before_all == after_eeex);  // every added global is an EEex_ name
     lua_close(L);
 }
@@ -167,7 +189,7 @@ void test_refuses_unusable_input() {
 }  // namespace
 
 int main() {
-    test_embedded_chunks_run();
+    test_embedded_chunks_run_and_satisfy_the_spec();
     test_no_stray_globals();
     test_chunks_run_in_order_and_share_the_state();
     test_a_failing_chunk_stops_the_run_and_is_named();

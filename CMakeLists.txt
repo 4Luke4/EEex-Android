@@ -70,6 +70,7 @@ if(EEEX_BUILD_TESTS)
     target_include_directories(test_lua_utility PRIVATE "${EEEX_LUA_INCLUDE}")
     target_link_libraries(test_lua_utility PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
     target_compile_options(test_lua_utility PRIVATE -Wall -Wextra -Werror)
+    target_compile_definitions(test_lua_utility PRIVATE EEEX_LUA_SPEC="${CMAKE_CURRENT_SOURCE_DIR}/tests/lua/utility_spec.lua")
     add_test(NAME lua_utility COMMAND test_lua_utility)
     set_tests_properties(lua_natives lua_utility PROPERTIES TIMEOUT 60)  # a hung Lua loop must fail fast
 endif()
