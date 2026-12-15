@@ -7,7 +7,7 @@
 -- into libEEex.so and run, and running these empty bodies would overwrite the real functions.
 -- Add an entry here whenever a function is added to `kNatives`.
 
----Returns the number of microseconds that have elapsed since EEex's initialization (the start of
----the module's init function), measured with a monotonic clock.
+--- Returns the number of microseconds that have elapsed since EEex's initialization (the start of
+--- the module's init function), measured with a monotonic clock.
 ---@return integer microseconds
 function EEex_Utility_GetMicroseconds() end

@@ -226,6 +226,7 @@ class LuaCatsStyleTests(unittest.TestCase):
                 block = self.comment_block_above(lines, index)
                 checked += 1
                 self.assertTrue(block and not block[0].startswith("---@"), f"{name}: needs a `---` description first")
+                self.assertTrue(block[0].startswith("--- "), f"{name}: description lines are written `--- Text`")
                 documented = [m.group(1) for b in block if (m := re.match(r"---@param (\S+?)\??\s+\S", b))]
                 self.assertEqual(documented, params, f"{name}: ---@param lines must match the parameters in order")
                 if name not in self.NO_RETURN:
@@ -240,6 +241,7 @@ class LuaCatsStyleTests(unittest.TestCase):
                 if alias.match(line):
                     block = self.comment_block_above(lines, index)
                     self.assertTrue(block and not block[0].startswith("---@"), f"{line}: needs a `---` description")
+                    self.assertTrue(block[0].startswith("--- "), f"{line}: description lines are written `--- Text`")
 
     def test_native_functions_are_declared_for_the_language_server(self):
         """lua/meta/EEex_Natives.lua declares every native (`---@meta`), with the registry's parameters."""
