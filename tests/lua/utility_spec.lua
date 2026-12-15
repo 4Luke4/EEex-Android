@@ -318,7 +318,7 @@ do
 end
 
 ----------------------------------------------------------------------------------------------
--- DeepCopy (the real function is native; only plain-data use is specified, see the ADR)
+-- DeepCopy (specified from upstream's native EEex.DeepCopy; see docs/adr/0008)
 ----------------------------------------------------------------------------------------------
 do
 	local inner = { 1, 2, { 3 } }
@@ -331,26 +331,44 @@ do
 	check(source.list[3][1] == 3 and source.nested.deeper.value == 42, "changing the copy does not change the original")
 
 	check(EEex_Utility_DeepCopy(5) == 5 and EEex_Utility_DeepCopy("s") == "s" and EEex_Utility_DeepCopy(true) == true, "DeepCopy returns non-table values as they are")
-	check(EEex_Utility_DeepCopy(nil) == nil, "DeepCopy(nil) is nil")
+	check(EEex_Utility_DeepCopy(nil) == nil and EEex_Utility_DeepCopy() == nil, "DeepCopy(nil) and DeepCopy() are nil")
 	local f = function() end
 	check(EEex_Utility_DeepCopy({ f = f }).f == f, "DeepCopy shares functions")
+	check(EEex_Utility_DeepCopy(f) == f, "DeepCopy of a function is that function")
 	local empty = EEex_Utility_DeepCopy({})
 	check(type(empty) == "table" and next(empty) == nil, "DeepCopy of an empty table is an empty table")
 
+	-- A table reached by two routes is copied once PER ROUTE: the copy does not share it.
 	local shared = { 1 }
 	local twice = EEex_Utility_DeepCopy({ a = shared, b = shared })
-	check(twice.a == twice.b and twice.a ~= shared, "DeepCopy copies a table reached twice once (shared structure is kept)")
+	check(twice.a ~= twice.b and twice.a ~= shared and twice.b ~= shared, "DeepCopy copies a table once per route (shared structure is not preserved)")
+	check(twice.a[1] == 1 and twice.b[1] == 1, "...and each copy has the contents")
+
+	-- A table that contains itself cannot be copied: a clear error instead of never finishing.
 	local cyclic = { name = "loop" }
 	cyclic.self = cyclic
-	local cyclicCopy = EEex_Utility_DeepCopy(cyclic)
-	check(cyclicCopy.self == cyclicCopy and cyclicCopy ~= cyclic, "DeepCopy handles cycles")
+	local ok, err = pcall(EEex_Utility_DeepCopy, cyclic)
+	check(not ok and tostring(err):find("cycle", 1, true) ~= nil, "DeepCopy raises an error for a table that contains itself")
+	local indirect = { child = {} }
+	indirect.child.parent = indirect
+	check(not pcall(EEex_Utility_DeepCopy, indirect), "DeepCopy raises an error for an indirect cycle")
+	-- the error must not leave the walk in a state that breaks the next call
+	check(EEex_Utility_DeepCopy({ 1 })[1] == 1, "DeepCopy works again after the error")
+	-- a repeated (not cyclic) table inside the walk is fine even when its first copy has finished
+	local diamond = { 1 }
+	check(EEex_Utility_DeepCopy({ { diamond }, { diamond } })[2][1][1] == 1, "DeepCopy accepts a diamond (the same table under two parents)")
 
+	-- keys are not copied; the walk is raw and the copy has no metatable
 	local key = {}
-	local keyCopy = EEex_Utility_DeepCopy({ [key] = 1 })
-	check(keyCopy[key] == 1, "DeepCopy does not copy keys")
-	check(getmetatable(EEex_Utility_DeepCopy(setmetatable({}, { __index = {} }))) == nil, "DeepCopy: the copy has no metatable")
-	local mixed = EEex_Utility_DeepCopy({ [1] = "a", [3] = "c", x = "y" })
-	check(mixed[1] == "a" and mixed[2] == nil and mixed[3] == "c" and mixed.x == "y", "DeepCopy keeps sparse arrays and string keys")
+	local keyCopy = EEex_Utility_DeepCopy({ [key] = { 1 } })
+	check(keyCopy[key] ~= nil and keyCopy[key][1] == 1, "DeepCopy does not copy keys (a table key is the same table)")
+	local meta = setmetatable({ own = 1 }, { __index = { inherited = 2 }, __pairs = function() error("not used") end })
+	local metaCopy = EEex_Utility_DeepCopy(meta)
+	check(getmetatable(metaCopy) == nil and metaCopy.own == 1 and metaCopy.inherited == nil, "DeepCopy ignores metamethods and the copy has no metatable")
+	local nestedMeta = EEex_Utility_DeepCopy({ child = setmetatable({ x = 1 }, { __index = { y = 2 } }) })
+	check(getmetatable(nestedMeta.child) == nil and nestedMeta.child.x == 1 and nestedMeta.child.y == nil, "...also for nested tables")
+	local mixed = EEex_Utility_DeepCopy({ [1] = "a", [3] = "c", x = "y", [2.5] = true })
+	check(mixed[1] == "a" and mixed[2] == nil and mixed[3] == "c" and mixed.x == "y" and mixed[2.5] == true, "DeepCopy keeps sparse arrays, string keys and float keys")
 end
 
 ----------------------------------------------------------------------------------------------

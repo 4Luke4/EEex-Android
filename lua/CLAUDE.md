@@ -10,5 +10,7 @@
 - Lua 5.2 only, and only the engine's libraries: `_G`, `table`, `string`, `bit32`, `math`, `debug` (no `io`, `os`, `coroutine`,
   `package`, `require`). Text chunks only (binary chunks are refused).
 - Behaviour comes from what upstream's **code** does (CONTRIBUTING §1): specify it in `tests/lua/*_spec.lua` in your own
-  words, implement from that, then run `tools/lua/diff_utility.lua` against an upstream checkout. Never copy or paraphrase
+  words, implement from that, then run `tools/lua/diff_utility.lua` against an upstream checkout (Lua oracles) or
+  `tools/lua/diff_deepcopy.sh` (native oracles: the native parts of EEex are C++ in the InfinityLoader repository,
+  `EEex-Core-Shared-Files/` and `InfinityLoaderDLL/`). Never copy or paraphrase
   upstream code or comments.

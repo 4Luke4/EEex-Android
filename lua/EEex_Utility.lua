@@ -262,28 +262,33 @@ end
 -- Copying --
 -------------
 
--- (t) -> a deep copy of t: every table reachable through values is copied, anything else (numbers,
--- strings, booleans, functions, userdata) is shared. A table reached twice is copied once, so shared
--- structure and cycles are preserved. Keys are not copied, and the copy has no metatable.
+-- (t) -> a deep copy of t. Every table reachable through VALUES is copied into a new table, and
+-- anything else (numbers, strings, booleans, functions, userdata, a non-table `t`) is returned as it
+-- is. The copy has no metatable, the keys are NOT copied (a table used as a key is the very same
+-- table), and the walk ignores metamethods (raw access only).
+-- A table that is reachable more than once is copied once PER ROUTE, so the copy of a shared
+-- sub-table is not shared. A table that contains itself cannot be copied: where the native upstream
+-- implementation would never finish, this one raises an error.
 --
--- THE REAL EEEX FUNCTION IS NATIVE AND ITS SOURCE IS NOT AVAILABLE: only how it is called is known
--- (plain data tables), so the handling of metatables, table keys and non-table arguments is NOT
--- verified against it (ADR-0008, "Pending").
+-- All of this follows the native `EEex.DeepCopy` of upstream EEex (EEex.cpp, DeepCopyIndex), which was
+-- read and compared with a compiled copy (docs/adr/0008-lua-utility-iterators.md). Only the depth
+-- differs: this version recurses, so a nesting of more than about 100,000 levels fails with Lua's
+-- "stack overflow" error where the native one keeps going.
 function EEex_Utility_DeepCopy(t)
-	local copies = {}
+	local onPath = {} -- the tables currently being copied, from the root down to the current one
 	local function copy(value)
 		if type(value) ~= "table" then
 			return value
 		end
-		local done = copies[value]
-		if done ~= nil then
-			return done
+		if onPath[value] then
+			error("EEex_Utility_DeepCopy: the table contains itself (a cycle cannot be copied)", 0)
 		end
+		onPath[value] = true
 		local result = {}
-		copies[value] = result
 		for k, v in next, value do
 			result[k] = copy(v)
 		end
+		onPath[value] = nil
 		return result
 	end
 	return copy(t)
