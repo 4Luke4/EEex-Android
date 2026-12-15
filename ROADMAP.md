@@ -53,9 +53,13 @@ to replace strings without touching game data.
 9. ❓ Engine userdata types/fields exposed to Lua (e.g. sprite members, the type aliases in upstream's
    `EEex_Alias.lua`): needs structure layouts derived from the game libraries; not covered by the
    registry yet.
-10. ❓ The 88 `called-only` registry names (e.g. `EEex_Malloc`, `EEex_BAnd`) are defined outside upstream's
-    Lua; their parameters and semantics must come from documentation or observed behaviour, and mods may
-    call native functions that upstream Lua never calls (the list is a lower bound).
+10. ❓ The 88 `called-only` registry names (e.g. `EEex_Malloc`, `EEex_BAnd`) are natives defined outside upstream's
+    Lua: their code is in the InfinityLoader repository (`InfinityLoaderDLL/source/InfinityLoaderDLL/infinity_loader_dll.cpp`,
+    registered with the prefix `EEex_`), so their behaviour can be read (CONTRIBUTING §1) and specified. Mods may
+    also call natives that upstream Lua never calls (the list is a lower bound). Many are Windows memory and JIT
+    primitives that need an Android design first: Lua 5.2 numbers are doubles, and a heap pointer on this platform can
+    carry a tag in its top byte (the engine's Lua state logged in ADR-0007 is `0xb40000755b9b9e00`), which a double
+    cannot hold exactly. The engine-independent ones (bit operations, string and table helpers) can be done now.
 11. ❓ **Assembly-level hooks.** Upstream `EEex_HookBeforeCall` & co. take x86 assembly. That cannot run
     on ARM. Decide, with mod authors, on an architecture-neutral replacement and document which
     mods are affected.

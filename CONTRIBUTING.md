@@ -23,6 +23,10 @@ by their author. Therefore:
   yourself from that specification. Reading is required; copying, translating or paraphrasing the code or
   its comments is still forbidden. Upstream stays outside this repository (a local checkout, never pasted
   into issues, PRs or AI prompts).
+- **Where the code is.** The EEex Lua files are in the EEex repository. The **native** side (the C++ behind the
+  `EEex.*` functions, and behind the `EEex_*` functions that upstream Lua only calls, the registry's `called-only`
+  names) is in the **InfinityLoader** repository: `EEex-Core-Shared-Files/` (EEex.dll) and `InfinityLoaderDLL/`
+  (`exposeToLua(L, prefixed("Name"), ...)` with the prefix `EEex_`). Read those for the behaviour of a native.
 - Implementation comes from your own analysis of the game libraries, recorded with evidence in `docs/adr/`.
   **Never guess, speculate or hard-code**; mark unverified facts as pending.
 - Never commit game files (APK, AAB, OBB, game libraries) or signing keys. Hooks, CI and the release
