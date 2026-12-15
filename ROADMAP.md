@@ -60,6 +60,9 @@ to replace strings without touching game data.
     primitives that need an Android design first: Lua 5.2 numbers are doubles, and a heap pointer on this platform can
     carry a tag in its top byte (the engine's Lua state logged in ADR-0007 is `0xb40000755b9b9e00`), which a double
     cannot hold exactly. The engine-independent ones (bit operations, string and table helpers) can be done now.
+    Inventory and open questions (extend the registry to the native `EEex.*` module and the script keywords? provide
+    an `EEex` global table?): [ADR-0009](docs/adr/0009-native-surface-inventory.md), reproducible with
+    `tools/native_surface.py`.
 11. ❓ **Assembly-level hooks.** Upstream `EEex_HookBeforeCall` & co. take x86 assembly. That cannot run
     on ARM. Decide, with mod authors, on an architecture-neutral replacement and document which
     mods are affected.
