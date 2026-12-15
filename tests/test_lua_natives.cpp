@@ -35,6 +35,7 @@ Api real_api() {
     api.pushcclosure = &lua_pushcclosure;
     api.setglobal = &lua_setglobal;
     api.pushnumber = &lua_pushnumber;
+    api.loadbufferx = &luaL_loadbufferx;
     api.pcallk = &lua_pcallk;
     api.tolstring = &lua_tolstring;
     api.gettop = &lua_gettop;

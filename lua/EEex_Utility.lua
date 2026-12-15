@@ -1,0 +1,20 @@
+-- SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
+--
+-- EEex_Utility.lua - the iterator helpers of the EEex Lua API, plus EEex_Utility_DeepCopy.
+--
+-- This file is compiled into libEEex.so and run in the engine's own Lua 5.2 state right after the
+-- state is created (src/lua_bridge.* / lua_hooks.cpp). Every name below is part of the public
+-- contract in api/eeex_api.json: the names and the parameter lists must never change.
+--
+-- The behaviour of each function is specified in docs/adr/0008-lua-utility-iterators.md and pinned
+-- by tests/test_lua_utility.cpp; this implementation is written from that specification.
+--
+-- THE ITERATOR PROTOCOL USED THROUGHOUT
+--   An "iterator" is a function that returns the next element's value(s) on each call. It is
+--   finished when its FIRST returned value is nil (false does not end it). One element may be
+--   several values; those are carried around as a table and handed on with table.unpack, so
+--   trailing nils of an element are lost. These iterators therefore also work in a generic `for`.
+--
+-- Only globals named in the registry are defined here; everything else is local.
+
+-- (The functions are added in the next commit; this file only proves the embedding works.)

@@ -36,7 +36,12 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 configure_file(cmake/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h" @ONLY)
 
 # ---- Engine-independent logic (host + Android) ------------------------------------
-add_library(eeex_core STATIC src/tlk_paths.cpp src/input_mode.cpp src/lua_natives.cpp)
+# The Lua sources (lua/*.lua) are embedded into the library as byte arrays.
+include(cmake/embed_lua.cmake)
+eeex_embed_lua("${CMAKE_CURRENT_SOURCE_DIR}/lua" "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
+
+add_library(eeex_core STATIC src/tlk_paths.cpp src/input_mode.cpp src/lua_natives.cpp
+            src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 target_include_directories(eeex_core PUBLIC src)
 target_compile_options(eeex_core PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
 
@@ -61,6 +66,12 @@ if(EEEX_BUILD_TESTS)
     target_link_libraries(test_lua_natives PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
     target_compile_options(test_lua_natives PRIVATE -Wall -Wextra -Werror)
     add_test(NAME lua_natives COMMAND test_lua_natives)
+    add_executable(test_lua_utility tests/test_lua_utility.cpp)
+    target_include_directories(test_lua_utility PRIVATE "${EEEX_LUA_INCLUDE}")
+    target_link_libraries(test_lua_utility PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
+    target_compile_options(test_lua_utility PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME lua_utility COMMAND test_lua_utility)
+    set_tests_properties(lua_natives lua_utility PROPERTIES TIMEOUT 60)  # a hung Lua loop must fail fast
 endif()
 
 if(NOT ANDROID)

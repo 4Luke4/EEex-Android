@@ -21,6 +21,7 @@
 
 #include <cstddef>
 
+#include "lua_chunks.h"
 #include "lua_natives.h"
 
 namespace eeex::luahooks {
@@ -76,6 +77,19 @@ void bootstrap_lua_replacement() {
             result.status, result.count, result.stack_restored ? "restored" : "NOT restored",
             result.message);
     }
+    // The natives exist; now run the embedded Lua sources (EEex_Utility.lua, ...), which may call
+    // them. A failing chunk is logged with its name and Lua's message; the game goes on.
+    const lua::RunResult chunks = lua::run_embedded_chunks(g_api, L);
+    if (chunks.ok) {
+        __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: ran %zu embedded Lua chunk(s)",
+                            chunks.executed);
+    } else {
+        __android_log_print(
+            ANDROID_LOG_ERROR, kTag,
+            "Lua bridge: embedded chunk %s failed after %zu chunk(s) (status %d, stack %s): %s",
+            chunks.failed != nullptr ? chunks.failed : "(none)", chunks.executed, chunks.status,
+            chunks.stack_restored ? "restored" : "NOT restored", chunks.message);
+    }
     for (std::size_t i = 0; i < g_subscriber_count; ++i) {
         if (g_subscribers[i].after != nullptr) g_subscribers[i].after(L);
     }
@@ -117,12 +131,13 @@ InstallResult install(const il_host_info* host) noexcept {
     Wanted pushcclosure{"lua_pushcclosure", nullptr, 0};
     Wanted setglobal{"lua_setglobal", nullptr, 0};
     Wanted pushnumber{"lua_pushnumber", nullptr, 0};
+    Wanted loadbufferx{"luaL_loadbufferx", nullptr, 0};
     Wanted pcallk{"lua_pcallk", nullptr, 0};
     Wanted tolstring{"lua_tolstring", nullptr, 0};
     Wanted gettop{"lua_gettop", nullptr, 0};
     Wanted settop{"lua_settop", nullptr, 0};
-    Wanted* all[] = {&bootstrap, &state,     &pushcclosure, &setglobal, &pushnumber,
-                     &pcallk,    &tolstring, &gettop,       &settop};
+    Wanted* all[] = {&bootstrap,   &state,  &pushcclosure, &setglobal, &pushnumber,
+                     &loadbufferx, &pcallk, &tolstring,    &gettop,    &settop};
     for (Wanted* w : all) {
         const int32_t rc = api->resolve_symbol(kEngineLib, w->name, &w->address, &w->size);
         if (rc != 0) {
@@ -137,6 +152,7 @@ InstallResult install(const il_host_info* host) noexcept {
     g_api.pushcclosure = reinterpret_cast<decltype(g_api.pushcclosure)>(pushcclosure.address);
     g_api.setglobal = reinterpret_cast<decltype(g_api.setglobal)>(setglobal.address);
     g_api.pushnumber = reinterpret_cast<decltype(g_api.pushnumber)>(pushnumber.address);
+    g_api.loadbufferx = reinterpret_cast<decltype(g_api.loadbufferx)>(loadbufferx.address);
     g_api.pcallk = reinterpret_cast<decltype(g_api.pcallk)>(pcallk.address);
     g_api.tolstring = reinterpret_cast<decltype(g_api.tolstring)>(tolstring.address);
     g_api.gettop = reinterpret_cast<decltype(g_api.gettop)>(gettop.address);
