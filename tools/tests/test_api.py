@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -105,6 +106,37 @@ class CommittedRegistryTests(unittest.TestCase):
         names = [f["name"] for f in data["functions"]]
         self.assertEqual(names, sorted(names))
         self.assertEqual(copy.deepcopy(data), data)
+
+
+class NativeFunctionRegistryTests(unittest.TestCase):
+    """The names registered by src/lua_natives.cpp and the registry must agree, both ways.
+
+    A native function that the registry does not list as `implemented` (or the reverse) would make
+    the coverage report lie, and a native must be a public registry function.
+    """
+
+    SOURCE = Path(__file__).resolve().parent.parent.parent / "src" / "lua_natives.cpp"
+
+    def native_names(self):
+        text = self.SOURCE.read_text(encoding="utf-8")
+        table = text.split("constexpr Native kNatives[] = {", 1)[1].split("};", 1)[0]
+        return set(re.findall(r'\{"([A-Za-z_][A-Za-z0-9_]*)",', table))
+
+    def test_natives_and_registry_agree(self):
+        registry_data = json.loads(check_api.REGISTRY.read_text(encoding="utf-8"))
+        implemented = {f["name"] for f in registry_data["functions"] if f["status"] != "unimplemented"}
+        natives = self.native_names()
+        self.assertTrue(natives, "no natives found: the table syntax in lua_natives.cpp changed")
+        # Natives are not the only way to implement a function (Lua sources will be), so only the
+        # direction "every native is registered as implemented" is an invariant.
+        self.assertEqual(natives - implemented, set())
+
+    def test_natives_are_public_registry_functions(self):
+        registry_data = json.loads(check_api.REGISTRY.read_text(encoding="utf-8"))
+        by_name = {f["name"]: f for f in registry_data["functions"]}
+        for name in self.native_names():
+            self.assertIn(name, by_name)
+            self.assertEqual(by_name[name]["visibility"], "public")
 
 
 if __name__ == "__main__":

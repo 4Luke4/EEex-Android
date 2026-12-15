@@ -47,15 +47,22 @@ to replace strings without touching game data.
 
 ## Milestone 2 - Lua API
 
-7. ⬜ Lua bridge on top of the engine's own Lua (depends on InfinityLoader-Android Milestone 3). Groundwork ✅: the engine's Lua is 5.2.4, its state is created by `bootstrapLua()` after the loader is initialised, and the default state has only `_G`, `table`, `string`, `bit32`, `math`, `debug` (no `io`/`os`/`coroutine`/`package`); device-confirmed with the opt-in probe ([ADR-0005](docs/adr/0005-lua-state-probe.md)). Also found (loader repo ADR-0009): the stock engine runs imported `override/M_*.lua` files at start-up, a Lua-only channel that needs no repackaging (observed on patched builds, not yet on an unmodified APK); the EEex native API still needs the patched APK.
-8. ⬜ Implement the registry bottom-up, starting with the upstream-documented functions
-   (`python3 tools/check_api.py --list unimplemented --public --documented`).
+7. 🚧 Lua bridge on top of the engine's own Lua ([ADR-0007](docs/adr/0007-lua-bridge.md)): one shared hook on `bootstrapLua()` registers the native functions in the engine's state (arm64; loader ADR-0010 proved `lua_Number` is a double there); host-tested against Lua 5.2.4, and ✅ device-run on one phone (PST 3.2.2.0, Android 14: registered before `LuaInit()`, callable at three points). ❓ the 2.7.3.2 games, other devices, 32-bit ABIs. Groundwork ✅: the engine's Lua is 5.2.4, its state is created by `bootstrapLua()` after the loader is initialised, and the default state has only `_G`, `table`, `string`, `bit32`, `math`, `debug` (no `io`/`os`/`coroutine`/`package`); device-confirmed with the opt-in probe ([ADR-0005](docs/adr/0005-lua-state-probe.md)). Also found (loader repo ADR-0009): the stock engine runs imported `override/M_*.lua` files at start-up, a Lua-only channel that needs no repackaging (observed on patched builds, not yet on an unmodified APK); the EEex native API still needs the patched APK.
+8. 🚧 Implement the registry bottom-up, starting with the upstream-documented functions
+   (`python3 tools/check_api.py --list unimplemented --public --documented`). ✅ `EEex_Utility_GetMicroseconds` (the only documented function that needs no engine structure). Most `EEex_Utility_*` names are undocumented upstream. Decided 2026-12-15: behaviour is taken from reading upstream's code (never its comments), specified in our own words and implemented independently (CONTRIBUTING §1); the remaining engine-independent utility functions follow in later PRs.
 9. ❓ Engine userdata types/fields exposed to Lua (e.g. sprite members, the type aliases in upstream's
    `EEex_Alias.lua`): needs structure layouts derived from the game libraries; not covered by the
    registry yet.
-10. ❓ The 88 `called-only` registry names (e.g. `EEex_Malloc`, `EEex_BAnd`) are defined outside upstream's
-    Lua; their parameters and semantics must come from documentation or observed behaviour, and mods may
-    call native functions that upstream Lua never calls (the list is a lower bound).
+10. ❓ The 88 `called-only` registry names (e.g. `EEex_Malloc`, `EEex_BAnd`) are natives defined outside upstream's
+    Lua: their code is in the InfinityLoader repository (`InfinityLoaderDLL/source/InfinityLoaderDLL/infinity_loader_dll.cpp`,
+    registered with the prefix `EEex_`), so their behaviour can be read (CONTRIBUTING §1) and specified. Mods may
+    also call natives that upstream Lua never calls (the list is a lower bound). Many are Windows memory and JIT
+    primitives that need an Android design first: Lua 5.2 numbers are doubles, and a heap pointer on this platform can
+    carry a tag in its top byte (the engine's Lua state logged in ADR-0007 is `0xb40000755b9b9e00`), which a double
+    cannot hold exactly. The engine-independent ones (bit operations, string and table helpers) can be done now.
+    Inventory and open questions (extend the registry to the native `EEex.*` module and the script keywords? provide
+    an `EEex` global table?): [ADR-0009](docs/adr/0009-native-surface-inventory.md), reproducible with
+    `tools/native_surface.py`.
 11. ❓ **Assembly-level hooks.** Upstream `EEex_HookBeforeCall` & co. take x86 assembly. That cannot run
     on ARM. Decide, with mod authors, on an architecture-neutral replacement and document which
     mods are affected.

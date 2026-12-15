@@ -15,11 +15,12 @@
 | --- | --- | --- |
 | Patcher (verify, patch ELF, align ZIP, sign) | `tools/patch_apk.py` | implemented; host-tested; its output ran on one real arm64 device |
 | Supported builds manifest | `tools/games.json` | implemented (from analysed APKs) |
-| Native module entry | `src/eeex_module.cpp` | implemented; reports `NotImplemented` |
+| Native module entry | `src/eeex_module.cpp` | implemented; reports the first tweak/bridge problem it meets |
 | Link-time import stub for the loader | `src/loader_import_stub.c` | implemented; never shipped |
 | Loader C ABI header | `include/infinityloader/loader.h` | vendored copy (ABI 1) |
-| Lua API registry | `api/eeex_api.json` | 1,053 entries, 0 implemented |
-| Engine bindings, Lua bridge | - | not started (blocked on the loader's hook backends) |
+| Lua API registry | `api/eeex_api.json` | 1,053 entries, 1 implemented (`python3 tools/check_api.py` prints the live numbers) |
+| Lua bridge | `src/lua_hooks.*`, `src/lua_natives.*`, `src/lua_api.h` | implemented for arm64 (one hook on `bootstrapLua()`, natives registered in the engine's Lua state); host-tested against a real Lua 5.2; device result in ADR-0007 |
+| Engine bindings (sprites, areas, ...) | - | not started (needs structure layouts, ROADMAP item 9) |
 
 ## Why libEEex.so depends on the loader (and the game on libEEex.so)
 

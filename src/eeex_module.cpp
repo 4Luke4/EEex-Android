@@ -11,16 +11,23 @@
 //
 // CURRENT STATUS
 //   * Tweak 1 (dialog.tlk override, tlk_override.cpp) is implemented for AArch64.
-//   * The EEex Lua API is NOT implemented yet (ROADMAP Milestone 2). The log says so explicitly.
+//   * The Lua bridge (lua_hooks.cpp, lua_natives.cpp) registers the natively implemented EEex
+//     functions in the engine's Lua state as soon as the engine creates it. Only a handful of the
+//     API exists so far (api/eeex_api.json says which; ROADMAP Milestone 2): the log prints how
+//     many natives were registered, never a claim of full compatibility.
+//
 // RETURN VALUE of eeex_init: 0 when the tweak is active or deliberately not needed (the engine
-// already has the feature); non-zero when it could not be installed, so the loader logs that the
-// module is not fully functional and the game runs with whatever was (not) installed.
+// already has the feature) AND the Lua bridge is installed; non-zero when either could not be
+// installed, so the loader logs that the module is not fully functional and the game runs with
+// whatever was (not) installed. A failing bridge never prevents the other features from installing.
 #include <android/log.h>
 
 #include <cstdint>
 
 #include "desktop_input.h"
 #include "infinityloader/loader.h"
+#include "lua_hooks.h"
+#include "lua_natives.h"
 #include "lua_probe.h"
 #include "tlk_override.h"
 #include "version.h"
@@ -46,7 +53,8 @@ int32_t eeex_init(const il_host_info* host) {
                             host->abi_version, IL_ABI_VERSION);
         return kNotImplemented;
     }
-    __android_log_print(ANDROID_LOG_WARN, kTag, "EEex Lua API is not implemented yet");
+    // "EEex's initialization" (the origin of EEex_Utility_GetMicroseconds) starts here.
+    eeex::lua::mark_initialized();
 
     // External mouse/keyboard support (mode touch/desktop/auto, see input_mode.h). Its outcome
     // never changes the module's result, because the dialog.tlk tweak below is the module's
@@ -55,19 +63,41 @@ int32_t eeex_init(const il_host_info* host) {
 
     // Opt-in diagnostic (debug.eeex.lua_probe=1): observes the creation of the engine's Lua state.
     // Disabled by default; like the input feature it never changes the module's result.
+    // It subscribes to the shared bootstrapLua() hook, so it must run BEFORE that hook is
+    // installed.
     (void)eeex::luaprobe::install_lua_probe(host);
 
+    // The Lua bridge: one hook on bootstrapLua() (shared with the probe above) that registers the
+    // native EEex functions in the engine's Lua state. It reports its own status, and a failure
+    // does not stop the tweak below.
+    int32_t bridge_rc = kFailed;
+    switch (eeex::luahooks::install(host)) {
+        case eeex::luahooks::InstallResult::Installed:
+            bridge_rc = 0;
+            break;
+        case eeex::luahooks::InstallResult::Unsupported:
+            bridge_rc = kNotImplemented;
+            break;
+        case eeex::luahooks::InstallResult::Failed:
+        case eeex::luahooks::InstallResult::IncompatibleLoader:
+            break;
+    }
+
+    int32_t tlk_rc = kFailed;
     switch (eeex::tlk::install_tlk_override(host)) {
         case eeex::tlk::InstallResult::Installed:
         case eeex::tlk::InstallResult::NotNeeded:
-            return 0;
+            tlk_rc = 0;
+            break;
         case eeex::tlk::InstallResult::Unsupported:
-            return kNotImplemented;
+            tlk_rc = kNotImplemented;
+            break;
         case eeex::tlk::InstallResult::Failed:
         case eeex::tlk::InstallResult::IncompatibleLoader:
             break;
     }
-    return kFailed;
+    // The first problem wins: report the tweak's status, then the bridge's.
+    return tlk_rc != 0 ? tlk_rc : bridge_rc;
 }
 
 // Runs when the library is loaded (see .init_array; explained in
