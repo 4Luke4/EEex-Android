@@ -187,5 +187,32 @@ for round = 1, 4000 do
 	local mi = rnd(1, 3)
 	same("MapIteratorValues", ok(U.EEex_Utility_MapIteratorValues, mi, makeIterator(elements)), ok(O.EEex_Utility_MapIteratorValues, mi, makeIterator(elements)), "mi=" .. mi)
 end
+
+-- Global replacement: a mod may replace a global; only the right callers may notice. Both
+-- implementations must be affected in exactly the same places (names are the upstream globals).
+do
+	local probes = {
+		{ "EEex_Utility_TableIterator", function(t) return function() return "replaced", #t end end, function(E) return packSer(E.EEex_Utility_ValuesIterator("x", "y")()) end },
+		{ "EEex_Utility_ChainIteratorsTable", function(t) return ser(t) end, function(E) return E.EEex_Utility_ChainIterators(1, 2) end },
+		{ "EEex_Utility_ChainIteratorGeneratorsTable", function(t) return ser(t) end, function(E) return E.EEex_Utility_ChainIteratorGenerators(1, 2) end },
+		{ "EEex_Utility_ProcessIteratorValues", function(it, f) f({ "k", "v" }) end, function(E) return ser(E.EEex_Utility_CollectIteratorValues(function() end)) end },
+		{ "EEex_Utility_ProcessIteratorValues", function(it, f) f({ "k", "v" }) end, function(E) return ser(E.EEex_Utility_MapIteratorValues(1, function() end)) end },
+		{ "EEex_Utility_SelectItr", function(i, it) return makeIterator({ { "short", n = 1 } }) end, function(E) return ser(E.EEex_Utility_CollectIteratorValue(1, makeIterator({ { 5, n = 1 } }))) end },
+		{ "EEex_Utility_SelectIterator", function() error("unused") end, function(E) return ser(E.EEex_Utility_CollectIteratorValue(1, makeIterator({ { 5, n = 1 } }))) end },
+		{ "EEex_Utility_SelectItr", function() error("unused") end, function(E) return select(2, pcall(E.EEex_Utility_SelectIterator, 1, makeIterator({ { 5, n = 1 } }))) and "selectIterator-unaffected" end },
+	}
+	for index, probe in ipairs(probes) do
+		local name, replacement, run = probe[1], probe[2], probe[3]
+		local results = {}
+		for _, E in ipairs({ U, O }) do
+			local original = E[name]
+			E[name] = replacement
+			local ok, value = pcall(run, E)
+			E[name] = original
+			results[#results + 1] = tostring(ok) .. ":" .. tostring(value)
+		end
+		same("global replacement #" .. index .. " (" .. name .. ")", results[1], results[2])
+	end
+end
 print(("runs=%d mismatches=%d"):format(runs, mismatches))
 os.exit(mismatches == 0 and 0 or 1)

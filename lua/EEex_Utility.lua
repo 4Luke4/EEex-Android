@@ -238,7 +238,10 @@ end
 function EEex_Utility_CollectIteratorValue(i, iterator)
 	local collected = {}
 	local count = 0
-	for value in EEex_Utility_SelectIterator(i, iterator) do
+	-- Deliberately the SHORT name: it is a separate global from EEex_Utility_SelectIterator (an alias
+	-- bound at load time), and a mod that replaces one of the two must affect only what it affects
+	-- in upstream, which is this call.
+	for value in EEex_Utility_SelectItr(i, iterator) do
 		count = count + 1
 		collected[count] = value
 	end

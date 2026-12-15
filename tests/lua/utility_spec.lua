@@ -367,6 +367,53 @@ do
 end
 
 ----------------------------------------------------------------------------------------------
+-- Which GLOBAL each helper calls (a mod may replace a global; only the right callers may notice)
+----------------------------------------------------------------------------------------------
+do
+	local function withReplaced(name, replacement, body)
+		local original = _G[name]
+		_G[name] = replacement
+		local ok, err = pcall(body)
+		_G[name] = original
+		if not ok then
+			error(err, 0)
+		end
+	end
+
+	withReplaced("EEex_Utility_TableIterator", function(t) return function() return "replaced", #t end end, function()
+		local a, b = EEex_Utility_ValuesIterator("x", "y")()
+		check(a == "replaced" and b == 2, "ValuesIterator calls the global TableIterator, passing its arguments as a table")
+	end)
+	withReplaced("EEex_Utility_ChainIteratorsTable", function(t) return t end, function()
+		local t = EEex_Utility_ChainIterators(1, 2)
+		check(type(t) == "table" and t[1] == 1 and t[2] == 2, "ChainIterators calls the global ChainIteratorsTable with its arguments as a table")
+	end)
+	withReplaced("EEex_Utility_ChainIteratorGeneratorsTable", function(t) return t end, function()
+		local t = EEex_Utility_ChainIteratorGenerators(1, 2)
+		check(type(t) == "table" and t[1] == 1 and t[2] == 2, "ChainIteratorGenerators calls the global ChainIteratorGeneratorsTable with its arguments as a table")
+	end)
+	withReplaced("EEex_Utility_ProcessIteratorValues", function(iterator, func) func({ "k", "v" }) end, function()
+		local collected = EEex_Utility_CollectIteratorValues(function() end)
+		check(#collected == 1 and collected[1][1] == "k", "CollectIteratorValues calls the global ProcessIteratorValues")
+		local mapped = EEex_Utility_MapIteratorValues(1, function() end)
+		check(mapped.k ~= nil and mapped.k[2] == "v", "MapIteratorValues calls the global ProcessIteratorValues")
+	end)
+
+	-- CollectIteratorValue goes through the SHORT name SelectItr, not SelectIterator.
+	withReplaced("EEex_Utility_SelectItr", function(i, iterator) return EEex_Utility_ValuesIterator("via-short-name") end, function()
+		checkSeq(EEex_Utility_CollectIteratorValue(1, EEex_Utility_ValuesIterator(5)), { "via-short-name" }, "CollectIteratorValue calls the global SelectItr")
+	end)
+	local longNameCalls = 0
+	withReplaced("EEex_Utility_SelectIterator", function() longNameCalls = longNameCalls + 1 return function() end end, function()
+		checkSeq(EEex_Utility_CollectIteratorValue(1, EEex_Utility_ValuesIterator(5)), { 5 }, "replacing SelectIterator does not affect CollectIteratorValue (SelectItr is bound separately)")
+		check(longNameCalls == 0, "CollectIteratorValue never calls the global SelectIterator")
+	end)
+
+	-- everything above was restored
+	check(EEex_Utility_SelectItr == EEex_Utility_SelectIterator and EEex_Utility_ValuesIterator ~= nil, "the globals were restored")
+end
+
+----------------------------------------------------------------------------------------------
 -- Aliases: each older/shorter name is the very same function as its target
 ----------------------------------------------------------------------------------------------
 do
