@@ -191,5 +191,75 @@ class LuaSourceRegistryTests(unittest.TestCase):
                 self.assertIn(name, defined, f"{name} is marked {entry['status']} but nothing defines it")
 
 
+class LuaCatsStyleTests(unittest.TestCase):
+    """Public API functions in lua/ are documented in LuaCATS (https://luals.github.io/wiki/annotations/).
+
+    The required shape, as in the maintainer's example: a `---` description, then one
+    `---@param <name> <type> [description]` per parameter (`...` for varargs) and a `---@return <type>
+    [name]` unless the function returns nothing. An alias assignment needs a `---` description.
+    The Lua Language Server (`lua-language-server --check lua/`) validates the annotations
+    themselves; this test only guards that they are present, so a new function cannot skip them.
+    """
+
+    ROOT = Path(__file__).resolve().parent.parent.parent
+    NO_RETURN = {"EEex_Utility_ProcessIteratorValues"}  # returns nothing
+
+    def comment_block_above(self, lines, index):
+        """The contiguous `---` lines directly above lines[index], top to bottom."""
+        block = []
+        i = index - 1
+        while i >= 0 and lines[i].startswith("---"):
+            block.append(lines[i])
+            i -= 1
+        return list(reversed(block))
+
+    def test_public_functions_have_luacats(self):
+        function = re.compile(r"^function ([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)\)")
+        checked = 0
+        for path in sorted((self.ROOT / "lua").glob("*.lua")):
+            lines = path.read_text(encoding="utf-8").split("\n")
+            for index, line in enumerate(lines):
+                match = function.match(line)
+                if not match:
+                    continue
+                name, params = match.group(1), [p.strip() for p in match.group(2).split(",") if p.strip()]
+                block = self.comment_block_above(lines, index)
+                checked += 1
+                self.assertTrue(block and not block[0].startswith("---@"), f"{name}: needs a `---` description first")
+                documented = [m.group(1) for b in block if (m := re.match(r"---@param (\S+?)\??\s+\S", b))]
+                self.assertEqual(documented, params, f"{name}: ---@param lines must match the parameters in order")
+                if name not in self.NO_RETURN:
+                    self.assertTrue(any(b.startswith("---@return ") for b in block), f"{name}: needs ---@return")
+        self.assertGreater(checked, 10, "no public functions found: the Lua style changed")
+
+    def test_aliases_have_a_description(self):
+        alias = re.compile(r"^[A-Za-z_][A-Za-z0-9_]* = [A-Za-z_][A-Za-z0-9_]*\s*$")
+        for path in sorted((self.ROOT / "lua").glob("*.lua")):
+            lines = path.read_text(encoding="utf-8").split("\n")
+            for index, line in enumerate(lines):
+                if alias.match(line):
+                    block = self.comment_block_above(lines, index)
+                    self.assertTrue(block and not block[0].startswith("---@"), f"{line}: needs a `---` description")
+
+    def test_native_functions_are_declared_for_the_language_server(self):
+        """lua/meta/EEex_Natives.lua declares every native (`---@meta`), with the registry's parameters."""
+        meta = (self.ROOT / "lua" / "meta" / "EEex_Natives.lua").read_text(encoding="utf-8")
+        self.assertTrue(meta.startswith("---@meta"))
+        registry_data = json.loads(check_api.REGISTRY.read_text(encoding="utf-8"))
+        by_name = {f["name"]: f for f in registry_data["functions"]}
+        declaration = re.compile(r"^function ([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)\) end$", re.M)
+        declared = {}
+        for match in declaration.finditer(meta):
+            declared[match.group(1)] = [p.strip() for p in match.group(2).split(",") if p.strip()]
+        natives = NativeFunctionRegistryTests().native_names()
+        self.assertEqual(set(declared), natives)
+        for name, params in declared.items():
+            self.assertEqual(params, by_name[name]["params"], name)
+
+    def test_meta_files_are_not_embedded(self):
+        """Only lua/*.lua is embedded and run; a meta file there would overwrite the native functions."""
+        self.assertFalse(list((self.ROOT / "lua").glob("*Natives*.lua")), "meta declarations must live in lua/meta/")
+
+
 if __name__ == "__main__":
     unittest.main()
