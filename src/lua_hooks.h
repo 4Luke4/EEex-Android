@@ -11,9 +11,12 @@
 //
 // WHAT HAPPENS WHEN THE ENGINE CREATES ITS LUA STATE
 //   1. every `before` callback runs (the state does not exist yet);
-//   2. the engine's own `bootstrapLua()` runs (creates the state, opens its libraries);
-//   3. the bridge registers the EEex native functions in the new state (always first, so every
-//      later step - including the engine's own start-up scripts - can already call them);
+//   2. the engine's own `bootstrapLua()` runs (creates the state, opens its libraries and runs
+//      three built-in Lua chunks of its own, InfinityLoader-Android ADR-0008 fact 15);
+//   3. the bridge registers the EEex native functions in the new state (always first among this
+//      module's callbacks, so every `after` callback and the engine's later start-up code, such as
+//      `CLUAConsole::LuaInit()`, can already call them; the engine's three built-in chunks ran
+//      before this point);
 //   4. every `after` callback runs.
 #pragma once
 
