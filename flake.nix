@@ -103,12 +103,15 @@
               android.androidsdk
               jdk17_headless # required by apksigner
               patchelf
+              lua5_2 # real Lua 5.2 for the host tests of the Lua bridge (same major.minor as the engine's 5.2.4)
             ]);
 
             ANDROID_SDK_ROOT = sdkRoot;
             ANDROID_HOME = sdkRoot;
             ANDROID_NDK_ROOT = "${sdkRoot}/ndk/${ndkVersion}";
             IL_NDK_VERSION = ndkVersion;
+            # Where CMake finds lua.h/liblua for the host tests (see CMakeLists.txt).
+            EEEX_LUA52_ROOT = "${pkgs.lua5_2}";
 
             shellHook = shellHook + ''
               # apksigner and zipalign live in the SDK build-tools directory.
