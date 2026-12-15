@@ -16,10 +16,12 @@
 //   * `CChitin::Update()` runs once per frame.
 //
 // WHAT THIS PROBE ESTABLISHES AT RUN TIME
-//   1. ORDER. The hook is installed from the module's init function, which runs while the game
-//      library is being loaded, i.e. before SDL_main. If the replacement below ever runs, then the
-//      loader and this module were initialised before the Lua state existed. The log also prints
-//      the value of `g_lua` before and after the original runs (expected: null, then non-null).
+//   1. ORDER. The module's init function, which runs while the game library is being loaded (i.e.
+//      before SDL_main), subscribes to the shared hook on `bootstrapLua()` (lua_hooks.h). If the
+//      callbacks below ever run, then the loader and this module were initialised before the Lua
+//      state existed. The log also prints the value of `g_lua` before and after the original runs
+//      (expected: null, then non-null). The hook itself belongs to lua_hooks.cpp, because the
+//      loader refuses a second hook on the same function.
 //   2. CONTENT. We run one small Lua chunk through the engine's own exported C API at three
 //      points: right after `bootstrapLua()` returns, after `CLUAConsole::LuaInit()` returns, and
 //      once more after the 150th `CChitin::Update()` (late enough for Lua files that run at
@@ -29,7 +31,8 @@
 //      `_VERSION`, and the text of the global `eeex_probe_marker`, which a test file may set.
 //
 // SAFETY
-//   * Off by default: nothing is resolved or hooked unless `debug.eeex.lua_probe` is "1".
+//   * Off by default: nothing is resolved, subscribed or hooked unless `debug.eeex.lua_probe` is
+//   "1".
 //   * `debug.eeex.cucumber_root` (only read when the probe is on) makes the module call
 //     setenv("CUCUMBER_TEST_ROOT", value) during init; see kRootProperty. That is the one thing
 //     the probe changes besides observing, and only when that second property is set.
@@ -51,6 +54,8 @@
 #include <cstring>
 #include <ctime>
 
+#include "lua_hooks.h"
+
 namespace eeex::luaprobe {
 
 namespace {
@@ -71,8 +76,7 @@ constexpr const char* kRootEnv = "CUCUMBER_TEST_ROOT";
 constexpr const char* kEngineLib = "libBaldursGate.so";
 
 // Exact exported names, read with `tools/analyze_lib.py symbols --mangled` (InfinityLoader-Android
-// ADR-0008). `bootstrapLua()` is `_Z12bootstrapLuav` in both the 2.7.3.2 and PST 3.2.2.0 libraries.
-constexpr const char* kSymBootstrapLua = "_Z12bootstrapLuav";
+// ADR-0008). (`bootstrapLua()` is hooked by lua_hooks.cpp.)
 constexpr const char* kSymUpdate = "_ZN7CChitin6UpdateEv";  // CChitin::Update(): once per frame
 constexpr const char* kSymLuaInit =
     "_ZN11CLUAConsole7LuaInitEv";                 // static, no arguments (SDL_main passes none)
@@ -90,11 +94,10 @@ using PcallkFn = int (*)(void* L, int nargs, int nresults, int errfunc, int ctx,
 using ToLStringFn = const char* (*)(void* L, int idx, std::size_t* len);
 using GetTopFn = int (*)(void* L);
 using SetTopFn = void (*)(void* L, int idx);
-using BootstrapFn = void (*)();
+using LuaInitFn = void (*)();
 
 // Filled once during install (loader init phase) and then only read.
-BootstrapFn g_original = nullptr;
-BootstrapFn g_original_lua_init = nullptr;  // same shape: void()
+LuaInitFn g_original_lua_init = nullptr;  // void()
 // CChitin::Update(this). Treated as returning a full register so that whatever the original leaves
 // in x0 is handed back unchanged (correct for a void or an int/bool result alike).
 using UpdateFn = std::uintptr_t (*)(void* self);
@@ -162,17 +165,20 @@ void run_chunk(const char* when, void* L) {
                         when, top_before, g_get_top(L));
 }
 
-/// Replacement for bootstrapLua(): same signature (no arguments), observes and then delegates.
-void bootstrap_lua_replacement() {
+/// Runs just before the engine's bootstrapLua() (callback of the shared hook, lua_hooks.h).
+void before_bootstrap() {
     __android_log_print(
         ANDROID_LOG_INFO, kTag,
         "lua probe: bootstrapLua() entered %lld ms after the module installed its hook; "
         "g_lua before = %p",
         static_cast<long long>(monotonic_ms() - g_installed_at_ms), *g_state_slot);
-    g_original();
-    void* L = *g_state_slot;
+}
+
+/// Runs after bootstrapLua() returned (and after the bridge registered its natives).
+void after_bootstrap(lua_State* state) {
+    void* L = state;
     __android_log_print(ANDROID_LOG_INFO, kTag,
-                        "lua probe: bootstrapLua() returned; g_lua after = %p", L);
+                        "lua probe: bootstrapLua() returned; g_lua after = %p", *g_state_slot);
     if (L != nullptr) {
         run_chunk("after bootstrapLua", L);
     }
@@ -239,7 +245,6 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
         void* address;
         std::size_t size;
     };
-    Wanted bootstrap{kSymBootstrapLua, nullptr, 0};
     Wanted lua_init{kSymLuaInit, nullptr, 0};
     Wanted update{kSymUpdate, nullptr, 0};  // optional: only the late observation point needs it
     Wanted state{kSymGlobalState, nullptr, 0};
@@ -248,8 +253,7 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
     Wanted to_lstring{kSymToLString, nullptr, 0};
     Wanted get_top{kSymGetTop, nullptr, 0};
     Wanted set_top{kSymSetTop, nullptr, 0};
-    Wanted* all[] = {&bootstrap, &lua_init,   &state,   &load_string,
-                     &pcallk,    &to_lstring, &get_top, &set_top};
+    Wanted* all[] = {&lua_init, &state, &load_string, &pcallk, &to_lstring, &get_top, &set_top};
     for (Wanted* w : all) {
         const int32_t rc = api->resolve_symbol(kEngineLib, w->name, &w->address, &w->size);
         if (rc != 0) {
@@ -271,16 +275,16 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
     __android_log_print(ANDROID_LOG_INFO, kTag, "lua probe: g_lua at install time = %p",
                         *g_state_slot);
 
-    uint32_t handle = 0;
-    const int32_t rc = api->install_hook("bootstrapLua", bootstrap.address, bootstrap.size,
-                                         reinterpret_cast<void*>(&bootstrap_lua_replacement),
-                                         reinterpret_cast<void**>(&g_original), &handle);
-    if (rc != 0) {
-        __android_log_print(ANDROID_LOG_ERROR, kTag, "lua probe: hook failed (status %d)", rc);
+    // Observe bootstrapLua() through the shared hook. The subscription only takes effect if
+    // lua_hooks::install() runs afterwards (eeex_module.cpp does that), and it is refused when
+    // that already happened or the subscriber table is full.
+    if (!luahooks::subscribe(&before_bootstrap, &after_bootstrap)) {
+        __android_log_print(ANDROID_LOG_ERROR, kTag,
+                            "lua probe: cannot subscribe to bootstrapLua()");
         return InstallResult::Failed;
     }
-    // The second observation point is best effort: the first alone already answers the order
-    // question, so a failure here is logged and does not undo the first hook.
+    // The LuaInit observation point is best effort: the bootstrapLua subscription alone already
+    // answers the order question, so a failure here is logged and does not undo it.
     uint32_t init_handle = 0;
     const int32_t init_rc =
         api->install_hook("CLUAConsole::LuaInit", lua_init.address, lua_init.size,
@@ -308,7 +312,8 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
         __android_log_print(ANDROID_LOG_WARN, kTag,
                             "lua probe: cannot resolve %s; no late observation point", kSymUpdate);
     }
-    __android_log_print(ANDROID_LOG_INFO, kTag, "lua probe installed (hooks %u, %u, %u)", handle,
+    __android_log_print(ANDROID_LOG_INFO, kTag,
+                        "lua probe installed (bootstrapLua subscription, hooks %u, %u)",
                         init_handle, update_handle);
     return InstallResult::Installed;
 #endif

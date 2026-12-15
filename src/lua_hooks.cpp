@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
+//
+// lua_hooks.cpp - hook on `bootstrapLua()` and the registration of the EEex natives. See
+// lua_hooks.h for the sequence and the reasons.
+//
+// FACTS THIS RELIES ON (all recorded with evidence in the loader repository, not assumed)
+//   * `bootstrapLua()` is exported as `_Z12bootstrapLuav` in the 2.7.3.2 and 3.2.2.0 libraries,
+//   takes
+//     no arguments, and returns after storing the new state in the exported global `g_lua`
+//     (ADR-0008; device-confirmed by EEex-Android ADR-0005: null on entry, non-null on return).
+//   * The engine exports the Lua C API it needs under the stock names (ADR-0008 fact 10).
+//   * On arm64 `lua_Number` is a double (loader ADR-0010 facts 1-2), which is what lua_api.h
+//   declares.
+//
+// ARCHITECTURE SUPPORT
+//   Only AArch64 has a hook backend (and verified number types). Elsewhere install() reports
+//   Unsupported and changes nothing.
+#include "lua_hooks.h"
+
+#include <android/log.h>
+
+#include <cstddef>
+
+#include "lua_natives.h"
+
+namespace eeex::luahooks {
+
+namespace {
+
+constexpr const char* kTag = "EEex";
+
+constexpr std::size_t kMaxSubscribers = 4;
+struct Subscriber {
+    BeforeFn before;
+    AfterFn after;
+};
+// Written during module init only (single-threaded, before the hook exists); read afterwards.
+Subscriber g_subscribers[kMaxSubscribers] = {};
+std::size_t g_subscriber_count = 0;
+bool g_installed = false;
+
+#if defined(__aarch64__)
+
+constexpr const char* kEngineLib = "libBaldursGate.so";
+constexpr const char* kSymBootstrapLua = "_Z12bootstrapLuav";
+constexpr const char* kSymGlobalState = "g_lua";  // lua_State* g_lua (8-byte object)
+
+using BootstrapFn = void (*)();
+BootstrapFn g_original = nullptr;
+void** g_state_slot = nullptr;  // address of the engine's global `g_lua`
+lua::Api g_api;  // the engine's exports; must outlive the state (natives keep a pointer)
+
+/// Replacement for bootstrapLua(): same signature (no arguments).
+void bootstrap_lua_replacement() {
+    for (std::size_t i = 0; i < g_subscriber_count; ++i) {
+        if (g_subscribers[i].before != nullptr) g_subscribers[i].before();
+    }
+    g_original();  // creates the state and opens the standard libraries
+    auto* L = static_cast<lua_State*>(*g_state_slot);
+    if (L == nullptr) {
+        __android_log_print(
+            ANDROID_LOG_ERROR, kTag,
+            "Lua bridge: bootstrapLua() returned but g_lua is null; nothing registered");
+        return;
+    }
+    const lua::RegisterResult result = lua::register_natives(g_api, L);
+    if (result.ok) {
+        __android_log_print(
+            ANDROID_LOG_INFO, kTag,
+            "Lua bridge: registered %zu native function(s) in the engine's Lua state %p",
+            result.count, static_cast<void*>(L));
+    } else {
+        __android_log_print(
+            ANDROID_LOG_ERROR, kTag,
+            "Lua bridge: registration failed (status %d, %zu registered, stack %s): %s",
+            result.status, result.count, result.stack_restored ? "restored" : "NOT restored",
+            result.message);
+    }
+    for (std::size_t i = 0; i < g_subscriber_count; ++i) {
+        if (g_subscribers[i].after != nullptr) g_subscribers[i].after(L);
+    }
+}
+
+#endif  // __aarch64__
+
+}  // namespace
+
+bool subscribe(BeforeFn before, AfterFn after) noexcept {
+    if (g_installed || g_subscriber_count == kMaxSubscribers) return false;
+    g_subscribers[g_subscriber_count++] = {before, after};
+    return true;
+}
+
+InstallResult install(const il_host_info* host) noexcept {
+    if (host == nullptr || host->abi_version != IL_ABI_VERSION || host->api == nullptr ||
+        host->api->size < sizeof(il_api) || host->api->resolve_symbol == nullptr ||
+        host->api->install_hook == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, kTag,
+                            "Lua bridge: loader does not offer the required API");
+        return InstallResult::IncompatibleLoader;
+    }
+#if !defined(__aarch64__)
+    __android_log_print(ANDROID_LOG_WARN, kTag,
+                        "Lua bridge: not supported on this CPU architecture yet");
+    return InstallResult::Unsupported;
+#else
+    const il_api* api = host->api;
+
+    // Resolve EVERYTHING before changing any code, so a missing symbol leaves the game untouched.
+    struct Wanted {
+        const char* name;
+        void* address;
+        std::size_t size;
+    };
+    Wanted bootstrap{kSymBootstrapLua, nullptr, 0};
+    Wanted state{kSymGlobalState, nullptr, 0};
+    Wanted pushcclosure{"lua_pushcclosure", nullptr, 0};
+    Wanted setglobal{"lua_setglobal", nullptr, 0};
+    Wanted pushnumber{"lua_pushnumber", nullptr, 0};
+    Wanted pcallk{"lua_pcallk", nullptr, 0};
+    Wanted tolstring{"lua_tolstring", nullptr, 0};
+    Wanted gettop{"lua_gettop", nullptr, 0};
+    Wanted settop{"lua_settop", nullptr, 0};
+    Wanted* all[] = {&bootstrap, &state,     &pushcclosure, &setglobal, &pushnumber,
+                     &pcallk,    &tolstring, &gettop,       &settop};
+    for (Wanted* w : all) {
+        const int32_t rc = api->resolve_symbol(kEngineLib, w->name, &w->address, &w->size);
+        if (rc != 0) {
+            __android_log_print(ANDROID_LOG_ERROR, kTag,
+                                "Lua bridge: cannot resolve %s (status %d)", w->name, rc);
+            return InstallResult::Failed;
+        }
+    }
+    g_state_slot = static_cast<void**>(state.address);
+    // The engine's exports have exactly the C signatures of the stock Lua 5.2 functions (manual,
+    // section 4); the cast only restates them with our opaque lua_State.
+    g_api.pushcclosure = reinterpret_cast<decltype(g_api.pushcclosure)>(pushcclosure.address);
+    g_api.setglobal = reinterpret_cast<decltype(g_api.setglobal)>(setglobal.address);
+    g_api.pushnumber = reinterpret_cast<decltype(g_api.pushnumber)>(pushnumber.address);
+    g_api.pcallk = reinterpret_cast<decltype(g_api.pcallk)>(pcallk.address);
+    g_api.tolstring = reinterpret_cast<decltype(g_api.tolstring)>(tolstring.address);
+    g_api.gettop = reinterpret_cast<decltype(g_api.gettop)>(gettop.address);
+    g_api.settop = reinterpret_cast<decltype(g_api.settop)>(settop.address);
+
+    // If the state already exists, bootstrapLua() ran before this module and the hook below would
+    // never fire: say so loudly instead of pretending the bridge is active.
+    if (*g_state_slot != nullptr) {
+        __android_log_print(
+            ANDROID_LOG_ERROR, kTag,
+            "Lua bridge: the engine's Lua state already exists (%p); too late to hook",
+            *g_state_slot);
+        return InstallResult::Failed;
+    }
+
+    uint32_t handle = 0;
+    const int32_t rc = api->install_hook("bootstrapLua", bootstrap.address, bootstrap.size,
+                                         reinterpret_cast<void*>(&bootstrap_lua_replacement),
+                                         reinterpret_cast<void**>(&g_original), &handle);
+    if (rc != 0) {
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "Lua bridge: hook failed (status %d)", rc);
+        return InstallResult::Failed;
+    }
+    g_installed = true;
+    __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge installed (hook %u, %zu subscriber(s))",
+                        handle, g_subscriber_count);
+    return InstallResult::Installed;
+#endif
+}
+
+}  // namespace eeex::luahooks
