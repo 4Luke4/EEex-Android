@@ -37,8 +37,9 @@
 //     setenv("CUCUMBER_TEST_ROOT", value) during init; see kRootProperty. That is the one thing
 //     the probe changes besides observing, and only when that second property is set.
 //   * The chunk only reads globals (it may call a `__tostring` that a test file installed on the
-//     marker). The Lua stack is restored to its previous height, so the engine sees no difference.
-//     A Lua error is caught by lua_pcallk and logged, never propagated.
+//     marker, and the bridge's side-effect-free `EEex_Utility_GetMicroseconds`). The Lua stack is
+//     restored to its previous height, so the engine sees no difference. A Lua error is caught by
+//     lua_pcallk and logged, never propagated.
 //   * Everything runs on the game's main thread, from inside the hooked engine functions, never
 //     from inside a Lua call, so the Lua state is not in use while the chunk runs.
 #include "lua_probe.h"
@@ -140,6 +141,12 @@ constexpr const char* kChunk =
     "return _VERSION .. ' ' .. table.concat(out, ' ') .. ' | io{' .. keys(io) .. '} os{' .. "
     "keys(os)\n"
     "  .. '} preload{' .. keys(type(package) == 'table' and package.preload or nil) .. '}'\n"
+    // The Lua bridge (lua_hooks.cpp) registers its natives right after bootstrapLua(), so every
+    // observation point must see them. Calling the clock function is the one thing the chunk
+    // does besides reading; it has no side effect.
+    "  .. ' bridge=' .. type(rawget(_G, 'EEex_Utility_GetMicroseconds')) .. ':' .. tostring(\n"
+    "    type(rawget(_G, 'EEex_Utility_GetMicroseconds')) == 'function' and "
+    "EEex_Utility_GetMicroseconds() or nil)\n"
     "  .. ' marker=' .. tostring(rawget(_G, 'eeex_probe_marker'))";
 
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
