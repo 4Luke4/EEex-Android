@@ -70,6 +70,6 @@ to replace strings without touching game data.
 ## Later
 
 - 🚧 `eeex_install.py` downloads the libraries from the public release and verifies them against `SHA256SUMS`; a fresh install was verified on one phone (PST:EE 3.2.2.0, host `adb`); the run inside Termux itself and the same-key in-place upgrade are still pending ([ADR-0006](docs/adr/0006-termux-automated-install.md)).
-- ⬜ Report newer InfinityLoader-Android releases than the one pinned in `tools/loader.lock.json` (Dependabot cannot see it).
+- ✅ Report newer InfinityLoader-Android releases than the one pinned in `tools/loader.lock.json` (Dependabot cannot see it): the weekly `loader-watch.yml` workflow keeps one issue open while the pin is behind (`loader_pin.py latest`); bumping stays a reviewed PR. The issue path runs for the first time from `main` (pull requests only run the detection).
 - ⬜ One-line bootstrap that fetches and verifies `eeex_install.py` itself.
 - ⬜ Release provenance/attestation, performance budget tests.

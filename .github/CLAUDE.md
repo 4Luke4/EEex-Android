@@ -5,6 +5,7 @@
 - `release.yml`: two-step (prepare PR → publish). Assets are `libEEex-<abi>.so`, `patch_apk.py`, `eeex_install.py`, `VERSION` (the installer derives its tag `v<VERSION>` from it),
   `games.json`, `libInfinityLoader-<abi>.so` (built from the commit pinned in `tools/loader.lock.json`, verified by
   `tools/loader_pin.py verify`, never downloaded as a binary), `SHA256SUMS`; the asset guard rejects APK/AAB/OBB. Never upload binaries as CI artifacts.
+- `loader-watch.yml`: weekly, report only. Runs `loader_pin.py latest` (no Nix: python3 + git are enough) and opens/updates/closes ONE issue (hidden marker `<!-- loader-watch -->`, label `dependencies`); the pin is never changed automatically. The `pull_request` trigger (path-filtered, not a required check) only runs the detection; issue management is skipped there. Pass step outputs to scripts through `env:`, never `${{ }}` inside `run:`.
 - Dependabot: only ecosystems on GitHub's supported list; pinned deps go in `ignore:` with a reason; actions are SHA-pinned with a `# vX.Y.Z` comment (CodeQL `actions/unpinned-tag`), Dependabot still updates them.
 - Run `actionlint` (via `hk check --all`) after any workflow change.
 - `codeql.yml`: advanced CodeQL setup (actions + python without a build, c-cpp via the real arm64-v8a NDK build under
