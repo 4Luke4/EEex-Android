@@ -150,6 +150,19 @@ constexpr const char* kChunk =
     "original.a)\n"
     "end\n"
     "local utilityOk, utilityText = pcall(utility)\n"
+    // The general-purpose helpers (ADR-0010), read-only apart from one `print` call: a natural-sort
+    // comparison, a split, a protected call that fails, and the string collation of the engine's
+    // C library (`'a' < 'B'` is false and `'Z' < 'a'` true in the C locale, where bytes compare).
+    // `print` is called once so the log shows whether its output is visible on a device.
+    "local function helpers()\n"
+    "  local pieces = EEex_Split('a,b,,c', ',')\n"
+    "  local caught = EEex_Utility_TryCatch(function() error('x', 0) end)\n"
+    "  print('EEex-print-probe')\n"
+    "  return tostring(EEex_Utility_AlphanumericCompare('item2', 'item10')) .. ';split=' .. "
+    "table.concat(pieces, '|') .. ';caught=' .. tostring(caught[1]) .. ';collate=' .. "
+    "tostring('a' < 'B') .. tostring('Z' < 'a')\n"
+    "end\n"
+    "local helpersOk, helpersText = pcall(helpers)\n"
     "return _VERSION .. ' ' .. table.concat(out, ' ') .. ' | io{' .. keys(io) .. '} os{' .. "
     "keys(os)\n"
     "  .. '} preload{' .. keys(type(package) == 'table' and package.preload or nil) .. '}'\n"
@@ -160,6 +173,7 @@ constexpr const char* kChunk =
     "    type(rawget(_G, 'EEex_Utility_GetMicroseconds')) == 'function' and "
     "EEex_Utility_GetMicroseconds() or nil)\n"
     "  .. ' utility=' .. tostring(utilityOk) .. ':' .. tostring(utilityText)\n"
+    "  .. ' helpers=' .. tostring(helpersOk) .. ':' .. tostring(helpersText)\n"
     "  .. ' marker=' .. tostring(rawget(_G, 'eeex_probe_marker'))";
 
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
