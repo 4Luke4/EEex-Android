@@ -45,6 +45,7 @@
 #include "lua_probe.h"
 
 #include <android/log.h>
+#include <sys/prctl.h>
 #include <sys/system_properties.h>
 
 #include <atomic>
@@ -178,6 +179,23 @@ constexpr const char* kChunk =
     "    tostring(EEex_GetMicroseconds() >= 0) }, ',')\n"
     "end\n"
     "local nativesOk, nativesText = pcall(natives)\n"
+    // The memory natives (ADR-0012): allocate, store a pointer inside a block and read it back
+    // (twice: the second time the value read is written back first, which must leave it equal),
+    // read a string through a pointer, free. The pointer number is logged: its index above bit 48
+    // shows which tag slot the codec used.
+    "local function memory()\n"
+    "  local a, b = EEex_Malloc(16), EEex_WriteStringAuto('memory-probe')\n"
+    "  EEex_WritePtr(a, b)\n"
+    "  local first = EEex_ReadPtr(a) == b\n"
+    "  EEex_WritePtr(a, EEex_ReadPtr(a))\n"
+    "  EEex_WriteU32(a + 8, 4294967295)\n"
+    "  local text = tostring(first) .. ':' .. tostring(EEex_ReadPtr(a) == b) .. ':' .. "
+    "EEex_ReadString(b) .. ':' .. EEex_Read32(a + 8) .. ',' .. EEex_ReadU32(a + 8) .. ':' .. "
+    "string.format('%.0f', b)\n"
+    "  EEex_Free(b) EEex_Free(a)\n"
+    "  return text\n"
+    "end\n"
+    "local memoryOk, memoryText = pcall(memory)\n"
     "return _VERSION .. ' ' .. table.concat(out, ' ') .. ' | io{' .. keys(io) .. '} os{' .. "
     "keys(os)\n"
     "  .. '} preload{' .. keys(type(package) == 'table' and package.preload or nil) .. '}'\n"
@@ -190,6 +208,7 @@ constexpr const char* kChunk =
     "  .. ' utility=' .. tostring(utilityOk) .. ':' .. tostring(utilityText)\n"
     "  .. ' helpers=' .. tostring(helpersOk) .. ':' .. tostring(helpersText)\n"
     "  .. ' natives=' .. tostring(nativesOk) .. ':' .. tostring(nativesText)\n"
+    "  .. ' memory=' .. tostring(memoryOk) .. ':' .. tostring(memoryText)\n"
     "  .. ' marker=' .. tostring(rawget(_G, 'eeex_probe_marker'))";
 
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
@@ -224,11 +243,40 @@ void before_bootstrap() {
         static_cast<long long>(monotonic_ms() - g_installed_at_ms), *g_state_slot);
 }
 
+/// Bits 56-63 of a pointer (the heap tag on a device with tagged pointers).
+std::uint8_t top_byte(const void* p) {
+    return static_cast<std::uint8_t>(reinterpret_cast<std::uintptr_t>(p) >> 56);
+}
+/// Bits 48-55 of a pointer: the codec needs them to be zero (lua_ptr.h).
+std::uint8_t middle_byte(const void* p) {
+    return static_cast<std::uint8_t>(reinterpret_cast<std::uintptr_t>(p) >> 48);
+}
+
+/// Logs the facts the pointer codec relies on (ADR-0012), measured in THIS process: the top byte of
+/// real heap pointers and whether the kernel reports tagged-address mode. Nothing is dereferenced
+/// through a modified pointer (under memory tagging that would kill the game).
+void log_pointer_facts() {
+    constexpr int kGetTaggedAddrCtrl = 56;  // PR_GET_TAGGED_ADDR_CTRL (linux/prctl.h)
+    void* blocks[4];
+    for (void*& block : blocks) block = std::malloc(24);
+    const int ctrl = prctl(kGetTaggedAddrCtrl, 0, 0, 0, 0);
+    __android_log_print(ANDROID_LOG_INFO, kTag,
+                        "lua probe: pointer facts: sizeof(void*)=%zu, malloc tops %02x %02x %02x "
+                        "%02x, bits 48-55 %02x, PR_GET_TAGGED_ADDR_CTRL=%d (errno %d)",
+                        sizeof(void*), static_cast<unsigned>(top_byte(blocks[0])),
+                        static_cast<unsigned>(top_byte(blocks[1])),
+                        static_cast<unsigned>(top_byte(blocks[2])),
+                        static_cast<unsigned>(top_byte(blocks[3])),
+                        static_cast<unsigned>(middle_byte(blocks[0])), ctrl, ctrl < 0 ? errno : 0);
+    for (void* block : blocks) std::free(block);
+}
+
 /// Runs after bootstrapLua() returned (and after the bridge registered its natives).
 void after_bootstrap(lua_State* state) {
     void* L = state;
     __android_log_print(ANDROID_LOG_INFO, kTag,
                         "lua probe: bootstrapLua() returned; g_lua after = %p", *g_state_slot);
+    log_pointer_facts();
     if (L != nullptr) {
         run_chunk("after bootstrapLua", L);
     }
