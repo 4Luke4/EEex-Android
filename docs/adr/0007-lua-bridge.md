@@ -41,4 +41,4 @@ Mods call EEex through Lua globals such as `EEex_Utility_GetMicroseconds()`. The
 - Whether the engine re-creates its Lua state later (for example on a language change through `uiLoadFunctions`): the bridge would register again on every `bootstrapLua()` return, but only the two start-up observations of an unchanged pointer were made.
 - Whether the natives are visible to imported `override/M_*.lua` files (loader ADR-0009 fact 16 says those run before `LuaInit()` returns, and the natives exist from the end of `bootstrapLua()`, so they should be; not run).
 - How the clock should behave across device suspend (decision 5).
-- The rest of the `EEex_Utility_*` functions: the iterator helpers and `EEex_Utility_DeepCopy` are done ([ADR-0008](0008-lua-utility-iterators.md)); the others follow under the updated policy of decision 4.
+- The rest of the `EEex_Utility_*` functions: the iterator helpers and `EEex_Utility_DeepCopy` are done ([ADR-0008](0008-lua-utility-iterators.md)), as are the general-purpose helpers ([ADR-0010](0010-lua-utility-helpers.md)); the others follow under the updated policy of decision 4.
