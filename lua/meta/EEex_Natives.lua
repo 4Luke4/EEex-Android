@@ -13,7 +13,7 @@
 function EEex_Utility_GetMicroseconds() end
 
 --- Same clock as `EEex_Utility_GetMicroseconds`, under the name upstream also exports. The origin
---- is the start of this module's initialization, not of the loader's (a few milliseconds apart).
+--- is the start of this module's initialization, which is later than the loader's start.
 ---@return integer microseconds
 function EEex_GetMicroseconds() end
 
