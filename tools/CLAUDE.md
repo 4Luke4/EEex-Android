@@ -19,6 +19,7 @@
   release builds and bundles. `pin` resolves a tag to its commit, `verify` is the release gate (pinned, tag not moved),
   `abi` compares the vendored C ABI header with the loader's (also done by `pin`/`verify`), `check` is a CI step. The lock is `pending` until pinned; the release workflow refuses to publish while pending.
   Output hashes cannot be pinned: builds embed absolute paths, so the same commit differs per machine.
+  `latest` (read-only) reports whether the loader repository has a newer release than the pin (stable tags only unless the pin is a pre-release; SemVer precedence from `release.py`, which therefore must stay importable next to it: never run the script with `python3 -I`).
   Tests: `tests/test_loader_pin.py` (no network).
 - `extract_api.py` / `check_api.py`: registry generation and validation (see `api/CLAUDE.md`).
 - `release.py`, `commitlint.py`: identical copies of the InfinityLoader-Android tools; keep both repos in

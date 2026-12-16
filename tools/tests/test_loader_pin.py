@@ -101,6 +101,89 @@ class ResolveTagTests(unittest.TestCase):
             self.run_resolve("", returncode=128)
 
 
+def ls_remote(*names: str) -> str:
+    """Fake `git ls-remote --tags` output: one distinct commit per tag name."""
+    return "".join(f"{i:040x}\trefs/tags/{name}\n" for i, name in enumerate(names, start=1))
+
+
+class LatestTests(LockFileCase):
+    def run_latest(self, pinned: str, stdout: str, returncode: int = 0, extra: list[str] | None = None):
+        self.write(pinned_lock(tag=pinned))
+        done = unittest.mock.Mock(stdout=stdout, stderr="boom", returncode=returncode)
+        out = self.path.parent / "github_output"
+        argv = ["latest", "--github-output", str(out)] + (extra or [])
+        buf = io.StringIO()
+        with unittest.mock.patch.object(lp.subprocess, "run", return_value=done), contextlib.redirect_stdout(buf):
+            code = lp.main(argv)
+        return code, buf.getvalue(), out.read_text() if out.exists() else ""
+
+    def test_newer_prerelease_is_reported(self):
+        code, _, out = self.run_latest(
+            "v0.1.0-alpha.4", ls_remote("v0.1.0-alpha.4", "v0.1.0-alpha.10", "v0.1.0-alpha.9")
+        )
+        self.assertEqual(code, 0)
+        # Numeric identifiers compare numerically: alpha.10 > alpha.9 > alpha.4.
+        self.assertIn("latest_tag=v0.1.0-alpha.10\n", out)
+        self.assertIn("newer=true\n", out)
+        self.assertIn("pinned_tag=v0.1.0-alpha.4\n", out)
+        self.assertIn("repository=owner/repo\n", out)
+
+    def test_up_to_date(self):
+        _, _, out = self.run_latest("v0.1.0-alpha.4", ls_remote("v0.1.0-alpha.3", "v0.1.0-alpha.4"))
+        self.assertIn("newer=false\n", out)
+
+    def test_stable_release_beats_the_pinned_prerelease(self):
+        _, _, out = self.run_latest("v0.1.0-alpha.4", ls_remote("v0.1.0-alpha.4", "v0.1.0", "v0.1.0-rc.1"))
+        self.assertIn("latest_tag=v0.1.0\n", out)
+        self.assertIn("newer=true\n", out)
+
+    def test_stable_pin_ignores_prereleases(self):
+        _, _, out = self.run_latest("v0.1.0", ls_remote("v0.1.0", "v0.2.0-alpha.1"))
+        self.assertIn("latest_tag=v0.1.0\n", out)
+        self.assertIn("newer=false\n", out)
+
+    def test_pin_ahead_of_every_tag_warns(self):
+        _, stdout, out = self.run_latest("v0.1.0-alpha.4", ls_remote("v0.1.0-alpha.3"))
+        self.assertIn("::warning", stdout)
+        self.assertIn("no longer exists", stdout)
+        self.assertIn("newer=false\n", out)
+
+    def test_unusual_but_valid_prerelease_identifiers_are_ordered(self):
+        # Hyphens inside identifiers and a leading-digit alphanumeric identifier are valid SemVer.
+        _, _, out = self.run_latest("v1.0.0-x-y.0a", ls_remote("v1.0.0-x-y.0a", "v1.0.0-x-y.0b"))
+        self.assertIn("latest_tag=v1.0.0-x-y.0b\n", out)
+        self.assertIn("newer=true\n", out)
+
+    def test_tag_regex_is_never_wider_than_release_semver(self):
+        for tag in ("v0.0.0", "v1.0.0-x-y.0a", "v1.2.3-alpha.1", "v10.20.30-0.3.7", "v1.0.0-rc.1"):
+            self.assertTrue(lp.TAG_RE.match(tag), tag)
+            lp.release.SemVer.parse(tag[1:])
+
+    def test_foreign_tags_are_ignored(self):
+        _, _, out = self.run_latest("v0.1.0-alpha.4", ls_remote("v2-experimental", "v9", "v0.1.0-alpha.4"))
+        self.assertIn("latest_tag=v0.1.0-alpha.4\n", out)
+
+    def test_annotated_tag_reports_the_peeled_commit(self):
+        stdout = f"{OTHER}\trefs/tags/v0.2.0\n{COMMIT}\trefs/tags/v0.2.0^{{}}\n"
+        _, _, out = self.run_latest("v0.1.0", stdout)
+        self.assertIn(f"latest_commit={COMMIT}\n", out)
+
+    def test_no_tags_is_an_error_with_an_annotation(self):
+        code, stdout, _ = self.run_latest("v0.1.0-alpha.4", "")
+        self.assertEqual(code, 1)
+        self.assertIn("::error title=loader_pin.py latest::", stdout)
+
+    def test_git_failure_is_an_error(self):
+        code, stdout, _ = self.run_latest("v0.1.0-alpha.4", "", returncode=128)
+        self.assertEqual(code, 1)
+        self.assertIn("failed: boom", stdout)
+
+    def test_pending_lock_is_an_error(self):
+        self.write({"schema": lp.SCHEMA, "repository": "o/r", "status": "pending"})
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(lp.main(["latest"]), 1)
+
+
 HEADER = "// SPDX\n//\n// loader.h - the C ABI\n#define IL_ABI_VERSION 2\n"
 VENDORED = (
     "// SPDX\n//\n// VENDORED COPY of the loader header.\n// more banner\n//\n"

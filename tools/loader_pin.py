@@ -26,6 +26,10 @@ abi --loader-src DIR
     Fail unless ``include/infinityloader/loader.h`` here equals the loader's header in DIR (ignoring the
     "vendored copy" banner): the bundled loader must speak the ABI this module was built against.
     ``pin`` and ``verify`` perform the same comparison on the header downloaded at the pinned commit.
+latest [--github-output FILE]
+    Report whether the loader repository has a newer release than the pinned one (read-only; never
+    changes the lock). Used by the scheduled ``loader-watch`` workflow, because Dependabot cannot see
+    this pin. See ``cmd_latest`` for the exact comparison rule.
 verify [--github-output FILE]
     Release gate: the lock must be ``pinned`` and the tag must still point at the pinned commit
     (detects a moved or deleted tag). Prints, and optionally appends to FILE, ``KEY=VALUE`` lines.
@@ -41,6 +45,12 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+# ``release.py`` is a sibling script (stdlib only, no side effects on import) that already implements
+# SemVer 2.0.0 precedence; reusing it avoids a second, possibly diverging comparison. It lives next to
+# this file, so this import works when the script is run directly or by the unit tests, but NOT with
+# ``python3 -I`` (isolated mode drops the script directory from ``sys.path``); no caller uses ``-I``.
+import release
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK_FILE = ROOT / "tools" / "loader.lock.json"
@@ -128,6 +138,62 @@ def resolve_tag(repository: str, tag: str) -> str:
     return commit
 
 
+def list_tags(repository: str) -> dict[str, str]:
+    """Every SemVer ``v*`` tag of ``repository`` mapped to the commit it points at (annotated tags peeled).
+
+    Tags that do not match ``TAG_RE`` (foreign names such as ``v2-experimental``) are ignored. One network
+    round trip, no clone. For the loader a tag implies a published release: its release workflow creates
+    the tag and the (non-draft) GitHub release in a single ``gh release create`` call.
+    """
+    url = f"https://github.com/{repository}.git"
+    try:
+        result = subprocess.run(
+            ["git", "ls-remote", "--tags", url, "refs/tags/v*"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as err:
+        raise LoaderError(f"could not run `git ls-remote --tags {url}`: {err}") from None
+    if result.returncode != 0:
+        raise LoaderError(f"`git ls-remote --tags {url}` failed: {result.stderr.strip()}")
+    plain: dict[str, str] = {}
+    peeled: dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        commit, _, ref = line.partition("\t")
+        if not ref.startswith("refs/tags/") or not COMMIT_RE.match(commit):
+            continue
+        name = ref[len("refs/tags/") :]
+        # An annotated tag is listed twice: the tag object, then ``name^{}`` = the commit we want.
+        if name.endswith("^{}"):
+            peeled[name[:-3]] = commit
+        else:
+            plain[name] = commit
+    tags = {name: peeled.get(name, commit) for name, commit in plain.items() if TAG_RE.match(name)}
+    return tags
+
+
+def newest_tag(tags: dict[str, str], pinned_tag: str) -> str | None:
+    """Highest tag by SemVer precedence, or None when no tag is eligible.
+
+    Stable releases only, unless the pinned tag is itself a pre-release: a project pinned to a stable
+    loader should not be nagged about pre-releases, while one already on a pre-release series (every
+    loader release so far) must see its next pre-release.
+    """
+    try:
+        pinned_is_pre = release.SemVer.parse(pinned_tag[1:]).is_prerelease
+        parsed = {name: release.SemVer.parse(name[1:]) for name in tags}
+    except release.ReleaseError as err:
+        # TAG_RE is a subset of release.SEMVER_RE, so this is unreachable today; if the two ever drift
+        # apart, fail with an annotated message instead of a bare traceback in the scheduled run.
+        raise LoaderError(f"a tag that looks like SemVer was rejected by release.py: {err}") from None
+    eligible = {name: version for name, version in parsed.items() if pinned_is_pre or not version.is_prerelease}
+    if not eligible:
+        return None
+    return max(eligible, key=eligible.__getitem__)
+
+
 # --------------------------------------------------------------------------- #
 # ABI contract
 # --------------------------------------------------------------------------- #
@@ -190,6 +256,40 @@ def cmd_pin(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_latest(args: argparse.Namespace) -> int:
+    """Compare the pinned tag with the newest eligible tag of the loader repository (read-only).
+
+    ``newer=true`` only when the newest tag is strictly greater (SemVer precedence) than the pinned one.
+    A pin that is *ahead* of every published tag (for example a tag that was deleted) is reported as
+    ``newer=false`` with a warning, never silently accepted. A lock that is still ``pending`` has
+    nothing to compare against and is an error.
+    """
+    lock = load_lock()
+    require_pinned(lock)
+    tags = list_tags(lock["repository"])
+    newest = newest_tag(tags, lock["tag"])
+    if newest is None:
+        raise LoaderError(f"{lock['repository']} has no eligible release tag, so there is nothing to compare with")
+    pinned_version = release.SemVer.parse(lock["tag"][1:])
+    newer = release.SemVer.parse(newest[1:]) > pinned_version
+    if lock["tag"] not in tags:
+        print(
+            f"::warning title=loader_pin.py latest::pinned tag {lock['tag']} no longer exists in {lock['repository']}"
+        )
+    lines = [
+        f"repository={lock['repository']}",
+        f"pinned_tag={lock['tag']}",
+        f"latest_tag={newest}",
+        f"latest_commit={tags[newest]}",
+        f"newer={'true' if newer else 'false'}",
+    ]
+    print("\n".join(lines))
+    if args.github_output:
+        with open(args.github_output, "a", encoding="utf-8") as out:
+            out.write("\n".join(lines) + "\n")
+    return 0
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     lock = load_lock()
     require_pinned(lock)
@@ -230,6 +330,9 @@ def build_parser() -> argparse.ArgumentParser:
     pin = sub.add_parser("pin", help="pin a loader release tag (resolved to its commit) into the lock file")
     pin.add_argument("--tag", required=True)
     pin.set_defaults(func=cmd_pin)
+    latest = sub.add_parser("latest", help="report whether the loader repository has a newer release than the pin")
+    latest.add_argument("--github-output", help="also append KEY=VALUE lines to this file ($GITHUB_OUTPUT)")
+    latest.set_defaults(func=cmd_latest)
     verify = sub.add_parser("verify", help="release gate: pinned, and the tag still points at the pinned commit")
     verify.add_argument("--github-output", help="also append KEY=VALUE lines to this file ($GITHUB_OUTPUT)")
     verify.set_defaults(func=cmd_verify)

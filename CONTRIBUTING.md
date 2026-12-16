@@ -97,7 +97,7 @@ Scopes: `patcher`, `api`, `lua`, `module`, `ci`, `nix`, `release`, `docs`, `deps
    documented: it gets **no** generated entry. Hand-written bullets must therefore cover everything user-facing in
    that PR, otherwise it is missing from the release notes.
 4. Release assets: `libEEex-<abi>.so`, `libInfinityLoader-<abi>.so` (built from the commit pinned in
-   `tools/loader.lock.json`; bump it with `python3 tools/loader_pin.py pin --tag <loader tag>` in a reviewed PR), `patch_apk.py`,
+   `tools/loader.lock.json`; bump it with `python3 tools/loader_pin.py pin --tag <loader tag>` in a reviewed PR; the weekly `Loader release watch` workflow opens an issue when a newer loader release exists), `patch_apk.py`,
    `games.json`, `SHA256SUMS`. **Never** APK/AAB/OBB.
 
 ## 7. Dependencies and Dependabot
