@@ -1733,7 +1733,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_BNot",
@@ -1743,7 +1743,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_BOr",
@@ -1753,7 +1753,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_CFuncToPtr",
@@ -2632,7 +2632,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GetPatternMap",
@@ -3970,7 +3970,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Label",
@@ -8732,7 +8732,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Projectile_CastUT",
@@ -8855,7 +8855,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Read16",
@@ -9812,7 +9812,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_SetBit",
@@ -11442,7 +11442,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ToHex",

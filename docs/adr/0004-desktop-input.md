@@ -94,7 +94,7 @@ Built from the tree of commit `be2327e` (the template and the patcher were commi
 ## Build provenance
 
 Loader: InfinityLoader-Android `3a97b0e` (its `src/` and `include/` equal tag `v0.1.0-alpha.2`), `libInfinityLoader.so` sha256 `7cfe35a721b89d55dd30ee63c234139d69d896e106d8e6717d422e70173df619`.
-The auditable build is the one in *Final verification* above (commit `d2d2299`, hashes there and in `/home/drizzt/eeex-test/FINAL-HASHES.txt`). Earlier iterations of the same
+The auditable build is the one in *Final verification* above (commit `d2d2299`, hashes there and in a hash list kept outside the repository). Earlier iterations of the same
 day used earlier trees; their results are the facts above, and the final build re-checked buttons and finger input on both games. All builds were made locally, not by CI,
 and signed with a throw-away test key kept outside the repository.
 

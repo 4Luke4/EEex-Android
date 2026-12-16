@@ -16,7 +16,8 @@
 // Program Interface"). The two numeric types are NOT assumed: InfinityLoader-Android ADR-0010
 // proved from the game libraries that on arm64 `lua_Number` is a `double` (the value travels in
 // the floating-point register d0 and is stored as a double). `lua_Integer` is deliberately absent
-// from this table until it is needed and proven for the ABI in question.
+// from this table: integers are read with tonumberx and converted by lua_arith.h, which defines
+// the out-of-range behaviour instead of inheriting each CPU's.
 #pragma once
 
 #include <cstddef>
@@ -55,12 +56,29 @@ struct Api {
     int (*gettop)(lua_State* L) = nullptr;
     /// void lua_settop(lua_State* L, int index): sets the stack height (pops when lowering it).
     void (*settop)(lua_State* L, int index) = nullptr;
+    /// lua_Number lua_tonumberx(L, index, int* isnum): converts a number or numeric string, else 0.
+    /// With lua_Number == double (ADR-0010). Integers are never read through the engine: see
+    /// lua_arith.h for why the double -> int64 step is done by this module.
+    double (*tonumberx)(lua_State* L, int index, int* isnum) = nullptr;
+    /// const char* lua_pushstring(L, s): pushes a copy of a NUL-terminated string.
+    const char* (*pushstring)(lua_State* L, const char* s) = nullptr;
+    /// int lua_type(L, index): LUA_TNONE (-1), LUA_TNIL (0), ... LUA_TNUMBER (3), LUA_TTABLE (5).
+    int (*type)(lua_State* L, int index) = nullptr;
+    /// void lua_rawgeti(L, index, int n): pushes t[n] without metamethods.
+    void (*rawgeti)(lua_State* L, int index, int n) = nullptr;
+    /// int lua_checkstack(L, int extra): makes room for `extra` more slots; 0 when impossible.
+    int (*checkstack)(lua_State* L, int extra) = nullptr;
+    /// int luaL_error(L, const char* fmt, ...): raises an error (does not return). Variadic; only
+    /// ever called with "%s"/"%d" formats.
+    int (*error)(lua_State* L, const char* fmt, ...) = nullptr;
 
     /// True when every pointer is set.
     [[nodiscard]] bool complete() const noexcept {
         return pushcclosure != nullptr && setglobal != nullptr && pushnumber != nullptr &&
                loadbufferx != nullptr && pcallk != nullptr && tolstring != nullptr &&
-               gettop != nullptr && settop != nullptr;
+               gettop != nullptr && settop != nullptr && tonumberx != nullptr &&
+               pushstring != nullptr && type != nullptr && rawgeti != nullptr &&
+               checkstack != nullptr && error != nullptr;
     }
 };
 

@@ -262,7 +262,10 @@ class LuaCatsStyleTests(unittest.TestCase):
         natives = NativeFunctionRegistryTests().native_names()
         self.assertEqual(set(declared), natives)
         for name, params in declared.items():
-            self.assertEqual(params, by_name[name]["params"], name)
+            # `called-only` functions have no parameter list in the registry (upstream's Lua never
+            # defines them); the declaration then carries the names of our own specification.
+            if by_name[name]["params"] is not None:
+                self.assertEqual(params, by_name[name]["params"], name)
 
     def test_meta_files_are_not_embedded(self):
         """Only lua/*.lua is embedded and run; a meta file there would overwrite the native functions."""

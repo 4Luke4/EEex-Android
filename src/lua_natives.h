@@ -36,6 +36,11 @@ struct RegisterResult {
 /// Idempotent: only the first call has an effect.
 void mark_initialized() noexcept;
 
+/// Where EEex_Print sends its text. nullptr (the default) = Android's log, tag "EEex"; on the
+/// host the default discards the text. Tests install their own to observe it.
+using PrintSink = void (*)(const char* text);
+void set_print_sink(PrintSink sink) noexcept;
+
 /// Registers every native as a global of `L` (a function value under its EEex name).
 ///
 /// It runs the registration inside a protected call, so an error such as out-of-memory is turned

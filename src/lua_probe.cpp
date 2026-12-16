@@ -163,6 +163,21 @@ constexpr const char* kChunk =
     "tostring('a' < 'B') .. tostring('Z' < 'a')\n"
     "end\n"
     "local helpersOk, helpersText = pcall(helpers)\n"
+    // The engine-independent natives (ADR-0011): one call each (the expected values are the ones
+    // the host test asserts, tests/test_lua_natives.cpp). The failing call checks that a Lua error
+    // raised by a native unwinds cleanly through the engine's protected call. EEex_Print is called
+    // once (it appears in the log under the tag "EEex").
+    "local function natives()\n"
+    "  local failed, failure = pcall(EEex_SelectFromTables, 1, 2)\n"
+    "  EEex_Print('EEex-native-print-probe')\n"
+    "  return table.concat({ EEex_BAnd(0xFF0, 0x0FF), EEex_BOr(0xF0, 0x0F), EEex_BNot(0),\n"
+    "    EEex_LShift(1, 10), EEex_RShift(-1, 63), EEex_ToDecStr(-12345),\n"
+    "    table.concat({ EEex_SelectFromTables(2, 2, { 10, 20, 30 }) }, '/'),\n"
+    "    tostring(EEex_LShift(1, 64)), tostring(EEex_BOr(2^63, 0) == -2^63),\n"
+    "    tostring(failed) .. ':' .. tostring(failure),\n"
+    "    tostring(EEex_GetMicroseconds() >= 0) }, ',')\n"
+    "end\n"
+    "local nativesOk, nativesText = pcall(natives)\n"
     "return _VERSION .. ' ' .. table.concat(out, ' ') .. ' | io{' .. keys(io) .. '} os{' .. "
     "keys(os)\n"
     "  .. '} preload{' .. keys(type(package) == 'table' and package.preload or nil) .. '}'\n"
@@ -174,6 +189,7 @@ constexpr const char* kChunk =
     "EEex_Utility_GetMicroseconds() or nil)\n"
     "  .. ' utility=' .. tostring(utilityOk) .. ':' .. tostring(utilityText)\n"
     "  .. ' helpers=' .. tostring(helpersOk) .. ':' .. tostring(helpersText)\n"
+    "  .. ' natives=' .. tostring(nativesOk) .. ':' .. tostring(nativesText)\n"
     "  .. ' marker=' .. tostring(rawget(_G, 'eeex_probe_marker'))";
 
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.

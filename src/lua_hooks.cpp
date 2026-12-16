@@ -136,8 +136,15 @@ InstallResult install(const il_host_info* host) noexcept {
     Wanted tolstring{"lua_tolstring", nullptr, 0};
     Wanted gettop{"lua_gettop", nullptr, 0};
     Wanted settop{"lua_settop", nullptr, 0};
-    Wanted* all[] = {&bootstrap,   &state,  &pushcclosure, &setglobal, &pushnumber,
-                     &loadbufferx, &pcallk, &tolstring,    &gettop,    &settop};
+    Wanted tonumberx{"lua_tonumberx", nullptr, 0};
+    Wanted pushstring{"lua_pushstring", nullptr, 0};
+    Wanted type{"lua_type", nullptr, 0};
+    Wanted rawgeti{"lua_rawgeti", nullptr, 0};
+    Wanted checkstack{"lua_checkstack", nullptr, 0};
+    Wanted lerror{"luaL_error", nullptr, 0};
+    Wanted* all[] = {&bootstrap, &state,     &pushcclosure, &setglobal, &pushnumber, &loadbufferx,
+                     &pcallk,    &tolstring, &gettop,       &settop,    &tonumberx,  &pushstring,
+                     &type,      &rawgeti,   &checkstack,   &lerror};
     for (Wanted* w : all) {
         const int32_t rc = api->resolve_symbol(kEngineLib, w->name, &w->address, &w->size);
         if (rc != 0) {
@@ -157,6 +164,12 @@ InstallResult install(const il_host_info* host) noexcept {
     g_api.tolstring = reinterpret_cast<decltype(g_api.tolstring)>(tolstring.address);
     g_api.gettop = reinterpret_cast<decltype(g_api.gettop)>(gettop.address);
     g_api.settop = reinterpret_cast<decltype(g_api.settop)>(settop.address);
+    g_api.tonumberx = reinterpret_cast<decltype(g_api.tonumberx)>(tonumberx.address);
+    g_api.pushstring = reinterpret_cast<decltype(g_api.pushstring)>(pushstring.address);
+    g_api.type = reinterpret_cast<decltype(g_api.type)>(type.address);
+    g_api.rawgeti = reinterpret_cast<decltype(g_api.rawgeti)>(rawgeti.address);
+    g_api.checkstack = reinterpret_cast<decltype(g_api.checkstack)>(checkstack.address);
+    g_api.error = reinterpret_cast<decltype(g_api.error)>(lerror.address);
 
     // If the state already exists, bootstrapLua() ran before this module and the hook below would
     // never fire: say so loudly instead of pretending the bridge is active.
