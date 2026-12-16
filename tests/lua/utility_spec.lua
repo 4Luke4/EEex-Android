@@ -798,4 +798,53 @@ do
 	check(forwarded.n == 4 and forwarded[1] == "t" and forwarded[2] == "s" and forwarded[3] == true and forwarded[4] == false, "Utility_Split: passes all four arguments on")
 end
 
+-- ---- EEex_Utility_IterateCPtrList --------------------------------------------------------------
+-- Specification (from reading upstream's code, ADR-0014): start at list.m_pNodeHead; for each node
+-- call func(node.data); stop (return nothing) as soon as func returns a true value (not nil, not
+-- false); otherwise continue with node.pNext, which is read AFTER func returned; a nil or false
+-- node ends the walk. Plain tables stand in for the engine's userdata here (the userdata itself is
+-- tested in tests/test_lua_userdata.cpp).
+do
+	local function chain(...)
+		local values = pack(...)
+		local head
+		for i = values.n, 1, -1 do
+			head = { data = values[i], pNext = head }
+		end
+		return { m_pNodeHead = head }
+	end
+	local seen = {}
+	EEex_Utility_IterateCPtrList(chain("a", "b", "c"), function(d) seen[#seen + 1] = d end)
+	check(same(seen, { "a", "b", "c" }), "IterateCPtrList: visits every node in order")
+	check(select("#", EEex_Utility_IterateCPtrList(chain("a"), function() end)) == 0, "IterateCPtrList: returns nothing")
+	seen = {}
+	EEex_Utility_IterateCPtrList(chain("a", "b", "c"), function(d) seen[#seen + 1] = d return d == "b" end)
+	check(same(seen, { "a", "b" }), "IterateCPtrList: a true result stops the walk after that node")
+	seen = {}
+	EEex_Utility_IterateCPtrList(chain(1, 2, 3), function(d) seen[#seen + 1] = d return 0 end)
+	check(same(seen, { 1 }), "IterateCPtrList: any value but nil and false counts as true (0 does)")
+	seen = {}
+	EEex_Utility_IterateCPtrList(chain(1, 2, 3), function(d) seen[#seen + 1] = d return false end)
+	check(same(seen, { 1, 2, 3 }), "IterateCPtrList: false does not stop the walk")
+	local calls = 0
+	EEex_Utility_IterateCPtrList({}, function() calls = calls + 1 end)
+	EEex_Utility_IterateCPtrList({ m_pNodeHead = false }, function() calls = calls + 1 end)
+	check(calls == 0, "IterateCPtrList: no head, no calls")
+	seen = {}
+	EEex_Utility_IterateCPtrList(chain(nil, "x"), function(d) seen[#seen + 1] = tostring(d) end)
+	check(same(seen, { "nil", "x" }), "IterateCPtrList: a node with nil data is still visited")
+	-- pNext is read after the callback, so the callback can cut the list short or splice.
+	local list = chain("a", "b", "c")
+	seen = {}
+	EEex_Utility_IterateCPtrList(list, function(d)
+		seen[#seen + 1] = d
+		if d == "a" then list.m_pNodeHead.pNext = list.m_pNodeHead.pNext.pNext end
+	end)
+	check(same(seen, { "a", "c" }), "IterateCPtrList: pNext is read after func returned")
+	check(raises(EEex_Utility_IterateCPtrList, nil, function() end), "IterateCPtrList: a nil list raises")
+	check(raises(EEex_Utility_IterateCPtrList, chain("a"), nil), "IterateCPtrList: a nil func raises when a node exists")
+	check(not raises(EEex_Utility_IterateCPtrList, chain(), nil), "IterateCPtrList: a nil func is not used for an empty list")
+	check(raises(EEex_Utility_IterateCPtrList, chain("a"), function() error("boom") end), "IterateCPtrList: errors of func propagate")
+end
+
 return table.concat(failures, "\n")

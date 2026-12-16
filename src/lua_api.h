@@ -28,6 +28,17 @@ struct lua_State;
 
 namespace eeex::lua {
 
+/// Pseudo-index of the registry (Lua 5.2 `luaconf.h`: `-LUAI_MAXSTACK - 1000` with
+/// `LUAI_MAXSTACK` = 1000000). InfinityLoader-Android ADR-0008 fact 9 shows the engine's
+/// `lua_pushvalue` builds exactly this constant (arm64); the host tests run against the stock
+/// library, which uses the same value.
+inline constexpr int kRegistryIndex = -1001000;
+
+/// Pseudo-index of upvalue `i` (1-based) of the running C closure (`lua_upvalueindex` macro).
+constexpr int upvalue_index(int i) noexcept {
+    return kRegistryIndex - i;
+}
+
 /// `int (*lua_CFunction)(lua_State*)`: a native function callable from Lua. It returns the number
 /// of results it pushed (Lua manual, section 4.6).
 using CFunction = int (*)(lua_State* L);
@@ -72,13 +83,55 @@ struct Api {
     /// ever called with "%s"/"%d" formats.
     int (*error)(lua_State* L, const char* fmt, ...) = nullptr;
 
+    // ---- Added for the typed-userdata layer (ADR-0014). All are exported by the engine
+    // (InfinityLoader-Android ADR-0008 fact 10) and have the signatures of the Lua 5.2 manual.
+    /// void* lua_newuserdata(L, size_t size): pushes a new full userdata (a memory block owned by
+    /// Lua) and returns its address.
+    void* (*newuserdata)(lua_State* L, std::size_t size) = nullptr;
+    /// void* lua_touserdata(L, index): the block of a full userdata, the pointer of a light
+    /// userdata, else NULL.
+    void* (*touserdata)(lua_State* L, int index) = nullptr;
+    /// void lua_pushnil(L)
+    void (*pushnil)(lua_State* L) = nullptr;
+    /// void lua_pushlightuserdata(L, void* p): a bare pointer value (no metatable, no ownership).
+    void (*pushlightuserdata)(lua_State* L, void* p) = nullptr;
+    /// void lua_pushvalue(L, index): pushes a copy of the value at `index`.
+    void (*pushvalue)(lua_State* L, int index) = nullptr;
+    /// void lua_createtable(L, narr, nrec): pushes a new table with preallocated slots.
+    void (*createtable)(lua_State* L, int narr, int nrec) = nullptr;
+    /// void lua_setfield(L, index, const char* k): t[k] = (value on top); pops the value.
+    void (*setfield)(lua_State* L, int index, const char* k) = nullptr;
+    /// void lua_rawget(L, index): pops a key, pushes t[key] without metamethods.
+    void (*rawget)(lua_State* L, int index) = nullptr;
+    /// void lua_rawset(L, index): t[key] = value (key and value popped), no metamethods.
+    void (*rawset)(lua_State* L, int index) = nullptr;
+    /// void lua_rawgetp(L, index, const void* p): pushes t[lightuserdata(p)], no metamethods.
+    void (*rawgetp)(lua_State* L, int index, const void* p) = nullptr;
+    /// void lua_rawsetp(L, index, const void* p): t[lightuserdata(p)] = (value on top); pops it.
+    void (*rawsetp)(lua_State* L, int index, const void* p) = nullptr;
+    /// int lua_getmetatable(L, index): pushes the metatable and returns 1, or returns 0 and
+    /// pushes nothing.
+    int (*getmetatable)(lua_State* L, int index) = nullptr;
+    /// int lua_setmetatable(L, index): pops a table (or nil) and makes it the metatable of the
+    /// value at `index`.
+    int (*setmetatable)(lua_State* L, int index) = nullptr;
+
+    /// const char* lua_typename(L, int tag): the name of a type tag ("nil", "number", ...).
+    const char* (*typename_of)(lua_State* L, int tag) = nullptr;
+    /// int lua_toboolean(L, index): 0 for nil and false, 1 for every other value.
+    int (*toboolean)(lua_State* L, int index) = nullptr;
+
     /// True when every pointer is set.
     [[nodiscard]] bool complete() const noexcept {
         return pushcclosure != nullptr && setglobal != nullptr && pushnumber != nullptr &&
                loadbufferx != nullptr && pcallk != nullptr && tolstring != nullptr &&
                gettop != nullptr && settop != nullptr && tonumberx != nullptr &&
                pushstring != nullptr && type != nullptr && rawgeti != nullptr &&
-               checkstack != nullptr && error != nullptr;
+               checkstack != nullptr && error != nullptr && newuserdata != nullptr &&
+               touserdata != nullptr && pushnil != nullptr && pushlightuserdata != nullptr &&
+               pushvalue != nullptr && createtable != nullptr && setfield != nullptr &&
+               rawget != nullptr && rawset != nullptr && rawgetp != nullptr && rawsetp != nullptr &&
+               getmetatable != nullptr && setmetatable != nullptr;
     }
 };
 

@@ -21,8 +21,10 @@
 
 #include <cstddef>
 
+#include "engine_layout.h"
 #include "lua_chunks.h"
 #include "lua_natives.h"
+#include "lua_userdata.h"
 
 namespace eeex::luahooks {
 
@@ -76,6 +78,19 @@ void bootstrap_lua_replacement() {
             "Lua bridge: registration failed (status %d, %zu registered, stack %s): %s",
             result.status, result.count, result.stack_restored ? "restored" : "NOT restored",
             result.message);
+    }
+    // The engine types (arm64 only: it is the one ABI whose offsets are established, and this
+    // whole block is compiled for AArch64 alone). Failure is logged and the game goes on; the
+    // embedded Lua below only calls them when a mod does.
+    const lua::RegisterResult types = userdata::register_types(g_api, L, layout::kArm64);
+    if (types.ok) {
+        __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: registered %zu engine type(s)",
+                            types.count);
+    } else {
+        __android_log_print(ANDROID_LOG_ERROR, kTag,
+                            "Lua bridge: engine type registration failed (status %d, stack %s): %s",
+                            types.status, types.stack_restored ? "restored" : "NOT restored",
+                            types.message);
     }
     // The natives exist; now run the embedded Lua sources (EEex_Utility.lua, ...), which may call
     // them. A failing chunk is logged with its name and Lua's message; the game goes on.
@@ -142,9 +157,28 @@ InstallResult install(const il_host_info* host) noexcept {
     Wanted rawgeti{"lua_rawgeti", nullptr, 0};
     Wanted checkstack{"lua_checkstack", nullptr, 0};
     Wanted lerror{"luaL_error", nullptr, 0};
-    Wanted* all[] = {&bootstrap, &state,     &pushcclosure, &setglobal, &pushnumber, &loadbufferx,
-                     &pcallk,    &tolstring, &gettop,       &settop,    &tonumberx,  &pushstring,
-                     &type,      &rawgeti,   &checkstack,   &lerror};
+    Wanted newuserdata{"lua_newuserdata", nullptr, 0};
+    Wanted touserdata{"lua_touserdata", nullptr, 0};
+    Wanted pushnil{"lua_pushnil", nullptr, 0};
+    Wanted pushlightuserdata{"lua_pushlightuserdata", nullptr, 0};
+    Wanted pushvalue{"lua_pushvalue", nullptr, 0};
+    Wanted createtable{"lua_createtable", nullptr, 0};
+    Wanted setfield{"lua_setfield", nullptr, 0};
+    Wanted rawget{"lua_rawget", nullptr, 0};
+    Wanted rawset{"lua_rawset", nullptr, 0};
+    Wanted rawgetp{"lua_rawgetp", nullptr, 0};
+    Wanted rawsetp{"lua_rawsetp", nullptr, 0};
+    Wanted getmetatable{"lua_getmetatable", nullptr, 0};
+    Wanted setmetatable{"lua_setmetatable", nullptr, 0};
+    Wanted typename_of{"lua_typename", nullptr, 0};
+    Wanted toboolean{"lua_toboolean", nullptr, 0};
+    Wanted* all[] = {&bootstrap,   &state,       &pushcclosure, &setglobal,    &pushnumber,
+                     &loadbufferx, &pcallk,      &tolstring,    &gettop,       &settop,
+                     &tonumberx,   &pushstring,  &type,         &rawgeti,      &checkstack,
+                     &lerror,      &newuserdata, &touserdata,   &pushnil,      &pushlightuserdata,
+                     &pushvalue,   &createtable, &setfield,     &rawget,       &rawset,
+                     &rawgetp,     &rawsetp,     &getmetatable, &setmetatable, &typename_of,
+                     &toboolean};
     for (Wanted* w : all) {
         const int32_t rc = api->resolve_symbol(kEngineLib, w->name, &w->address, &w->size);
         if (rc != 0) {
@@ -170,6 +204,22 @@ InstallResult install(const il_host_info* host) noexcept {
     g_api.rawgeti = reinterpret_cast<decltype(g_api.rawgeti)>(rawgeti.address);
     g_api.checkstack = reinterpret_cast<decltype(g_api.checkstack)>(checkstack.address);
     g_api.error = reinterpret_cast<decltype(g_api.error)>(lerror.address);
+    g_api.newuserdata = reinterpret_cast<decltype(g_api.newuserdata)>(newuserdata.address);
+    g_api.touserdata = reinterpret_cast<decltype(g_api.touserdata)>(touserdata.address);
+    g_api.pushnil = reinterpret_cast<decltype(g_api.pushnil)>(pushnil.address);
+    g_api.pushlightuserdata =
+        reinterpret_cast<decltype(g_api.pushlightuserdata)>(pushlightuserdata.address);
+    g_api.pushvalue = reinterpret_cast<decltype(g_api.pushvalue)>(pushvalue.address);
+    g_api.createtable = reinterpret_cast<decltype(g_api.createtable)>(createtable.address);
+    g_api.setfield = reinterpret_cast<decltype(g_api.setfield)>(setfield.address);
+    g_api.rawget = reinterpret_cast<decltype(g_api.rawget)>(rawget.address);
+    g_api.rawset = reinterpret_cast<decltype(g_api.rawset)>(rawset.address);
+    g_api.rawgetp = reinterpret_cast<decltype(g_api.rawgetp)>(rawgetp.address);
+    g_api.rawsetp = reinterpret_cast<decltype(g_api.rawsetp)>(rawsetp.address);
+    g_api.getmetatable = reinterpret_cast<decltype(g_api.getmetatable)>(getmetatable.address);
+    g_api.setmetatable = reinterpret_cast<decltype(g_api.setmetatable)>(setmetatable.address);
+    g_api.typename_of = reinterpret_cast<decltype(g_api.typename_of)>(typename_of.address);
+    g_api.toboolean = reinterpret_cast<decltype(g_api.toboolean)>(toboolean.address);
 
     // If the state already exists, bootstrapLua() ran before this module and the hook below would
     // never fire: say so loudly instead of pretending the bridge is active.

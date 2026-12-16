@@ -5,6 +5,7 @@
 - `lua/diff_natives.sh` + `diff_natives.lua`: compiles upstream's bit-operation, `ToDecStr` and `SelectFromTables` natives from a local InfinityLoader checkout (x86-64 only, `-O2`, extracted at run time, never stored; not part of CI) together with our `src/lua_natives.cpp` and compares them on edge-case and random inputs (ADR-0011).
 - `lua/diff_memory.sh` + `diff_memory.lua`: the same for the memory natives (buffer owned by the harness; the pointer-codec domain of ADR-0012 decision 2 is excluded; x86-64 only, not part of CI).
 - `lua/diff_utility.lua`: differential test of `lua/EEex_Utility.lua` against an upstream checkout used as a read-only oracle (usage in its header; not part of CI; stores nothing of upstream).
+- `lua/diff_cptrlist.lua`: the same for `EEex_Utility_IterateCPtrList` on random plain-table lists (also compares the ORDER of field reads and callback-side list edits; ADR-0014).
 - `lua/diff_helpers.lua`: the same for the general-purpose helpers and the two support functions (`EEex_ErrorMessageHandler`, `EEex_Split`); upstream's `EEex_Assembly.lua` runs x86 set-up code when loaded, so only those two functions are cut out of it in memory at run time (usage in its header; not part of CI; stores nothing of upstream).
 - `patch_apk.py`: user-facing and **stdlib-only** (must run in plain Termux). Errors are `PatchError`
   with a fix hint. Its ELF reader exists to verify patchelf's result without `readelf`.

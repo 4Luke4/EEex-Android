@@ -192,3 +192,34 @@ function EEex_WriteLString(address, text, limit) end
 ---@param text string
 ---@return EEex_Pointer pointer
 function EEex_WriteStringAuto(text) end
+
+--- An engine structure as seen by Lua: a userdata that holds the structure's address. Fields are
+--- read and written with `object.field`; see ADR-0014 for the full surface (`reference_<field>`,
+--- `usertype_<field>`, `sizeof`, `[".offsetof"]`).
+---@class CPtrList
+---@field m_pNodeHead CPtrList.CNode? First node, nil for an empty list.
+---@field m_pNodeTail CPtrList.CNode? Last node.
+---@field m_nCount integer Number of nodes.
+---@field m_pNodeFree CPtrList.CNode? Head of the free-node list.
+---@field m_nBlockSize integer Nodes allocated per block.
+
+--- A node of a `CPtrList` (the engine's `CPtrList::CNode`, registered under that exact name).
+---@class CPtrList.CNode
+---@field pNext CPtrList.CNode? The next node, nil at the end.
+---@field pPrev CPtrList.CNode? The previous node.
+---@field data userdata? The node's payload (type `UnmappedUserType`), nil when null.
+
+--- Returns a userdata of the engine type `typeName` for the object at `address`, or nil when the
+--- address is 0. The type must be registered (a Lua error otherwise: an unregistered type means its
+--- layout is still pending, so no untyped value is returned). `address` must be a pointer that an
+--- EEex pointer function returned (for example `EEex_Malloc` or `EEex_UDToPtr`).
+---@param address integer An EEex pointer.
+---@param typeName string The engine type, for example "CPtrList" or "CPtrList::CNode".
+---@return userdata? object
+function EEex_PtrToUD(address, typeName) end
+
+--- Returns the address a userdata created by EEex refers to, as an EEex pointer number, or nil
+--- when the argument is not a userdata.
+---@param object userdata
+---@return integer? address
+function EEex_UDToPtr(object) end

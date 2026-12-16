@@ -19,6 +19,7 @@
 | Link-time import stub for the loader | `src/loader_import_stub.c` | implemented; never shipped |
 | Loader C ABI header | `include/infinityloader/loader.h` | vendored copy (ABI 1) |
 | Lua API registry | `api/eeex_api.json` | 1,053 entries, 95 public names implemented (`python3 tools/check_api.py` prints the live numbers) |
+| Engine userdata | `src/lua_userdata.*`, `src/engine_layout.h` | implemented for arm64 (`CPtrList`, `CPtrList::CNode`, `EEex_PtrToUD`, `EEex_UDToPtr`); host-tested; device result in ADR-0014 (one device) |
 | Lua bridge | `src/lua_hooks.*`, `src/lua_natives.*`, `src/lua_arith.h`, `src/lua_api.h` | implemented for arm64 (one hook on `bootstrapLua()`, natives registered in the engine's Lua state); host-tested against a real Lua 5.2; device result in ADR-0007 |
 | Lua-implemented API | `lua/EEex_Utility.lua`, `src/lua_chunks.*`, `cmake/embed_lua.cmake` | iterator helpers and `EEex_Utility_DeepCopy` (ADR-0008); embedded in the library and run after the natives; host-tested, differential-tested against upstream, run on one phone |
 | Engine bindings (sprites, areas, ...) | - | not started (needs structure layouts, ROADMAP item 9) |

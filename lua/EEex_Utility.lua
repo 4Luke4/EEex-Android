@@ -304,6 +304,26 @@ function EEex_Utility_MapToSortedTable(map, sortFunc)
 	return pairsList
 end
 
+--- Walks the nodes of an engine pointer list, front to back, and calls `func(node.data)` for each.
+--- The walk ends at the last node, or right after the first call of `func` that returns a true
+--- value (anything but nil and false). A node's `pNext` is read AFTER `func` returned for that
+--- node, so `func` may change what follows it.
+---
+--- `list` is a `CPtrList` userdata (see `EEex_PtrToUD`); any value with the same fields
+--- (`m_pNodeHead`, and nodes with `data` and `pNext`) works. A list whose `m_pNodeHead` is nil is
+--- empty and `func` is never called.
+---@param list CPtrList The list to walk.
+---@param func fun(data: userdata?): boolean? Called with each node's `data`; return a true value to stop.
+function EEex_Utility_IterateCPtrList(list, func)
+	local node = list.m_pNodeHead
+	while node do
+		if func(node.data) then
+			return
+		end
+		node = node.pNext
+	end
+end
+
 --- Calls `func(index, key, value)` for every entry of `map`, in the order given by `sortFunc`.
 --- The order comes from the global `EEex_Utility_MapToSortedTable`.
 ---@param map table The map to walk.
