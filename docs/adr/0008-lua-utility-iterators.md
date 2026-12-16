@@ -40,6 +40,6 @@ ADR-0007 limited the first slice to one natively implemented, documented functio
 
 - **`verified`:** no real mod has called these functions yet; nothing is marked `verified`.
 - `EEex_Utility_DeepCopy`: only the two documented differences of decision 5 (cycle error, recursion depth) remain; the cycle case is an input on which the native never finishes, and the depth limit is only measured on the host (the engine's value is pending).
-- The other `EEex_Utility_*` functions (`Switch`, `TryCatch`, `Split`, `Merge`, ...) and everything outside `EEex_Utility.lua`.
+- The other `EEex_Utility_*` functions (`Switch`, `TryCatch`, `Split`, `Merge`, ...) are done in [ADR-0010](0010-lua-utility-helpers.md); `IterateCPtrList`/`FreeCPtrList` and everything outside `EEex_Utility.lua` are still open.
 - The registry lists the two commented-out `Augment*` names as callable; `tools/extract_api.py` should skip block comments. Removing them from the registry is a contract change and is left to the maintainer.
 - Other devices, the BG-family games, 32-bit ABIs (no hook backend), the probe-off configuration for these chunks (only the probe prints their result; without it the log line `ran 1 embedded Lua chunk(s)` is the only evidence).
