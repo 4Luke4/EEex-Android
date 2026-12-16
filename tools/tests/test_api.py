@@ -206,6 +206,7 @@ class LuaCatsStyleTests(unittest.TestCase):
     NO_RETURN = {
         "EEex_Utility_ProcessIteratorValues",
         "EEex_Utility_RemoveValue",
+        "EEex_Utility_IterateCPtrList",
         "EEex_Utility_IterateMapAsSorted",
         "EEex_Utility_Switch",
     }
