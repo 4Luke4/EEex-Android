@@ -41,7 +41,7 @@ include(cmake/embed_lua.cmake)
 eeex_embed_lua("${CMAKE_CURRENT_SOURCE_DIR}/lua" "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 
 add_library(eeex_core STATIC src/tlk_paths.cpp src/input_mode.cpp src/lua_natives.cpp
-            src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
+            src/lua_userdata.cpp src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 target_include_directories(eeex_core PUBLIC src)
 target_compile_options(eeex_core PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
 
@@ -66,6 +66,11 @@ if(EEEX_BUILD_TESTS)
     target_link_libraries(test_lua_natives PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
     target_compile_options(test_lua_natives PRIVATE -Wall -Wextra -Werror)
     add_test(NAME lua_natives COMMAND test_lua_natives)
+    add_executable(test_lua_userdata tests/test_lua_userdata.cpp)
+    target_include_directories(test_lua_userdata PRIVATE "${EEEX_LUA_INCLUDE}")
+    target_link_libraries(test_lua_userdata PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
+    target_compile_options(test_lua_userdata PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME lua_userdata COMMAND test_lua_userdata)
     add_executable(test_lua_ptr tests/test_lua_ptr.cpp)
     target_link_libraries(test_lua_ptr PRIVATE eeex_core)
     target_compile_options(test_lua_ptr PRIVATE -Wall -Wextra -Werror)
@@ -76,7 +81,7 @@ if(EEEX_BUILD_TESTS)
     target_compile_options(test_lua_utility PRIVATE -Wall -Wextra -Werror)
     target_compile_definitions(test_lua_utility PRIVATE EEEX_LUA_SPEC="${CMAKE_CURRENT_SOURCE_DIR}/tests/lua/utility_spec.lua")
     add_test(NAME lua_utility COMMAND test_lua_utility)
-    set_tests_properties(lua_natives lua_utility PROPERTIES TIMEOUT 60)  # a hung Lua loop must fail fast
+    set_tests_properties(lua_natives lua_utility lua_userdata PROPERTIES TIMEOUT 60)  # a hung Lua loop must fail fast
 endif()
 
 if(NOT ANDROID)

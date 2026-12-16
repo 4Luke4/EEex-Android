@@ -24,6 +24,7 @@
 
 #include "lua_arith.h"
 #include "lua_ptr.h"
+#include "lua_userdata.h"
 
 namespace eeex::lua {
 
@@ -560,6 +561,10 @@ constexpr Native kNatives[] = {
     {"EEex_WriteString", &eeex_write_string},
     {"EEex_WriteLString", &eeex_write_lstring},
     {"EEex_WriteStringAuto", &eeex_write_string_auto},
+    // Typed userdata (ADR-0014). Both work on any ABI; the types themselves are registered
+    // separately (lua_userdata.h) and only where their layout is established.
+    {"EEex_PtrToUD", &userdata::ptr_to_ud},
+    {"EEex_UDToPtr", &userdata::ud_to_ptr},
 };
 constexpr std::size_t kNativeCount = sizeof kNatives / sizeof kNatives[0];
 
@@ -603,6 +608,7 @@ RegisterResult register_natives(const Api& api, lua_State* L) noexcept {
     mark_initialized();  // a registered clock must have an origin
     seed_pointer_tags(L);
     g_api = &api;
+    userdata::bind(api, g_tags);  // the userdata natives share this module's pointer codec
     g_registered = 0;
 
     const int top_before = api.gettop(L);

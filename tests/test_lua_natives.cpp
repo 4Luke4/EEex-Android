@@ -24,6 +24,7 @@ extern "C" {
 
 #include "check.h"
 #include "lua_natives.h"
+#include "real_api.h"
 
 using eeex::lua::Api;
 
@@ -31,22 +32,7 @@ namespace {
 
 /// An Api backed by the real Lua library linked into this test.
 Api real_api() {
-    Api api;
-    api.pushcclosure = &lua_pushcclosure;
-    api.setglobal = &lua_setglobal;
-    api.pushnumber = &lua_pushnumber;
-    api.loadbufferx = &luaL_loadbufferx;
-    api.pcallk = &lua_pcallk;
-    api.tolstring = &lua_tolstring;
-    api.gettop = &lua_gettop;
-    api.settop = &lua_settop;
-    api.tonumberx = &lua_tonumberx;
-    api.pushstring = &lua_pushstring;
-    api.type = &lua_type;
-    api.rawgeti = &lua_rawgeti;
-    api.checkstack = &lua_checkstack;
-    api.error = &luaL_error;
-    return api;
+    return eeex_test::real_lua_api();
 }
 
 /// A fresh state with the same standard libraries the engine opens (no io/os/package).

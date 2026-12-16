@@ -21,6 +21,7 @@ extern "C" {
 #include "check.h"
 #include "lua_chunks.h"
 #include "lua_natives.h"
+#include "real_api.h"
 
 using eeex::lua::Api;
 using eeex::lua::EmbeddedChunk;
@@ -28,22 +29,7 @@ using eeex::lua::EmbeddedChunk;
 namespace {
 
 Api real_api() {
-    Api api;
-    api.pushcclosure = &lua_pushcclosure;
-    api.setglobal = &lua_setglobal;
-    api.pushnumber = &lua_pushnumber;
-    api.loadbufferx = &luaL_loadbufferx;
-    api.pcallk = &lua_pcallk;
-    api.tolstring = &lua_tolstring;
-    api.gettop = &lua_gettop;
-    api.settop = &lua_settop;
-    api.tonumberx = &lua_tonumberx;
-    api.pushstring = &lua_pushstring;
-    api.type = &lua_type;
-    api.rawgeti = &lua_rawgeti;
-    api.checkstack = &lua_checkstack;
-    api.error = &luaL_error;
-    return api;
+    return eeex_test::real_lua_api();
 }
 
 /// The engine's set of libraries (ADR-0008): _G, table, string, bit32, math, debug.
