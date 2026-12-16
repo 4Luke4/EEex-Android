@@ -469,4 +469,328 @@ do
 	check(#aliases == 24, "the alias list covers every registry alias")
 end
 
+----------------------------------------------------------------------------------------------
+-- General-purpose helpers (docs/adr/0010-lua-utility-helpers.md). Same convention as above: each
+-- check states one observable behaviour; the comments are the specification, in our own words.
+----------------------------------------------------------------------------------------------
+
+-- Replaces a global for the duration of f, then restores it (even if f raises).
+local function withGlobal(name, replacement, f)
+	local saved = _G[name]
+	_G[name] = replacement
+	local ok, err = pcall(f)
+	_G[name] = saved
+	if not ok then
+		error(err, 0)
+	end
+end
+
+-- Runs f with `print` captured; returns the lines printed (arguments joined by tabs).
+local function capturePrint(f)
+	local lines = {}
+	withGlobal("print", function(...)
+		local parts = pack(...)
+		for i = 1, parts.n do
+			parts[i] = tostring(parts[i])
+		end
+		lines[#lines + 1] = table.concat(parts, "\t", 1, parts.n)
+	end, f)
+	return lines
+end
+
+local function raises(f, ...)
+	local ok, err = pcall(f, ...)
+	return not ok, err
+end
+
+-- ---- Default -------------------------------------------------------------------------------
+-- Only nil is replaced; false and 0 are real values.
+check(EEex_Utility_Default(nil, 5) == 5, "Default: nil gives the default")
+check(EEex_Utility_Default(false, 5) == false, "Default: false is kept")
+check(EEex_Utility_Default(0, 5) == 0, "Default: 0 is kept")
+check(EEex_Utility_Default(nil, nil) == nil, "Default: nil default is fine")
+
+-- ---- CallIfExists --------------------------------------------------------------------------
+-- Calls a truthy value with the arguments and returns every result; nil/false: nothing happens.
+do
+	local r = pack(EEex_Utility_CallIfExists(function(...) return ... end, 1, nil, 3))
+	check(r.n == 3 and r[1] == 1 and r[2] == nil and r[3] == 3, "CallIfExists: forwards arguments and all results")
+	check(select("#", EEex_Utility_CallIfExists(nil, 1)) == 0, "CallIfExists: nil returns nothing")
+	check(select("#", EEex_Utility_CallIfExists(false, 1)) == 0, "CallIfExists: false returns nothing")
+	check(raises(EEex_Utility_CallIfExists, 5), "CallIfExists: a truthy non-function is called and fails")
+end
+
+-- ---- CallSuper -----------------------------------------------------------------------------
+-- Looks the name up in the METATABLE (plain indexing, `__metatable` wins via getmetatable) and
+-- calls it WITHOUT the object, passing only the extra arguments.
+do
+	local seen
+	local mt = { Hello = function(...) seen = pack(...) return "r1", "r2" end }
+	local object = setmetatable({}, mt)
+	local r = pack(EEex_Utility_CallSuper(object, "Hello", "x", nil))
+	check(r.n == 2 and r[1] == "r1" and r[2] == "r2", "CallSuper: returns the function's results")
+	check(seen.n == 2 and seen[1] == "x" and seen[2] == nil, "CallSuper: the object itself is not passed")
+	check(select("#", EEex_Utility_CallSuper({}, "Hello")) == 0, "CallSuper: no metatable gives nothing")
+	check(select("#", EEex_Utility_CallSuper(object, "Missing")) == 0, "CallSuper: missing entry gives nothing")
+	local locked = setmetatable({}, { __metatable = { Hello = function() return "locked" end } })
+	check(EEex_Utility_CallSuper(locked, "Hello") == "locked", "CallSuper: honours __metatable")
+	local inherited = setmetatable({}, { __index = mt })
+	check(select("#", EEex_Utility_CallSuper(inherited, "Hello")) == 0, "CallSuper: only the metatable itself is read, not its __index")
+	withGlobal("getmetatable", function() return { Hello = function() return "replaced" end } end, function()
+		check(EEex_Utility_CallSuper({}, "Hello") == "replaced", "CallSuper: uses the global getmetatable")
+	end)
+end
+
+-- ---- Find / RemoveValue --------------------------------------------------------------------
+do
+	check(EEex_Utility_Find({ "a", "b", "c" }, "b") == 2, "Find: returns the position")
+	check(EEex_Utility_Find({ "a", "b", "b" }, "b") == 2, "Find: the first match")
+	check(EEex_Utility_Find({ "a" }, "z") == nil, "Find: no match gives nil")
+	check(EEex_Utility_Find({ "a", nil, "c" }, "c") == nil, "Find: stops at the first nil (ipairs)")
+	check(EEex_Utility_Find({ false, 0 }, false) == 1, "Find: false is a value")
+	local proxy = setmetatable({}, { __ipairs = function(t) return function(_, i) i = i + 1 if i <= 3 then return i, i * 10 end end, t, 0 end })
+	check(EEex_Utility_Find(proxy, 20) == 2, "Find: __ipairs applies")
+
+	local t = { "a", "b", "c", "b" }
+	check(select("#", EEex_Utility_RemoveValue(t, "b")) == 0, "RemoveValue: returns nothing")
+	check(same(t, { "a", "c", "b" }), "RemoveValue: removes only the first match and shifts the rest, got " .. show(t))
+	EEex_Utility_RemoveValue(t, "zzz")
+	check(same(t, { "a", "c", "b" }), "RemoveValue: no match changes nothing")
+	local viaFind = { "a", "b", "c" }
+	withGlobal("EEex_Utility_Find", function() return 1 end, function() EEex_Utility_RemoveValue(viaFind, "c") end)
+	check(same(viaFind, { "b", "c" }), "RemoveValue: locates the element with the global EEex_Utility_Find, got " .. show(viaFind))
+end
+
+-- ---- GetOrCreate / GetOrCreateTable --------------------------------------------------------
+do
+	local t = { present = false }
+	check(EEex_Utility_GetOrCreate(t, "present", 9) == false, "GetOrCreate: false counts as present")
+	check(EEex_Utility_GetOrCreate(t, "new", 9) == 9 and t.new == 9, "GetOrCreate: stores and returns the default")
+	check(EEex_Utility_GetOrCreate(t, "nilDefault", nil) == nil and t.nilDefault == nil, "GetOrCreate: nil default stores nothing")
+	local reads = 0
+	local viaIndex = setmetatable({}, { __index = function() reads = reads + 1 return "from-index" end })
+	check(EEex_Utility_GetOrCreate(viaIndex, "k", "d") == "from-index" and rawget(viaIndex, "k") == nil and reads == 1, "GetOrCreate: reads with normal indexing")
+
+	local u = {}
+	local created = EEex_Utility_GetOrCreateTable(u, "k")
+	check(type(created) == "table" and u.k == created and next(created) == nil, "GetOrCreateTable: creates, stores and returns an empty table")
+	check(EEex_Utility_GetOrCreateTable(u, "k") == created, "GetOrCreateTable: returns the stored table the second time")
+	local sawStored
+	local filled = EEex_Utility_GetOrCreateTable(u, "k2", function(new) sawStored = rawget(u, "k2") new.x = 1 end)
+	check(filled.x == 1 and u.k2 == filled and sawStored == nil, "GetOrCreateTable: fills the table BEFORE it is stored")
+	local called = false
+	EEex_Utility_GetOrCreateTable(u, "k2", function() called = true end)
+	check(not called, "GetOrCreateTable: no fill when present")
+	check(EEex_Utility_GetOrCreateTable({ k = false }, "k") == false, "GetOrCreateTable: false counts as present")
+end
+
+-- ---- Merge ---------------------------------------------------------------------------------
+do
+	local merged = EEex_Utility_Merge({ { a = 1, b = 2 }, { b = 3, c = 4 }, plain = 5 })
+	check(merged.a == 1 and merged.c == 4 and merged.plain == 5, "Merge: table values are merged, others kept by key")
+	check(merged.b == 2 or merged.b == 3, "Merge: a clash keeps one of the values")
+	check(merged[1] == nil and merged[2] == nil, "Merge: a table value is not stored under its own key")
+	local nested = EEex_Utility_Merge({ { inner = { 1 } } })
+	check(type(nested.inner) == "table" and nested.inner[1] == 1, "Merge: one level only, deeper tables are kept as they are")
+	local input = { { a = 1 } }
+	check(EEex_Utility_Merge(input) ~= input[1], "Merge: the result is a new table")
+	local proxy = setmetatable({}, { __pairs = function() return next, { x = { y = 1 }, z = 2 }, nil end })
+	local viaPairs = EEex_Utility_Merge(proxy)
+	check(viaPairs.y == 1 and viaPairs.z == 2 and viaPairs.x == nil, "Merge: __pairs applies")
+end
+
+-- ---- NewScope / Switch / Ternary -----------------------------------------------------------
+do
+	local r = pack(EEex_Utility_NewScope(function(...) return 1, nil, select("#", ...) end))
+	check(r.n == 3 and r[1] == 1 and r[3] == 0, "NewScope: returns all results and passes no arguments")
+
+	local log = {}
+	local cases = { a = function(...) log[#log + 1] = "a" .. select("#", ...) return "ignored" end, off = false }
+	local default = function(...) log[#log + 1] = "default" .. select("#", ...) end
+	check(select("#", EEex_Utility_Switch("a", cases, default)) == 0, "Switch: returns nothing")
+	EEex_Utility_Switch("zzz", cases, default)
+	EEex_Utility_Switch("off", cases, default)
+	EEex_Utility_Switch("zzz", cases)
+	check(table.concat(log, ",") == "a0,default0,default0", "Switch: case, else default; false counts as unset; no default is fine, got " .. table.concat(log, ","))
+	check(raises(EEex_Utility_Switch, "n", { n = 5 }), "Switch: a truthy non-function case is called and fails")
+
+	local seen = {}
+	local function branch(name, ...) return function(...) seen[#seen + 1] = name .. select("#", ...) return ... end end
+	check(EEex_Utility_Ternary(true, branch("T"), branch("F")) == nil and table.concat(seen, ",") == "T0", "Ternary: only the true branch runs, without arguments")
+	check(EEex_Utility_Ternary(0, function() return "t" end, function() return "f" end) == "t", "Ternary: 0 is truthy")
+	check(EEex_Utility_Ternary(nil, function() return "t" end, function() return "f" end) == "f", "Ternary: nil selects the false branch")
+	check(EEex_Utility_Ternary(false, function() return "t" end, function() return false end) == false, "Ternary: a false result is returned")
+	local t3 = pack(EEex_Utility_Ternary(true, function() return 1, nil, 3 end, error))
+	check(t3.n == 3, "Ternary: all results are returned")
+end
+
+-- ---- TryCatch / TryFinally / TryIgnore / EEex_ErrorMessageHandler ---------------------------
+do
+	local r = EEex_Utility_TryCatch(function(a, b) return a, b, "z" end, 1, 2)
+	check(r[1] == true and r[2] == 1 and r[3] == 2 and r[4] == "z" and r.n == nil, "TryCatch: { true, results... } is a plain table without n")
+	local failed = EEex_Utility_TryCatch(function() error("boom", 0) end)
+	check(failed[1] == false and type(failed[2]) == "string" and failed[2]:find("boom", 1, true) and failed[2]:find("stack traceback:", 1, true), "TryCatch: { false, message with traceback }")
+	local tableError = { code = 7 }
+	local failedTable = EEex_Utility_TryCatch(function() error(tableError) end)
+	check(failedTable[1] == false and failedTable[2] == tableError, "TryCatch: a table error passes through unchanged")
+	withGlobal("EEex_ErrorMessageHandler", function(e) return "handled:" .. tostring(e) end, function()
+		check(EEex_Utility_TryCatch(function() error("x", 0) end)[2] == "handled:x", "TryCatch: uses the global EEex_ErrorMessageHandler")
+	end)
+
+	-- EEex_ErrorMessageHandler
+	check(EEex_ErrorMessageHandler("plain"):find("^plain\nstack traceback:") ~= nil, "ErrorMessageHandler: appends a traceback to a message")
+	check(EEex_ErrorMessageHandler("already stack traceback: here") == "already stack traceback: here", "ErrorMessageHandler: leaves a message that has a traceback")
+	check(EEex_ErrorMessageHandler(tableError) == tableError, "ErrorMessageHandler: a table passes through")
+	check(EEex_ErrorMessageHandler(42):find("^42\nstack traceback:") ~= nil, "ErrorMessageHandler: a number is treated like its text")
+
+	-- TryFinally
+	local order = {}
+	local results = pack(EEex_Utility_TryFinally(function(...) order[#order + 1] = "body" return "a", ... end, function() order[#order + 1] = "finally" end, "x"))
+	check(table.concat(order, ",") == "body,finally" and results.n == 2 and results[1] == "a" and results[2] == "x", "TryFinally: body, then finally, then the results WITHOUT the success flag")
+	order = {}
+	local raised, message = raises(EEex_Utility_TryFinally, function() error("fail", 0) end, function() order[#order + 1] = "finally" end)
+	check(raised and #order == 1 and type(message) == "string" and message:find("fail", 1, true) and message:find("stack traceback:", 1, true), "TryFinally: finally runs, then the error is raised again")
+	local _, rethrown = raises(EEex_Utility_TryFinally, function() error(tableError) end, function() end)
+	check(rethrown == tableError, "TryFinally: a table error is raised again unchanged")
+	local _, lateError = raises(EEex_Utility_TryFinally, function() error("early", 0) end, function() error("late", 0) end)
+	check(lateError == "late", "TryFinally: an error in finally wins")
+	check(select("#", EEex_Utility_TryFinally(function() end, function() end)) == 0, "TryFinally: no results gives nothing")
+	withGlobal("EEex_Utility_TryCatch", function() return { true, "via-replacement" } end, function()
+		check(EEex_Utility_TryFinally(function() return "real" end, function() end) == "via-replacement", "TryFinally: runs the body through the global EEex_Utility_TryCatch")
+		check(EEex_Utility_TryIgnore(function() return "real" end) == "via-replacement", "TryIgnore: runs the body through the global EEex_Utility_TryCatch")
+	end)
+
+	-- TryIgnore
+	check(EEex_Utility_TryIgnore(function(a) return a, "b" end, "a") == "a", "TryIgnore: returns the results")
+	local printed = capturePrint(function()
+		check(select("#", EEex_Utility_TryIgnore(function() error("quiet", 0) end)) == 0, "TryIgnore: nothing is returned after an error")
+	end)
+	check(#printed == 1 and printed[1]:find("quiet", 1, true) and printed[1]:find("stack traceback:", 1, true), "TryIgnore: prints the message once")
+	check(#capturePrint(function() EEex_Utility_TryIgnore(function() end) end) == 0, "TryIgnore: prints nothing on success")
+	local printedTable = capturePrint(function() EEex_Utility_TryIgnore(function() error(tableError) end) end)
+	check(#printedTable == 1 and printedTable[1] == tostring(tableError), "TryIgnore: print receives the error value")
+end
+
+-- ---- Eval ----------------------------------------------------------------------------------
+do
+	local value
+	local printed = capturePrint(function() value = pack(EEex_Utility_Eval("src", "return 1, 2")) end)
+	check(value.n == 2 and value[1] == true and value[2] == 1 and #printed == 0, "Eval: true and the FIRST value; nothing printed")
+	value = pack(EEex_Utility_Eval("src", "local x = 1"))
+	check(value.n == 2 and value[1] == true and value[2] == nil, "Eval: true, nil when the chunk returns nothing")
+	printed = capturePrint(function() value = pack(EEex_Utility_Eval("my-source", "return +")) end)
+	check(value.n == 1 and value[1] == false, "Eval: false after a compile error")
+	check(#printed == 1 and printed[1]:find("^%[my%-source%] Compile error: "), "Eval: prints `[src] Compile error: ...`, got " .. tostring(printed[1]))
+	printed = capturePrint(function() value = pack(EEex_Utility_Eval("s2", "error('bad', 0)")) end)
+	check(value.n == 1 and value[1] == false, "Eval: false after a run-time error")
+	check(#printed == 1 and printed[1]:find("^%[s2%] Runtime error: bad\nstack traceback:"), "Eval: prints `[src] Runtime error: <message with traceback>`, got " .. tostring(printed[1]))
+	printed = capturePrint(function() value = pack(EEex_Utility_Eval("bin", string.dump(function() end))) end)
+	check(value[1] == false and #printed == 1 and printed[1]:find("^%[bin%] Compile error: "), "Eval: binary chunks are refused as a compile error")
+	withGlobal("EEex_ErrorMessageHandler", function(e) return "handled:" .. tostring(e) end, function()
+		printed = capturePrint(function() EEex_Utility_Eval("h", "error('q', 0)") end)
+	end)
+	check(printed[1] == "[h] Runtime error: handled:q", "Eval: run-time errors go through the global EEex_ErrorMessageHandler, got " .. tostring(printed[1]))
+end
+
+-- ---- MapToSortedTable / IterateMapAsSorted --------------------------------------------------
+do
+	local byKey = function(a, b) return a[1] < b[1] end
+	local sorted = EEex_Utility_MapToSortedTable({ b = 2, a = 1, c = 3 }, byKey)
+	check(#sorted == 3 and sorted[1][1] == "a" and sorted[1][2] == 1 and sorted[3][1] == "c", "MapToSortedTable: a list of { key, value } pairs in comparator order")
+	local seenPair
+	EEex_Utility_MapToSortedTable({ x = 1, y = 2 }, function(a, b) seenPair = a return a[1] < b[1] end)
+	check(type(seenPair) == "table" and seenPair[2] ~= nil, "MapToSortedTable: the comparator receives the pair tables")
+	check(#EEex_Utility_MapToSortedTable({}, nil) == 0, "MapToSortedTable: an empty map is fine without a comparator")
+	check(#EEex_Utility_MapToSortedTable({ only = 1 }, nil) == 1, "MapToSortedTable: one entry needs no comparison")
+	check(raises(EEex_Utility_MapToSortedTable, { a = 1, b = 2 }, nil), "MapToSortedTable: two entries without comparator fail (pairs cannot be compared)")
+
+	local log = {}
+	EEex_Utility_IterateMapAsSorted({ b = 2, a = 1 }, byKey, function(i, k, v) log[#log + 1] = i .. k .. v end)
+	check(table.concat(log, ",") == "1a1,2b2", "IterateMapAsSorted: func(index, key, value) in order, got " .. table.concat(log, ","))
+	check(select("#", EEex_Utility_IterateMapAsSorted({}, nil, error)) == 0, "IterateMapAsSorted: returns nothing")
+	log = {}
+	withGlobal("EEex_Utility_MapToSortedTable", function() return { { "k", "v" } } end, function()
+		EEex_Utility_IterateMapAsSorted({ ignored = 1 }, nil, function(i, k, v) log[#log + 1] = i .. k .. v end)
+	end)
+	check(table.concat(log, ",") == "1kv", "IterateMapAsSorted: orders with the global EEex_Utility_MapToSortedTable")
+end
+
+-- ---- AlphanumericCompare / AlphanumericSortTable --------------------------------------------
+-- RULES ("natural sort"), then the checks:
+--   1. The two values are turned into text with tostring.
+--   2. Runs of digits compare by NUMERIC value (leading zeros do not count): item2 < item10.
+--   3. Anything that is not a digit compares character by character, and sorts before any number
+--      at the same position.
+--   4. A run of digits right after "<number>." is a decimal fraction: it is compared digit by
+--      digit as text (zeros count), so 1.05 < 1.4 < 1.5 and 1.25 < 1.5.
+--   5. A "." after a number that is not followed by digits is an ordinary character.
+--   6. If the texts still tie, the original values are compared with `<` (so different values do
+--      not tie; mixed types raise Lua's comparison error).
+do
+	local less = EEex_Utility_AlphanumericCompare
+	check(less("item2", "item10"), "Alphanumeric: item2 < item10")
+	check(not less("item10", "item2"), "Alphanumeric: not item10 < item2")
+	check(less("a9", "a10") and less("a99", "a100"), "Alphanumeric: numbers compare by value, also across a digit-count boundary")
+	check(less("a02", "a3") and not less("a3", "a02"), "Alphanumeric: leading zeros do not count")
+	check(less("a", "b") and not less("b", "a"), "Alphanumeric: plain text by character")
+	check(not less("a", "a"), "Alphanumeric: equal values are not less")
+	check(less("x", "x1") and not less("x1", "x"), "Alphanumeric: a prefix sorts first")
+	check(less("a", "1") and not less("1", "a"), "Alphanumeric: text before a number at the same position")
+	check(less("1.05", "1.4") and less("1.4", "1.5") and less("1.25", "1.5"), "Alphanumeric: decimal fractions compare digit by digit")
+	check(less("1.5", "1.10") == false and less("1.10", "1.5"), "Alphanumeric: fraction 10 < fraction 5 as text (digit by digit)")
+	check(not raises(less, "v1.2.3", "v1.2.10"), "Alphanumeric: versions do not raise")
+	check(less("a1.b", "a1.c") and not less("a1.c", "a1.b"), "Alphanumeric: a dot not followed by digits is an ordinary character")
+	check(less("5.", "5.a") and not less("5.a", "5."), "Alphanumeric: a trailing dot sorts before text that continues")
+	check(less(2, 10) and not less(10, 2), "Alphanumeric: numbers are converted with tostring")
+	check(less("a\0b", "a\0c"), "Alphanumeric: NUL bytes are ordinary characters")
+	check(less("007", "7") == (("007") < ("7")), "Alphanumeric: equal keys fall back to the raw values")
+	check(not less("7", "7"), "Alphanumeric: identical values tie")
+	check(raises(less, "7", 7), "Alphanumeric: equal keys of different types raise Lua's comparison error")
+	check(not raises(less, {}, "x"), "Alphanumeric: a table is converted to text (keys differ, so no raw comparison)")
+
+	local words = { "item10", "item2", "Item1", "item1" }
+	local sortedWords = EEex_Utility_AlphanumericSortTable(words, function(x) return x end)
+	check(sortedWords == words, "AlphanumericSortTable: returns the same table")
+	check(same(words, { "Item1", "item1", "item2", "item10" }), "AlphanumericSortTable: sorted in place, got " .. show(words))
+	local records = { { n = "f10" }, { n = "f9" } }
+	EEex_Utility_AlphanumericSortTable(records, function(r) return r.n end)
+	check(records[1].n == "f9", "AlphanumericSortTable: the accessor supplies the sort text")
+	local order = { "b", "a" }
+	withGlobal("EEex_Utility_AlphanumericCompare", function() return false end, function()
+		EEex_Utility_AlphanumericSortTable(order, function(x) return x end)
+	end)
+	check(not raises(EEex_Utility_AlphanumericSortTable, { "b", "a" }, function(x) return x end), "AlphanumericSortTable: ordinary call works")
+	withGlobal("EEex_Utility_AlphanumericCompare", function() error("replaced-compare") end, function()
+		check(raises(EEex_Utility_AlphanumericSortTable, { "b", "a" }, function(x) return x end), "AlphanumericSortTable: compares with the global EEex_Utility_AlphanumericCompare")
+	end)
+end
+
+-- ---- EEex_Split / Utility_Split --------------------------------------------------------------
+do
+	check(same(EEex_Split("a,b,c", ","), { "a", "b", "c" }), "Split: plain separator")
+	check(same(EEex_Split("a,,b", ","), { "a", "b" }), "Split: empty pieces are dropped by default")
+	check(same(EEex_Split("a,,b", ",", false, true), { "a", "", "b" }), "Split: allowEmptyCapture keeps empty pieces")
+	check(same(EEex_Split(",a,", ",", false, true), { "", "a", "" }), "Split: allowEmptyCapture keeps leading and trailing empties")
+	check(same(EEex_Split(",a,", ","), { "a" }), "Split: no empties at the ends by default")
+	check(same(EEex_Split("", ",", false, true), {}), "Split: empty text gives an empty list even with allowEmptyCapture")
+	check(same(EEex_Split("abc", ","), { "abc" }), "Split: no separator gives the whole text")
+	check(same(EEex_Split("a.b", "."), { "a", "b" }), "Split: the separator is plain text unless usePattern")
+	check(same(EEex_Split("a1b22c", "%d+", true), { "a", "b", "c" }), "Split: usePattern treats the separator as a pattern")
+	check(same(EEex_Split("a%b", "%", false), { "a", "b" }), "Split: plain separator with a pattern special character")
+	check(same(EEex_Split("a, b ,c", "%s*,%s*", true), { "a", "b", "c" }), "Split: pattern with optional spaces")
+	check(same(EEex_Split("abab", "ab"), {}), "Split: only separators gives nothing")
+	check(same(EEex_Split("abab", "ab", false, true), { "", "", "" }), "Split: only separators with allowEmptyCapture gives an empty piece before, between and after")
+	-- DIFFERENCE FROM UPSTREAM: a separator that matches the empty string would never advance
+	-- (upstream loops forever); it raises instead (ADR-0010).
+	check(raises(EEex_Split, "abc", ""), "Split: an empty separator raises")
+	check(raises(EEex_Split, "abc", "%s*", true), "Split: a pattern matching nothing at some position raises")
+	check(raises(EEex_Split, "", ""), "Split: an empty separator raises even for empty text")
+	check(same(EEex_Utility_Split("a,b", ","), { "a", "b" }), "Utility_Split: forwards to EEex_Split")
+	local forwarded
+	withGlobal("EEex_Split", function(...) forwarded = pack(...) return { "replaced" } end, function()
+		check(EEex_Utility_Split("t", "s", true, false)[1] == "replaced", "Utility_Split: calls the global EEex_Split")
+	end)
+	check(forwarded.n == 4 and forwarded[1] == "t" and forwarded[2] == "s" and forwarded[3] == true and forwarded[4] == false, "Utility_Split: passes all four arguments on")
+end
+
 return table.concat(failures, "\n")

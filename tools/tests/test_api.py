@@ -202,7 +202,13 @@ class LuaCatsStyleTests(unittest.TestCase):
     """
 
     ROOT = Path(__file__).resolve().parent.parent.parent
-    NO_RETURN = {"EEex_Utility_ProcessIteratorValues"}  # returns nothing
+    # These return nothing, so they carry no `---@return` line.
+    NO_RETURN = {
+        "EEex_Utility_ProcessIteratorValues",
+        "EEex_Utility_RemoveValue",
+        "EEex_Utility_IterateMapAsSorted",
+        "EEex_Utility_Switch",
+    }
 
     def comment_block_above(self, lines, index):
         """The contiguous `---` lines directly above lines[index], top to bottom."""

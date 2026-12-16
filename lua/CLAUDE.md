@@ -3,6 +3,7 @@
 - Every `*.lua` file here is embedded into the library at configure time (`cmake/embed_lua.cmake`) and run, in file-name
   order, in the engine's own Lua 5.2 state right after the bridge registered the natives (`src/lua_chunks.*`,
   ADR-0007). Nothing here is shipped as a separate file.
+- `EEex_Utility.lua` holds the `EEex_Utility_*` functions; `EEex_Support.lua` holds two plain-Lua functions upstream keeps in its assembly file (`EEex_ErrorMessageHandler`, `EEex_Split`) because the Utility helpers call them by name. Load order does not matter (globals resolve at call time). Which global a helper calls is observable by mods: keep the table in ADR-0010 decision 1 true, never cache a global in a local.
 - Define only the global names that `api/eeex_api.json` lists, with **exactly** its parameter lists; everything else is
   `local`. `tools/tests/test_api.py` (`LuaSourceRegistryTests`) checks names, parameters, aliases and the `implemented`
   status in both directions; `tests/test_lua_utility.cpp` checks that only `EEex_*` globals are added.
