@@ -13,7 +13,7 @@
   "no source code seen", the compiler was not traced: fix the build step, do not weaken the analysis.
   The ruleset requires the `Analyze (c-cpp)` check, so the `pull_request` trigger must never have a path filter
   (a filtered-out workflow never reports the check and the PR stays BLOCKED).
-  `dependabot-automerge.yml` lists `CodeQL` in its `workflow_run` trigger so the last workflow to finish merges.
+  `dependabot-automerge.yml` lists `CodeQL` in its `workflow_run` trigger so the last workflow to finish merges; it also lists `Loader release watch`, which runs on Dependabot PRs that touch `loader-watch.yml` (any workflow that can run on a PR must be listed there).
 - `ISSUE_TEMPLATE/` (bug report + feature request forms, `config.yml` disables blank issues and routes security reports to the private form) and
   `PULL_REQUEST_TEMPLATE.md` (Conventional-title reminder, verification, clean-room checklist). Keep the dropdown of game builds in
   sync with `README.md` / `tools/games.json`.

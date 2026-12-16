@@ -79,6 +79,12 @@ jobs:
           LOADER_REPO: ${{ steps.compare.outputs.repository }}
         run: |
           set -euo pipefail
+          # A bare "exit code 1" says nothing: name the command that failed and the usual causes.
+          on_error() {
+            echo "::error title=Loader watch issue step::\`$BASH_COMMAND\` failed with exit status $1. Usual causes: the token lacks issues: write,"
+            echo "::error title=Loader watch issue step::the label dependencies does not exist, or the API is rate limited."
+          }
+          trap 'on_error $?' ERR
           # Listing + local filtering instead of the search API: search indexing lags and does not
           # reliably match text inside HTML comments.
           existing=$(gh issue list --repo "$REPO" --state open --label dependencies --limit 100 \
