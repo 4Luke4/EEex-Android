@@ -1,0 +1,131 @@
+name: Loader release watch
+
+# Reports when InfinityLoader-Android has published a release newer than the one pinned in
+# tools/loader.lock.json. Dependabot cannot see that pin (it is a git commit recorded in JSON, not a
+# package manifest), so without this check a newer loader would go unnoticed.
+#
+# Design:
+#  * REPORT ONLY. The workflow never edits the pin: bumping it changes what every release bundles and
+#    must stay a reviewed pull request (`python3 tools/loader_pin.py pin --tag <tag>`).
+#  * One open issue at most, found by a hidden marker in its body; it is updated when an even newer
+#    release appears and closed once the pin has caught up.
+#  * Costs seconds per run: no Nix, no cache, only python3 and git, which the runner image provides.
+#  * `pull_request` (with a path filter) runs the detection against the real loader repository so the
+#    network path is proven by CI, but never touches issues. This is not a required check, so the
+#    path-filter caveat in .github/CLAUDE.md (required checks) does not apply.
+on:
+  schedule:
+    - cron: "0 6 * * 2" # Tuesdays 06:00 UTC, after Dependabot's Monday run
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/loader-watch.yml
+      - tools/loader_pin.py
+      - tools/release.py
+      - tools/loader.lock.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: loader-watch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Compare the pin with the newest loader release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      # The issue is only managed from the default branch (schedule / manual run), never from a PR.
+      MANAGE_ISSUE: ${{ github.event_name != 'pull_request' }}
+      MARKER: "<!-- loader-watch -->"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the pinned tag with the newest published loader release
+        id: compare
+        run: python3 tools/loader_pin.py latest --github-output "$GITHUB_OUTPUT"
+
+      - name: Summarize
+        env:
+          PINNED: ${{ steps.compare.outputs.pinned_tag }}
+          LATEST: ${{ steps.compare.outputs.latest_tag }}
+          NEWER: ${{ steps.compare.outputs.newer }}
+        run: |
+          {
+            echo "### Loader release watch"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Pinned | \`$PINNED\` |"
+            echo "| Newest | \`$LATEST\` |"
+            echo "| Newer available | $NEWER |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open, update or close the tracking issue
+        if: env.MANAGE_ISSUE == 'true'
+        env:
+          PINNED: ${{ steps.compare.outputs.pinned_tag }}
+          LATEST: ${{ steps.compare.outputs.latest_tag }}
+          NEWER: ${{ steps.compare.outputs.newer }}
+          LOADER_REPO: ${{ steps.compare.outputs.repository }}
+        run: |
+          set -euo pipefail
+          # Listing + local filtering instead of the search API: search indexing lags and does not
+          # reliably match text inside HTML comments.
+          existing=$(gh issue list --repo "$REPO" --state open --label dependencies --limit 100 \
+            --json number,title,body \
+            --jq "[.[] | select(.body | contains(\"$MARKER\"))] | first // empty")
+          number=""; title=""
+          if [[ -n "$existing" ]]; then
+            number=$(jq -r .number <<<"$existing")
+            title=$(jq -r .title <<<"$existing")
+          fi
+
+          if [[ "$NEWER" != "true" ]]; then
+            if [[ -n "$number" ]]; then
+              gh issue close "$number" --repo "$REPO" \
+                --comment "The pin (\`$PINNED\`) is no longer behind the newest loader release (\`$LATEST\`); closing."
+              echo "Closed issue #$number."
+            else
+              echo "Pin is current and no tracking issue is open: nothing to do."
+            fi
+            exit 0
+          fi
+
+          wanted="Newer InfinityLoader-Android release available: $LATEST"
+          body_file=$(mktemp)
+          cat > "$body_file" <<BODY
+          $MARKER
+          InfinityLoader-Android has published \`$LATEST\`, newer than the pinned \`$PINNED\`
+          (\`tools/loader.lock.json\`). Releases of this repository bundle the pinned loader.
+
+          Release notes: https://github.com/$LOADER_REPO/releases/tag/$LATEST
+
+          To adopt it, in a pull request:
+
+          \`\`\`sh
+          python3 tools/loader_pin.py pin --tag $LATEST   # also checks the vendored C ABI header
+          git diff tools/loader.lock.json                  # review before committing
+          \`\`\`
+
+          Then re-run the device checks that the release notes call for. This issue is maintained by the
+          \`Loader release watch\` workflow and closes itself once the pin has caught up.
+          BODY
+
+          if [[ -z "$number" ]]; then
+            gh issue create --repo "$REPO" --title "$wanted" --label dependencies --body-file "$body_file"
+          elif [[ "$title" != "$wanted" ]]; then
+            gh issue edit "$number" --repo "$REPO" --title "$wanted" --body-file "$body_file"
+            echo "Updated issue #$number."
+          else
+            echo "Issue #$number already tracks $LATEST: nothing to do."
+          fi
