@@ -1,6 +1,8 @@
 # tools/ - patcher and automation
 
 - `native_surface.py`: inventory of the native/module/script surface that the registry misses, from local EEex and InfinityLoader checkouts (names and counts only; ADR-0009).
+- `lua/diff_deepcopy.sh` + `diff_deepcopy.lua`: builds upstream's NATIVE `EEex.DeepCopy` from a local InfinityLoader checkout as a read-only oracle (extracted at run time, never stored) and compares our `EEex_Utility_DeepCopy` with it; a template for oracles of other native functions.
+- `lua/diff_utility.lua`: differential test of `lua/EEex_Utility.lua` against an upstream checkout used as a read-only oracle (usage in its header; not part of CI; stores nothing of upstream).
 - `patch_apk.py`: user-facing and **stdlib-only** (must run in plain Termux). Errors are `PatchError`
   with a fix hint. Its ELF reader exists to verify patchelf's result without `readelf`.
   It also patches `SDLSurface.onTouch` in the DEX (two code units, found by structure, checksum + SHA-1 recomputed; ADR-0004): the

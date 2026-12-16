@@ -138,6 +138,18 @@ constexpr const char* kChunk =
     "end\n"
     "  return table.concat(r, ',')\n"
     "end\n"
+    // A pure computation with the embedded EEex_Utility.lua helpers (no side effects), so the
+    // device log shows that the chunks ran in the engine's real state: the odd numbers of 1..9
+    // through a filter, and a deep copy that must not share its inner table with the original.
+    "local function utility()\n"
+    "  local odd = EEex_Utility_CollectIteratorValue(1, EEex_Utility_FilterIterator(\n"
+    "    EEex_Utility_RangeIterator(1, 9), function(v) return v % 2 == 1 end))\n"
+    "  local original = { a = { b = 7 } }\n"
+    "  local copy = EEex_Utility_DeepCopy(original)\n"
+    "  return table.concat(odd, ',') .. ';b=' .. copy.a.b .. ';shared=' .. tostring(copy.a == "
+    "original.a)\n"
+    "end\n"
+    "local utilityOk, utilityText = pcall(utility)\n"
     "return _VERSION .. ' ' .. table.concat(out, ' ') .. ' | io{' .. keys(io) .. '} os{' .. "
     "keys(os)\n"
     "  .. '} preload{' .. keys(type(package) == 'table' and package.preload or nil) .. '}'\n"
@@ -147,6 +159,7 @@ constexpr const char* kChunk =
     "  .. ' bridge=' .. type(rawget(_G, 'EEex_Utility_GetMicroseconds')) .. ':' .. tostring(\n"
     "    type(rawget(_G, 'EEex_Utility_GetMicroseconds')) == 'function' and "
     "EEex_Utility_GetMicroseconds() or nil)\n"
+    "  .. ' utility=' .. tostring(utilityOk) .. ':' .. tostring(utilityText)\n"
     "  .. ' marker=' .. tostring(rawget(_G, 'eeex_probe_marker'))";
 
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.

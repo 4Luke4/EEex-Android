@@ -1,0 +1,27 @@
+# lua/ - Lua sources compiled into libEEex.so
+
+- Every `*.lua` file here is embedded into the library at configure time (`cmake/embed_lua.cmake`) and run, in file-name
+  order, in the engine's own Lua 5.2 state right after the bridge registered the natives (`src/lua_chunks.*`,
+  ADR-0007). Nothing here is shipped as a separate file.
+- Define only the global names that `api/eeex_api.json` lists, with **exactly** its parameter lists; everything else is
+  `local`. `tools/tests/test_api.py` (`LuaSourceRegistryTests`) checks names, parameters, aliases and the `implemented`
+  status in both directions; `tests/test_lua_utility.cpp` checks that only `EEex_*` globals are added.
+- **Public functions are documented in LuaCATS** (the Lua Language Server format,
+  <https://luals.github.io/wiki/annotations/>): a `---` description, then one `---@param name type description` per
+  parameter (`...` for varargs) and `---@return type name` (see `EEex_Utility.lua`); an alias assignment gets a `---`
+  description and `---@see`. The iterator and generator types are `---@alias` types at the top of the file.
+  `tools/tests/test_api.py` (`LuaCatsStyleTests`) guards that the annotations exist and match the parameters;
+  validate their syntax and types with `nix run nixpkgs#lua-language-server -- --check=lua --configpath=$PWD/.luarc.json`
+  (ad hoc, not part of the dev shell; `.luarc.json` selects Lua 5.2). Regular `--` comments stay for file headers and
+  implementation notes.
+- `lua/meta/` holds `---@meta` declarations of the functions implemented in C++ (`EEex_Natives.lua`) for editors and
+  the language server. It is **not embedded and never run** (only `lua/*.lua` is): add an entry whenever a function
+  is added to `kNatives`.
+- Style the checks rely on: `function NAME(params)` and `ALIAS = TARGET` at column 0, tabs for indentation.
+- Lua 5.2 only, and only the engine's libraries: `_G`, `table`, `string`, `bit32`, `math`, `debug` (no `io`, `os`, `coroutine`,
+  `package`, `require`). Text chunks only (binary chunks are refused).
+- Behaviour comes from what upstream's **code** does (CONTRIBUTING §1): specify it in `tests/lua/*_spec.lua` in your own
+  words, implement from that, then run `tools/lua/diff_utility.lua` against an upstream checkout (Lua oracles) or
+  `tools/lua/diff_deepcopy.sh` (native oracles: the native parts of EEex are C++ in the InfinityLoader repository,
+  `EEex-Core-Shared-Files/` and `InfinityLoaderDLL/`). Never copy or paraphrase
+  upstream code or comments.

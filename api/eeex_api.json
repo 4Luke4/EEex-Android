@@ -11798,7 +11798,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ApplyItr",
@@ -11811,7 +11811,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ApplyIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_AugmentIterator",
@@ -11882,7 +11882,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainIteratorGeneratorsTable",
@@ -11894,7 +11894,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainIteratorGens",
@@ -11906,7 +11906,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGenerators",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainIteratorGensT",
@@ -11918,7 +11918,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGeneratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainIteratorGensTable",
@@ -11930,7 +11930,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGeneratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainIterators",
@@ -11942,7 +11942,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainIteratorsT",
@@ -11954,7 +11954,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainIteratorsTable",
@@ -11966,7 +11966,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrGenerators",
@@ -11978,7 +11978,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGenerators",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrGeneratorsT",
@@ -11990,7 +11990,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGeneratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrGeneratorsTable",
@@ -12002,7 +12002,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGeneratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrGens",
@@ -12014,7 +12014,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGenerators",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrGensT",
@@ -12026,7 +12026,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGeneratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrGensTable",
@@ -12038,7 +12038,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorGeneratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrs",
@@ -12050,7 +12050,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIterators",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrsT",
@@ -12062,7 +12062,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainItrsTable",
@@ -12074,7 +12074,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ChainIteratorsTable",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_CollectIteratorValue",
@@ -12087,7 +12087,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_CollectIteratorValues",
@@ -12099,7 +12099,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_CollectItrValue",
@@ -12112,7 +12112,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_CollectIteratorValue",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_CollectItrValues",
@@ -12124,7 +12124,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_CollectIteratorValues",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_DeepCopy",
@@ -12136,7 +12136,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_Default",
@@ -12175,7 +12175,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_FilterItr",
@@ -12188,7 +12188,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_FilterIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_Find",
@@ -12291,7 +12291,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_MapItrValues",
@@ -12304,7 +12304,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_MapIteratorValues",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_MapToSortedTable",
@@ -12342,7 +12342,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_MutateItr",
@@ -12355,7 +12355,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_MutateIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_NewScope",
@@ -12380,7 +12380,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ProcessItrValues",
@@ -12393,7 +12393,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ProcessIteratorValues",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_RangeIterator",
@@ -12408,7 +12408,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_RangeItr",
@@ -12423,7 +12423,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_RangeIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_RemoveValue",
@@ -12449,7 +12449,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_SelectItr",
@@ -12462,7 +12462,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_SelectIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_Split",
@@ -12503,7 +12503,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_TableItr",
@@ -12515,7 +12515,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_TableIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_Ternary",
@@ -12581,7 +12581,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ValuesItr",
@@ -12593,7 +12593,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Utility_ValuesIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Variable_Find",

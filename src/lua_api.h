@@ -40,6 +40,11 @@ struct Api {
     void (*setglobal)(lua_State* L, const char* name) = nullptr;
     /// void lua_pushnumber(lua_State* L, lua_Number n), with lua_Number == double (ADR-0010).
     void (*pushnumber)(lua_State* L, double n) = nullptr;
+    /// int luaL_loadbufferx(L, buff, sz, name, mode): compiles a chunk without running it and
+    /// pushes it (or an error message); returns a Lua status (0 = LUA_OK). `mode` "t" accepts text
+    /// only, which refuses precompiled binary chunks (an unsafe surface in Lua 5.2).
+    int (*loadbufferx)(lua_State* L, const char* buff, std::size_t sz, const char* name,
+                       const char* mode) = nullptr;
     /// int lua_pcallk(L, nargs, nresults, errfunc, ctx, k): protected call. In Lua 5.2 the macro
     /// `lua_pcall` expands to this with ctx = 0 and k = NULL; the engine exports only the "k" form.
     int (*pcallk)(lua_State* L, int nargs, int nresults, int errfunc, int ctx,
@@ -54,7 +59,8 @@ struct Api {
     /// True when every pointer is set.
     [[nodiscard]] bool complete() const noexcept {
         return pushcclosure != nullptr && setglobal != nullptr && pushnumber != nullptr &&
-               pcallk != nullptr && tolstring != nullptr && gettop != nullptr && settop != nullptr;
+               loadbufferx != nullptr && pcallk != nullptr && tolstring != nullptr &&
+               gettop != nullptr && settop != nullptr;
     }
 };
 
