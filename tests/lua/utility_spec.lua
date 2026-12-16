@@ -1,10 +1,11 @@
 -- SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
 --
--- utility_spec.lua - executable specification of lua/EEex_Utility.lua.
+-- utility_spec.lua - executable specification of lua/EEex_Utility.lua and lua/EEex_Support.lua.
 --
 -- Run by tests/test_lua_utility.cpp in a Lua 5.2 state where the embedded chunks have already run.
 -- Each check states one observable behaviour; the text in the comments IS the specification (it was
--- derived from reading how the upstream EEex functions behave, see docs/adr/0008). The chunk
+-- derived from reading how the upstream EEex functions behave, see docs/adr/0008 for the iterator
+-- helpers and docs/adr/0010 for the rest). The chunk
 -- returns "" when everything holds, otherwise one line per failed check.
 
 local failures = {}
@@ -589,6 +590,8 @@ do
 	local merged = EEex_Utility_Merge({ { a = 1, b = 2 }, { b = 3, c = 4 }, plain = 5 })
 	check(merged.a == 1 and merged.c == 4 and merged.plain == 5, "Merge: table values are merged, others kept by key")
 	check(merged.b == 2 or merged.b == 3, "Merge: a clash keeps one of the values")
+	-- The array part of a table is walked in index order, so with array-held sources the LAST one wins.
+	check(EEex_Utility_Merge({ { b = 2 }, { b = 3 } }).b == 3, "Merge: on a clash the later source (in iteration order) overwrites the earlier")
 	check(merged[1] == nil and merged[2] == nil, "Merge: a table value is not stored under its own key")
 	local nested = EEex_Utility_Merge({ { inner = { 1 } } })
 	check(type(nested.inner) == "table" and nested.inner[1] == 1, "Merge: one level only, deeper tables are kept as they are")
@@ -649,7 +652,7 @@ do
 	check(table.concat(order, ",") == "body,finally" and results.n == 2 and results[1] == "a" and results[2] == "x", "TryFinally: body, then finally, then the results WITHOUT the success flag")
 	order = {}
 	local raised, message = raises(EEex_Utility_TryFinally, function() error("fail", 0) end, function() order[#order + 1] = "finally" end)
-	check(raised and #order == 1 and type(message) == "string" and message:find("fail", 1, true) and message:find("stack traceback:", 1, true), "TryFinally: finally runs, then the error is raised again")
+	check(raised and #order == 1 and type(message) == "string" and message:find("^fail") and message:find("stack traceback:", 1, true), "TryFinally: finally runs, then the error is raised again unchanged (level 0: no position is added)")
 	local _, rethrown = raises(EEex_Utility_TryFinally, function() error(tableError) end, function() end)
 	check(rethrown == tableError, "TryFinally: a table error is raised again unchanged")
 	local _, lateError = raises(EEex_Utility_TryFinally, function() error("early", 0) end, function() error("late", 0) end)
@@ -731,6 +734,8 @@ do
 	check(less("item2", "item10"), "Alphanumeric: item2 < item10")
 	check(not less("item10", "item2"), "Alphanumeric: not item10 < item2")
 	check(less("a9", "a10") and less("a99", "a100"), "Alphanumeric: numbers compare by value, also across a digit-count boundary")
+	local nines, ones = ("9"):rep(99), ("1"):rep(100)
+	check(less(nines, ones) and not less(ones, nines), "Alphanumeric: a 99-digit number sorts before a 100-digit one")
 	check(less("a02", "a3") and not less("a3", "a02"), "Alphanumeric: leading zeros do not count")
 	check(less("a", "b") and not less("b", "a"), "Alphanumeric: plain text by character")
 	check(not less("a", "a"), "Alphanumeric: equal values are not less")

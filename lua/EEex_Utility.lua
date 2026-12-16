@@ -261,9 +261,9 @@ function EEex_Utility_TryIgnore(func, ...)
 end
 
 --- Compiles and runs the text `chunk` (text chunks only, never binary). On success returns true
---- and the FIRST value the chunk returned. On a compile error or a run-time error prints one line,
---- `[src] Compile error: ...` or `[src] Runtime error: ...` (with a traceback, from the global
---- `EEex_ErrorMessageHandler`), and returns false.
+--- and the FIRST value the chunk returned. On a compile error or a run-time error makes ONE call of the global `print` with
+--- `[src] Compile error: ...` or `[src] Runtime error: ...` (the latter carries a multi-line
+--- traceback from the global `EEex_ErrorMessageHandler`), and returns false.
 ---@param src string A label for the code's origin, shown in the printed message.
 ---@param chunk string The Lua source text to run.
 ---@return boolean success
@@ -318,66 +318,58 @@ end
 
 --- Builds the text that `EEex_Utility_AlphanumericCompare` compares.
 ---
---- The idea ("natural sort"): runs of digits become numbers that compare by value, everything
---- else compares character by character. This is done by rewriting the text into a key that
---- ordinary string comparison (`<`) sorts correctly:
----   * a run of digits (leading zeros dropped) becomes a 3-digit length followed by the digits,
----     so a longer number always sorts after a shorter one, and equal lengths compare as text;
----   * a run of digits right after "<number>." (a decimal fraction) is kept whole, with its
----     zeros, behind a "." so that 1.5 sorts before 1.25 digit by digit ("fraction" rule);
----   * every other character becomes a NUL byte followed by the character, so that all of those
----     sort BEFORE the length prefix of any number (a NUL is the smallest byte).
---- A "." that follows a number is not emitted at once but remembered: if digits follow it, it is
---- the decimal point of a fraction, otherwise it is emitted as an ordinary character first.
+--- The idea ("natural sort"): numbers inside the text compare by value, everything else compares
+--- character by character. The text is cut into TOKENS, and each token is written as a piece of
+--- a key that ordinary string comparison (`<`) sorts correctly:
+---   * NUMBER: a run of digits. Written as its length (3 digits, leading zeros of the number
+---     dropped) followed by the digits, so a longer number always sorts after a shorter one and
+---     numbers of equal length compare digit by digit.
+---   * FRACTION: a run of digits that follows a decimal point, i.e. a "." directly between two
+---     digit runs. The point itself is absorbed. Written as "." followed by the digits exactly as
+---     they are (zeros included), so fractions compare digit by digit: 1.05 < 1.4 < 1.5.
+---   * OTHER: any single character (a "." that is not a decimal point included). Written as a NUL
+---     byte followed by the character. NUL is the smallest byte, so every such piece sorts before
+---     the length of any number at the same position.
+--- The exact bytes matter because the final comparison is Lua's string `<`: two keys that differ
+--- in any byte may order differently, so the format is fixed by the observable order of
+--- existing mods' sorted lists, not a free design choice.
 ---@param value any Anything `tostring` accepts.
 ---@return string key
 local function alphanumericKey(value)
 	local text = tostring(value)
 	local length = #text
-	local parts = {}
-	local partCount = 0
-	local function emit(piece)
-		partCount = partCount + 1
-		parts[partCount] = piece
-	end
-	-- Turns text into "\0c" pairs, one per character.
-	local function plain(piece)
-		return (piece:gsub(".", "\0%0"))
-	end
-
-	local heldDot = ""  -- "." while a decimal point after a number is undecided, else ""
+	local pieces = {}
+	local pieceCount = 0
 	local position = 1
-	-- One step handles: a (possibly empty) run of digits, then at most one following character.
-	-- A last step at the very end of the text, with nothing left, flushes a held ".".
-	while true do
-		local digits = text:match("^%d*", position)
-		local after = position + #digits
-		local nextChar = text:sub(after, after)  -- "" at the end of the text
-		position = after + #nextChar
+	local followsDigits = false  -- the previous token was a number or a fraction
+	local followsPoint = false   -- the previous token was a decimal point: the next digits are a fraction
 
-		if digits == "" then
-			emit(plain(heldDot .. nextChar))
-			heldDot = ""
+	while position <= length do
+		local run = text:match("^%d+", position)
+		if run then
+			local piece
+			if followsPoint then
+				piece = "." .. run
+			else
+				local significant = run:gsub("^0+", "")
+				piece = string.format("%03d%s", #significant, significant)
+			end
+			pieceCount = pieceCount + 1
+			pieces[pieceCount] = piece
+			position = position + #run
+			followsDigits = true
+			followsPoint = false
+		elseif followsDigits and text:sub(position, position) == "." and text:find("^%d", position + 1) then
+			followsPoint = true  -- a decimal point: absorbed, it has no piece of its own
+			position = position + 1
 		else
-			if heldDot == "" then
-				local significant = digits:gsub("^0+", "")
-				emit(string.format("%03d%s", #significant, significant))
-			else
-				emit("." .. digits)
-			end
-			if nextChar == "." then
-				heldDot = "."
-			else
-				heldDot = ""
-				emit(plain(nextChar))
-			end
-		end
-
-		if nextChar == "" then
-			break
+			pieceCount = pieceCount + 1
+			pieces[pieceCount] = "\0" .. text:sub(position, position)
+			position = position + 1
+			followsDigits = false
 		end
 	end
-	return table.concat(parts)
+	return table.concat(pieces)
 end
 
 --- Orders two values the way a person expects: numbers inside the text compare by value

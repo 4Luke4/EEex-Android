@@ -6,7 +6,8 @@
 // WHAT RUNS HERE
 //   A real Lua 5.2.4 state (like the engine's: base, string, table, math, bit32 only, no io/os/
 //   package), the bridge's natives, and then the EMBEDDED chunks exactly as the game runs them.
-//   tests/lua/utility_spec.lua is the executable specification of lua/EEex_Utility.lua; it
+//   tests/lua/utility_spec.lua is the executable specification of lua/EEex_Utility.lua and
+//   lua/EEex_Support.lua; it
 //   returns "" when every check holds, otherwise one line per failed check.
 #include <cstring>
 #include <string>

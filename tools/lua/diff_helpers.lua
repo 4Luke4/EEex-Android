@@ -99,13 +99,8 @@ local function normalise(text)
 	text = text:gsub("%s*stack traceback:.*$", " <traceback>")
 	text = text:gsub("0x%x+", "<addr>")
 	text = text:gsub("[%w_%./%-=]*%.lua:%d+:", "<pos>:")
+	-- "attempt to call local 'x' (a nil value)": the variable's name differs between the two files.
 	text = text:gsub("(%a+) '[^']*'", function(kind)
-		if kind == "local" or kind == "upvalue" or kind == "field" or kind == "global" or kind == "method" then
-			return kind .. " <name>"
-		end
-	end)
-	text = text:gsub("(local|upvalue|field|global|method) <name>", "<name>")
-	text = text:gsub("(%a+) <name>", function(kind)
 		if kind == "local" or kind == "upvalue" or kind == "field" or kind == "global" or kind == "method" then
 			return "<name>"
 		end
@@ -260,6 +255,17 @@ for round = 1, rounds do
 				for i, item in ipairs(sorted) do ids[i] = item.id end
 				return table.concat(ids, "/"), sorted == copy
 			end)
+		end
+	end
+
+	-- Digit runs around the width of the length prefix of the sort key (3 digits: 999 fits, 1000 does not).
+	if round == 1 then
+		for _, width in ipairs({ 99, 100, 999, 1000, 1001 }) do
+			for _, otherWidth in ipairs({ 5, 99, 100, 999, 1000, 1001 }) do
+				local a, b = ("7"):rep(width), ("7"):rep(otherWidth)
+				both("AlphanumericCompare(long digit runs)", function(E) return E.EEex_Utility_AlphanumericCompare(a, b) end, width .. " vs " .. otherWidth)
+				both("AlphanumericCompare(long digit runs, text)", function(E) return E.EEex_Utility_AlphanumericCompare("v" .. a .. ".5", "v" .. b .. ".25") end, width .. " vs " .. otherWidth)
+			end
 		end
 	end
 
