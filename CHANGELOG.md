@@ -10,6 +10,8 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-16
+
 ### Added
 
 - **ci:** the weekly `Loader release watch` workflow (`.github/workflows/loader-watch.yml`) opens, updates and closes one tracking issue when InfinityLoader-Android publishes a release newer than the one pinned in `tools/loader.lock.json`, which Dependabot cannot see; it only reports, the pin is bumped by a reviewed pull request. New read-only sub-command `python3 tools/loader_pin.py latest` (SemVer precedence; stable releases only unless the pin is a pre-release), unit-tested without network and run against the real loader repository (pinned `v0.1.0-alpha.4` is the newest)
@@ -93,7 +95,8 @@ they drift). While the version is `0.y.z` the public API is not stable.
 - **BREAKING** Vendored loader C ABI is now version 2 (service table `il_api`); requires an InfinityLoader-Android
   build with ABI 2.
 
-[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.4...HEAD
+[Unreleased]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.5...HEAD
+[0.1.0-alpha.5]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/4Luke4/EEex-Android/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
