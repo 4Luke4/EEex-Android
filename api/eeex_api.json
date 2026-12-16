@@ -1974,7 +1974,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ExposeToLua",
@@ -9946,7 +9946,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_AddAlterBaseWeaponDamageListener",
@@ -11772,7 +11772,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_AlphanumericSortTable",
@@ -11785,7 +11785,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ApplyIterator",
@@ -11856,7 +11856,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_CallSuper",
@@ -11870,7 +11870,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ChainIteratorGenerators",
@@ -12149,7 +12149,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_Eval",
@@ -12162,7 +12162,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_FilterIterator",
@@ -12201,7 +12201,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_FreeCPtrList",
@@ -12237,7 +12237,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_GetOrCreateTable",
@@ -12251,7 +12251,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_IterateCPtrList",
@@ -12278,7 +12278,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_MapIteratorValues",
@@ -12317,7 +12317,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_Merge",
@@ -12329,7 +12329,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_MutateIterator",
@@ -12367,7 +12367,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ProcessIteratorValues",
@@ -12436,7 +12436,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_SelectIterator",
@@ -12477,7 +12477,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_Switch",
@@ -12491,7 +12491,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_TableIterator",
@@ -12529,7 +12529,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_TryCatch",
@@ -12542,7 +12542,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_TryFinally",
@@ -12556,7 +12556,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_TryIgnore",
@@ -12569,7 +12569,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Utility_ValuesIterator",

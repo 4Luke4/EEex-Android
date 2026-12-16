@@ -12,7 +12,7 @@
 [![SemVer](https://img.shields.io/badge/semver-2.0.0-3F4551)](https://semver.org/spec/v2.0.0.html)
 [![Built with Nix](https://img.shields.io/badge/built%20with-Nix-5277C3?logo=nixos&logoColor=white)](https://nixos.org)
 
-> **Status: early scaffold - the EEex Lua API is almost entirely unimplemented.** The Lua bridge exists and registers the natively implemented functions in the game's Lua state; so far 41 of 696 public names: `EEex_Utility_GetMicroseconds`, the `EEex_Utility` iterator helpers and `EEex_Utility_DeepCopy` (host-tested, run on one phone with PST:EE, none yet verified against a real mod; see [ADR-0007](docs/adr/0007-lua-bridge.md) and [ADR-0008](docs/adr/0008-lua-utility-iterators.md)). What exists: the APK
+> **Status: early scaffold - the EEex Lua API is almost entirely unimplemented.** The Lua bridge exists and registers the natively implemented functions in the game's Lua state; so far 63 of 696 public names: `EEex_Utility_GetMicroseconds`, the `EEex_Utility` iterator helpers, `EEex_Utility_DeepCopy` and the general-purpose `EEex_Utility` helpers (host-tested and run on one phone with PST:EE; none verified against a real mod; see [ADR-0007](docs/adr/0007-lua-bridge.md), [ADR-0008](docs/adr/0008-lua-utility-iterators.md) and [ADR-0010](docs/adr/0010-lua-utility-helpers.md)). What exists: the APK
 > patcher/re-signer, the API compatibility registry, CI and release automation, and the first tweak (the
 > `dialog.tlk` override for 2.7.3.2 builds on arm64-v8a, confirmed working on a real arm64 device) and, with an external mouse attached, a desktop input mode on arm64-v8a (hover, edge scrolling, in-game cursor, working mouse buttons;
 > [PATCHING.md §9c](docs/PATCHING.md), tested on IWD:EE and PST:EE on one tablet). Otherwise a patched game runs vanilla and logs
@@ -55,7 +55,7 @@ first, and what is not yet verified - is **[docs/PATCHING.md](docs/PATCHING.md)*
 (names and parameter lists only) with an implementation status: 893 functions defined in Lua, 62 aliases,
 10 indented (nested) Lua definitions, and 88 functions that upstream Lua calls but defines nowhere in Lua (probably native; parameters unknown;
 a lower bound). 696 of the 1,053 entries are public.
-`python3 tools/check_api.py` validates it and prints coverage (currently 0 % implemented). The registry
+`python3 tools/check_api.py` validates it and prints coverage (currently 63 of 696 public names implemented, 9.1 %, none verified). The registry
 does not yet cover engine userdata types and fields, native functions that upstream
 Lua never calls itself, or the type aliases of `EEex_Alias.lua`; see the ROADMAP.
 

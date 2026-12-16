@@ -1,0 +1,72 @@
+-- SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
+--
+-- EEex_Support.lua - two small public helpers that upstream keeps in its x86 assembly file but
+-- that are plain Lua: EEex_ErrorMessageHandler and EEex_Split.
+--
+-- WHY THEY LIVE HERE: EEex_Utility.lua calls both through their GLOBAL names (TryCatch, Eval and
+-- Split), so they are part of the contract. The rest of upstream's assembly file is x86-specific
+-- and is not part of this build (ROADMAP Milestone 2 item 11).
+--
+-- Load order does not matter: globals are resolved when a function is CALLED, and these files
+-- run in file-name order before any mod can call anything.
+--
+-- Behaviour: docs/adr/0010-lua-utility-helpers.md; pinned by tests/lua/utility_spec.lua.
+
+--- The message handler used by the protected calls of the Utility helpers. A string error that
+--- already contains a stack traceback is returned unchanged; anything else gets the current
+--- traceback appended (`debug.traceback`; a value that is neither a string nor nil, such as a
+--- table, is returned unchanged by it).
+---@param err any The error value caught by `xpcall`.
+---@return any message
+function EEex_ErrorMessageHandler(err)
+	if type(err) == "string" and err:find("stack traceback:", 1, true) then
+		return err
+	end
+	return debug.traceback(err)
+end
+
+--- Splits `text` at every occurrence of `splitBy` and returns the pieces as a list.
+---
+--- `splitBy` is plain text unless `usePattern` is true (then it is a Lua pattern). Empty pieces
+--- (two separators in a row, or a separator at the start) are dropped unless `allowEmptyCapture`
+--- is true. The piece after the last separator is kept when it is not empty; with
+--- `allowEmptyCapture` it is also kept when empty, unless `text` itself is empty (an empty text
+--- gives an empty list).
+---
+--- DIFFERENCE FROM UPSTREAM (deliberate, docs/adr/0010): a separator that matches the EMPTY string
+--- (`""`, or a pattern such as `"%s*"` at a place where it matches nothing) makes upstream loop
+--- forever, freezing the game. Here it raises a Lua error instead.
+---@param text string The text to split.
+---@param splitBy string The separator (plain text, or a pattern when `usePattern` is true).
+---@param usePattern? boolean True to treat `splitBy` as a Lua pattern.
+---@param allowEmptyCapture? boolean True to keep empty pieces.
+---@return string[] pieces
+function EEex_Split(text, splitBy, usePattern, allowEmptyCapture)
+	local pieces = {}
+	local count = 0
+	local plain = not usePattern
+	local pieceStart = 1  -- where the piece being collected begins
+
+	while true do
+		local matchStart, matchEnd = text:find(splitBy, pieceStart, plain)
+		if matchStart == nil then
+			break
+		end
+		if matchEnd < matchStart then
+			-- An empty match: the search position could never advance.
+			error("EEex_Split: the separator matches an empty string", 2)
+		end
+		if matchStart > pieceStart or allowEmptyCapture then
+			count = count + 1
+			pieces[count] = text:sub(pieceStart, matchStart - 1)
+		end
+		pieceStart = matchEnd + 1
+	end
+
+	local length = #text
+	if pieceStart <= length or (allowEmptyCapture and length > 0) then
+		count = count + 1
+		pieces[count] = text:sub(pieceStart, length)
+	end
+	return pieces
+end

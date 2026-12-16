@@ -1,13 +1,15 @@
 -- SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
 --
--- EEex_Utility.lua - the iterator helpers of the EEex Lua API, plus EEex_Utility_DeepCopy.
+-- EEex_Utility.lua - the engine-independent EEex_Utility_* functions of the EEex Lua API: the
+-- general-purpose helpers, the sorting helpers and the iterator helpers, plus EEex_Utility_DeepCopy.
 --
 -- This file is compiled into libEEex.so and run in the engine's own Lua 5.2 state right after the
 -- state is created (src/lua_chunks.* and src/lua_hooks.cpp). Every global below is part of the
 -- public contract in api/eeex_api.json: the names and the parameter lists must never change.
 --
--- The behaviour of each function is specified in docs/adr/0008-lua-utility-iterators.md and pinned
--- by tests/test_lua_utility.cpp; this implementation is written from that specification.
+-- The behaviour of each function is specified in docs/adr/0008-lua-utility-iterators.md (iterators)
+-- and docs/adr/0010-lua-utility-helpers.md (the rest), and pinned by tests/test_lua_utility.cpp;
+-- this implementation is written from those specifications.
 --
 -- DOCUMENTATION STYLE: the public functions carry LuaCATS annotations (the format of the Lua
 -- Language Server, https://luals.github.io/wiki/annotations/): a `---` description, then
@@ -43,6 +45,373 @@ end
 ---@return nil
 local function finishedIterator()
 	return nil
+end
+
+-----------------------------------
+-- General-purpose helpers (no engine)
+-----------------------------------
+--
+-- A note on GLOBAL LOOK-UPS in this section. Mods may replace any global at run time (a mod that
+-- wraps `print`, or `EEex_Utility_TryCatch`, is common), and which global a helper calls is
+-- therefore observable. Each helper below calls exactly the globals listed in its description,
+-- looked up at CALL time (nothing is cached in a local), so a replacement is seen by the same
+-- callers as in the original EEex. docs/adr/0010-lua-utility-helpers.md has the full table.
+
+--- Calls `func` with the given arguments if `func` is not nil or false, and returns its results.
+--- When `func` is nil or false nothing is called and nothing is returned. Any other value is
+--- called as well, so a non-function raises Lua's "attempt to call" error.
+---@param func? function The function to call, if any.
+---@param ... any Arguments passed on to `func`.
+---@return any ... Whatever `func` returns.
+function EEex_Utility_CallIfExists(func, ...)
+	if func then
+		return func(...)
+	end
+end
+
+--- Calls the function stored under `funcName` in the METATABLE of `t`, without passing `t`.
+--- The arguments after `funcName` are passed on as they are, so the caller must supply the
+--- instance itself if the function needs it. Returns nothing when `t` has no metatable or the
+--- metatable has no such entry. `getmetatable` is used, so a `__metatable` field wins.
+---@param t any The object whose metatable is searched.
+---@param funcName any Key of the function in the metatable.
+---@param ... any Arguments passed on to the function.
+---@return any ... Whatever the function returns.
+function EEex_Utility_CallSuper(t, funcName, ...)
+	local metatable = getmetatable(t)
+	if metatable == nil then
+		return
+	end
+	local superFunction = metatable[funcName]
+	if superFunction == nil then
+		return
+	end
+	return superFunction(...)
+end
+
+--- Returns `value`, or `default` when `value` is nil. `false` is a real value and is kept.
+---@param value any The value to test.
+---@param default any Returned when `value` is nil.
+---@return any value
+function EEex_Utility_Default(value, default)
+	if value == nil then
+		return default
+	end
+	return value
+end
+
+--- Returns the 1-based position of the first element of `iterable` that equals `element`
+--- (compared with `==`), or nil. The list is read with `ipairs`, so it ends at its first nil and
+--- an `__ipairs` metamethod applies.
+---@param iterable any[] The list to search.
+---@param element any The value to look for.
+---@return integer? index
+function EEex_Utility_Find(iterable, element)
+	for index, candidate in ipairs(iterable) do
+		if candidate == element then
+			return index
+		end
+	end
+	return nil
+end
+
+--- Returns `t[key]`; when that is nil, stores `default` under `key` and returns it. The table is
+--- accessed with normal indexing (`__index` and `__newindex` apply); `false` counts as present.
+---@param t table The table to read and fill.
+---@param key any The key to look up.
+---@param default any The value stored (and returned) when the key is absent.
+---@return any value
+function EEex_Utility_GetOrCreate(t, key, default)
+	local value = t[key]
+	if value ~= nil then
+		return value
+	end
+	t[key] = default
+	return default
+end
+
+--- Returns `t[key]`; when that is nil, creates an empty table, lets `fillFunc` fill it (if given),
+--- stores it under `key` and returns it. The new table is stored AFTER `fillFunc` ran, so
+--- `fillFunc` does not find it in `t` yet.
+---@param t table The table to read and fill.
+---@param key any The key to look up.
+---@param fillFunc? fun(newTable: table) Called with the new, empty table.
+---@return any value
+function EEex_Utility_GetOrCreateTable(t, key, fillFunc)
+	local value = t[key]
+	if value ~= nil then
+		return value
+	end
+	local created = {}
+	if fillFunc then
+		fillFunc(created)
+	end
+	t[key] = created
+	return created
+end
+
+--- Returns a new table with the contents of the tables inside `t` merged key by key, plus every
+--- non-table value of `t` under its own key. One level deep only: a table value is not stored
+--- itself, its entries are. `t` is walked with `pairs` (so `__pairs` applies, and the iteration
+--- order decides which entry wins when two sources share a key).
+---@param t table A table whose values are tables to merge (other values are copied by key).
+---@return table merged
+function EEex_Utility_Merge(t)
+	local merged = {}
+	for key, value in pairs(t) do
+		if type(value) == "table" then
+			for innerKey, innerValue in pairs(value) do
+				merged[innerKey] = innerValue
+			end
+		else
+			merged[key] = value
+		end
+	end
+	return merged
+end
+
+--- Calls `func` and returns what it returns. Its purpose is to give a block of code its own
+--- local variables.
+---@param func function The function to call (no arguments are passed).
+---@return any ... Whatever `func` returns.
+function EEex_Utility_NewScope(func)
+	return func()
+end
+
+--- Removes the first element of `t` that equals `element` (shifting the rest down), if there is
+--- one. The element is located with the global `EEex_Utility_Find` and removed with `table.remove`.
+---@param t any[] The list to change.
+---@param element any The value to remove.
+function EEex_Utility_RemoveValue(t, element)
+	local index = EEex_Utility_Find(t, element)
+	if index ~= nil then
+		table.remove(t, index)
+	end
+end
+
+--- Calls `cases[toSwitchOn]` if it is set, otherwise `defaultCase` if that is set. Neither is
+--- given arguments and nothing is returned. A `false` entry counts as unset.
+---@param toSwitchOn any The key to look up in `cases`.
+---@param cases table<any, function> Maps keys to the functions to run.
+---@param defaultCase? function Called when `cases` has no (truthy) entry for the key.
+function EEex_Utility_Switch(toSwitchOn, cases, defaultCase)
+	local case = cases[toSwitchOn]
+	if case then
+		case()
+	elseif defaultCase then
+		defaultCase()
+	end
+end
+
+--- Calls `ifTrue` when `condition` is truthy and `ifFalse` otherwise, and returns the result.
+--- Unlike the `and`/`or` idiom only the chosen function runs, and it may return false or nil.
+---@param condition any Anything; nil and false select `ifFalse`.
+---@param ifTrue function Called (no arguments) when `condition` is truthy.
+---@param ifFalse function Called (no arguments) when `condition` is nil or false.
+---@return any ... Whatever the chosen function returns.
+function EEex_Utility_Ternary(condition, ifTrue, ifFalse)
+	if condition then
+		return ifTrue()
+	end
+	return ifFalse()
+end
+
+--- Runs `func` in protected mode and returns a plain table `{ success, ... }`: `success` is true
+--- followed by the function's results, or false followed by the error value. The error value
+--- passes through the global `EEex_ErrorMessageHandler`, so a string error gains a stack
+--- traceback. The table is built with a constructor (it has no `n` field), so a result list with
+--- holes is measured by `#` exactly as in any `{ ... }`.
+---@param func function The function to run.
+---@param ... any Arguments passed to `func`.
+---@return table result `{ true, ... }` or `{ false, errorValue }`.
+function EEex_Utility_TryCatch(func, ...)
+	return { xpcall(func, EEex_ErrorMessageHandler, ...) }
+end
+
+--- Runs `func` like `EEex_Utility_TryCatch`, then ALWAYS calls `finally`. If `func` failed, the
+--- error is raised again afterwards (level 0, so no position is added), otherwise its results are
+--- returned. If `finally` itself raises, that error wins. Runs `func` through the global
+--- `EEex_Utility_TryCatch`.
+---@param func function The function to run.
+---@param finally function Called (no arguments) after `func`, whatever happened.
+---@param ... any Arguments passed to `func`.
+---@return any ... The results of `func`.
+function EEex_Utility_TryFinally(func, finally, ...)
+	local result = EEex_Utility_TryCatch(func, ...)
+	finally()
+	if not result[1] then
+		error(result[2], 0)
+	end
+	return select(2, table.unpack(result))
+end
+
+--- Runs `func` like `EEex_Utility_TryCatch`. On success its results are returned. On failure the
+--- error text is printed with the global `print` and nothing is returned. Runs `func` through the
+--- global `EEex_Utility_TryCatch`.
+---@param func function The function to run.
+---@param ... any Arguments passed to `func`.
+---@return any ... The results of `func`; nothing after an error.
+function EEex_Utility_TryIgnore(func, ...)
+	local result = EEex_Utility_TryCatch(func, ...)
+	if not result[1] then
+		print(result[2])
+		return
+	end
+	return select(2, table.unpack(result))
+end
+
+--- Compiles and runs the text `chunk` (text chunks only, never binary). On success returns true
+--- and the FIRST value the chunk returned. On a compile error or a run-time error makes ONE call of the global `print` with
+--- `[src] Compile error: ...` or `[src] Runtime error: ...` (the latter carries a multi-line
+--- traceback from the global `EEex_ErrorMessageHandler`), and returns false.
+---@param src string A label for the code's origin, shown in the printed message.
+---@param chunk string The Lua source text to run.
+---@return boolean success
+---@return any? value The first value returned by the chunk (only when `success` is true).
+function EEex_Utility_Eval(src, chunk)
+	local compiled, compileError = load(chunk, nil, "t")
+	if compiled then
+		local success, value = xpcall(compiled, EEex_ErrorMessageHandler)
+		if success then
+			return true, value
+		end
+		print(string.format("[%s] Runtime error: %s", src, value))
+	else
+		print(string.format("[%s] Compile error: %s", src, compileError))
+	end
+	return false
+end
+
+-----------------------------
+-- Sorting and key/value maps
+-----------------------------
+
+--- Turns `map` into a list of `{ key, value }` pairs, sorted with `sortFunc`. `sortFunc` receives
+--- two of those pair tables (not keys), as `table.sort` does with its comparator. Without a
+--- `sortFunc` the pairs are compared with `<`, which raises an error as soon as there are two or
+--- more entries. The map is walked with `pairs` (`__pairs` applies).
+---@param map table The map to convert.
+---@param sortFunc? fun(a: any[], b: any[]): boolean Returns true when pair `a` sorts before pair `b`.
+---@return any[][] sorted List of `{ key, value }` pairs.
+function EEex_Utility_MapToSortedTable(map, sortFunc)
+	local pairsList = {}
+	local count = 0
+	for key, value in pairs(map) do
+		count = count + 1
+		pairsList[count] = { key, value }
+	end
+	table.sort(pairsList, sortFunc)
+	return pairsList
+end
+
+--- Calls `func(index, key, value)` for every entry of `map`, in the order given by `sortFunc`.
+--- The order comes from the global `EEex_Utility_MapToSortedTable`.
+---@param map table The map to walk.
+---@param sortFunc? fun(a: any[], b: any[]): boolean Comparator over `{ key, value }` pairs.
+---@param func fun(index: integer, key: any, value: any) Called once per entry.
+function EEex_Utility_IterateMapAsSorted(map, sortFunc, func)
+	local sorted = EEex_Utility_MapToSortedTable(map, sortFunc)
+	for index, pair in ipairs(sorted) do
+		func(index, pair[1], pair[2])
+	end
+end
+
+--- Builds the text that `EEex_Utility_AlphanumericCompare` compares.
+---
+--- The idea ("natural sort"): numbers inside the text compare by value, everything else compares
+--- character by character. The text is cut into TOKENS, and each token is written as a piece of
+--- a key that ordinary string comparison (`<`) sorts correctly:
+---   * NUMBER: a run of digits. Written as its length (3 digits, leading zeros of the number
+---     dropped) followed by the digits, so a longer number always sorts after a shorter one and
+---     numbers of equal length compare digit by digit.
+---   * FRACTION: a run of digits that follows a decimal point, i.e. a "." directly between two
+---     digit runs. The point itself is absorbed. Written as "." followed by the digits exactly as
+---     they are (zeros included), so fractions compare digit by digit: 1.05 < 1.4 < 1.5.
+---   * OTHER: any single character (a "." that is not a decimal point included). Written as a NUL
+---     byte followed by the character. NUL is the smallest byte, so every such piece sorts before
+---     the length of any number at the same position.
+--- The exact bytes matter because the final comparison is Lua's string `<`: two keys that differ
+--- in any byte may order differently, so the format is fixed by the observable order of
+--- existing mods' sorted lists, not a free design choice.
+---@param value any Anything `tostring` accepts.
+---@return string key
+local function alphanumericKey(value)
+	local text = tostring(value)
+	local length = #text
+	local pieces = {}
+	local pieceCount = 0
+	local position = 1
+	local followsDigits = false  -- the previous token was a number or a fraction
+	local followsPoint = false   -- the previous token was a decimal point: the next digits are a fraction
+
+	while position <= length do
+		local run = text:match("^%d+", position)
+		if run then
+			local piece
+			if followsPoint then
+				piece = "." .. run
+			else
+				local significant = run:gsub("^0+", "")
+				piece = string.format("%03d%s", #significant, significant)
+			end
+			pieceCount = pieceCount + 1
+			pieces[pieceCount] = piece
+			position = position + #run
+			followsDigits = true
+			followsPoint = false
+		elseif followsDigits and text:sub(position, position) == "." and text:find("^%d", position + 1) then
+			followsPoint = true  -- a decimal point: absorbed, it has no piece of its own
+			position = position + 1
+		else
+			pieceCount = pieceCount + 1
+			pieces[pieceCount] = "\0" .. text:sub(position, position)
+			position = position + 1
+			followsDigits = false
+		end
+	end
+	return table.concat(pieces)
+end
+
+--- Orders two values the way a person expects: numbers inside the text compare by value
+--- ("item2" before "item10"), everything else character by character. Use it as a `table.sort`
+--- comparator. Values are turned into text with `tostring` first (`a` before `b`). When the two
+--- keys are equal the original values are compared with `<`, so two different values never tie
+--- (values of different types then raise Lua's comparison error).
+---@param a any First value.
+---@param b any Second value.
+---@return boolean aSortsFirst
+function EEex_Utility_AlphanumericCompare(a, b)
+	local keyA = alphanumericKey(a)
+	local keyB = alphanumericKey(b)
+	if keyA ~= keyB then
+		return keyA < keyB
+	end
+	return a < b
+end
+
+--- Sorts the list `o` in place with `EEex_Utility_AlphanumericCompare` applied to
+--- `stringAccessor(element)`, and returns it. The comparison goes through the global
+--- `EEex_Utility_AlphanumericCompare`.
+---@param o any[] The list to sort (changed in place).
+---@param stringAccessor fun(element: any): any Returns the sort key of an element.
+---@return any[] o The same table.
+function EEex_Utility_AlphanumericSortTable(o, stringAccessor)
+	table.sort(o, function(a, b)
+		return EEex_Utility_AlphanumericCompare(stringAccessor(a), stringAccessor(b))
+	end)
+	return o
+end
+
+--- Splits `text` at every occurrence of `splitBy` and returns the pieces as a list. A thin
+--- forwarder to the global `EEex_Split`, which holds the rules (plain text or pattern, handling
+--- of empty pieces).
+---@param text string The text to split.
+---@param splitBy string The separator.
+---@param usePattern? boolean True to treat `splitBy` as a Lua pattern, otherwise plain text.
+---@param allowEmptyCapture? boolean True to keep empty pieces.
+---@return string[] pieces
+function EEex_Utility_Split(text, splitBy, usePattern, allowEmptyCapture)
+	return EEex_Split(text, splitBy, usePattern, allowEmptyCapture)
 end
 
 ---------------------

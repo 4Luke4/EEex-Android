@@ -3,7 +3,7 @@
 - **Status:** Accepted. Every fact is **static analysis** of two local upstream checkouts (EEex `a6d21abe44e2`, InfinityLoader `817925caab3e`) with `tools/native_surface.py`; nothing was run. Whether to extend the registry is **open** (see *Decision*).
 - **Date:** 2026-12-15
 - **Deciders:** project maintainer
-- **Relates to:** [ADR-0007](0007-lua-bridge.md) and [ADR-0008](0008-lua-utility-iterators.md); ROADMAP Milestone 2 items 7-11; CONTRIBUTING §1.
+- **Relates to:** [ADR-0007](0007-lua-bridge.md) and [ADR-0008](0008-lua-utility-iterators.md) and [ADR-0010](0010-lua-utility-helpers.md); ROADMAP Milestone 2 items 7-11; CONTRIBUTING §1.
 
 ## Context
 
