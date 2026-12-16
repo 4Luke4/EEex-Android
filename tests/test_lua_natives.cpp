@@ -40,6 +40,12 @@ Api real_api() {
     api.tolstring = &lua_tolstring;
     api.gettop = &lua_gettop;
     api.settop = &lua_settop;
+    api.tonumberx = &lua_tonumberx;
+    api.pushstring = &lua_pushstring;
+    api.type = &lua_type;
+    api.rawgeti = &lua_rawgeti;
+    api.checkstack = &lua_checkstack;
+    api.error = &luaL_error;
     return api;
 }
 
@@ -49,6 +55,7 @@ lua_State* new_state() {
     luaL_requiref(L, "_G", luaopen_base, 1);
     luaL_requiref(L, "string", luaopen_string, 1);
     luaL_requiref(L, "math", luaopen_math, 1);
+    luaL_requiref(L, "table", luaopen_table, 1);
     lua_settop(L, 0);
     return L;
 }
@@ -142,6 +149,163 @@ void test_error_is_contained() {
     lua_close(L);
 }
 
+// ---- Integer natives: the specification, with explicit expected values -----------------------
+//
+// The expected strings below are written by hand from the rules in lua_arith.h, NOT produced by
+// running the code under test. Results are compared as text because Lua 5.2 prints doubles with
+// "%.14g": values beyond 14 digits would be shown rounded, so the large cases are compared with
+// string.format('%.0f') or as booleans instead.
+
+std::string with_natives(const char* source) {
+    lua_State* L = new_state();
+    const Api api = real_api();
+    CHECK(eeex::lua::register_natives(api, L).ok);
+    const std::string out = run(L, source);
+    lua_close(L);
+    return out;
+}
+
+void test_bit_operations() {
+    // Plain cases.
+    CHECK(with_natives("return EEex_BAnd(0xFF0, 0x0FF)") == "240");
+    CHECK(with_natives("return EEex_BOr(0xF0, 0x0F)") == "255");
+    CHECK(with_natives("return EEex_LShift(1, 10)") == "1024");
+    CHECK(with_natives("return EEex_RShift(1024, 10)") == "1");
+    CHECK(with_natives("return EEex_BNot(0)") == "-1");
+    CHECK(with_natives("return EEex_BNot(-1)") == "0");
+    // 32-bit patterns stay positive (the operands are 64-bit).
+    CHECK(with_natives("return EEex_BAnd(0xFFFFFFFF, 0xFFFFFFFF)") == "4294967295");
+    CHECK(with_natives("return EEex_LShift(1, 31)") == "2147483648");
+    CHECK(with_natives("return EEex_BNot(0xFFFFFFFF)") == "-4294967296");
+    // Right shift is logical: a negative operand becomes a huge positive one.
+    CHECK(with_natives("return string.format('%.0f', EEex_RShift(-1, 1))") ==
+          "9223372036854775808");
+    CHECK(with_natives("return EEex_RShift(-1, 63)") == "1");
+    // Fractions truncate toward zero (the double -> integer conversion).
+    CHECK(with_natives("return EEex_BOr(3.9, 0)") == "3");
+    CHECK(with_natives("return EEex_BOr(-3.9, 0)") == "-3");
+    // Shift counts use their low 6 bits: 64 -> 0, 65 -> 1, -1 -> 63 (the x86-64 rule).
+    CHECK(with_natives("return EEex_LShift(1, 64)") == "1");
+    CHECK(with_natives("return EEex_LShift(1, 65)") == "2");
+    CHECK(with_natives("return EEex_RShift(8, 67)") == "1");
+    CHECK(with_natives("return EEex_LShift(1, -1) == -2^63 and 1 or 0") == "1");
+    // Values that do not fit become INT64_MIN ("integer indefinite") on x86-64: NaN, +-inf,
+    // 2^63, 2^64, and anything below -2^63. -2^63 itself is representable.
+    CHECK(with_natives("return EEex_BOr(0/0, 0) == -2^63 and 1 or 0") == "1");
+    CHECK(with_natives("return EEex_BOr(math.huge, 0) == -2^63 and 1 or 0") == "1");
+    CHECK(with_natives("return EEex_BOr(-math.huge, 0) == -2^63 and 1 or 0") == "1");
+    CHECK(with_natives("return EEex_BOr(2^63, 0) == -2^63 and 1 or 0") == "1");
+    CHECK(with_natives("return EEex_BOr(2^64, 0) == -2^63 and 1 or 0") == "1");
+    CHECK(with_natives("return EEex_BOr(-2^63, 0) == -2^63 and 1 or 0") == "1");
+    CHECK(with_natives("return EEex_BOr(-2^63 - 2^11, 0) == -2^63 and 1 or 0") == "1");
+    // The largest double below 2^63 passes through unchanged.
+    CHECK(with_natives("return EEex_BOr(2^63 - 2^10, 0) == 2^63 - 2^10 and 1 or 0") == "1");
+    // Missing / non-numeric arguments read as 0; numeric strings are converted.
+    CHECK(with_natives("return EEex_BOr(5)") == "5");
+    CHECK(with_natives("return EEex_BOr(nil, {})") == "0");
+    CHECK(with_natives("return EEex_BOr('0x10', '2')") == "18");
+    CHECK(with_natives("return select('#', EEex_BAnd(1, 1))") == "1");
+}
+
+void test_to_dec_str() {
+    CHECK(with_natives("return EEex_ToDecStr(0)") == "0");
+    CHECK(with_natives("return EEex_ToDecStr(-12345)") == "-12345");
+    CHECK(with_natives("return EEex_ToDecStr(4294967295)") == "4294967295");
+    CHECK(with_natives("return EEex_ToDecStr(2^53)") == "9007199254740992");
+    CHECK(with_natives("return EEex_ToDecStr(-2^63)") == "-9223372036854775808");
+    CHECK(with_natives("return EEex_ToDecStr(2^63)") == "-9223372036854775808");  // indefinite
+    CHECK(with_natives("return EEex_ToDecStr(3.99)") == "3");
+    CHECK(with_natives("return EEex_ToDecStr()") == "0");
+    CHECK(with_natives("return type(EEex_ToDecStr(1))") == "string");
+}
+
+void test_select_from_tables() {
+    CHECK(with_natives("return select('#', EEex_SelectFromTables())") == "0");
+    CHECK(
+        with_natives("return table.concat({EEex_SelectFromTables(2, 3, {10,20,30,40,50})}, ',')") ==
+        "20,30,40");
+    // -1 = up to the first nil, counting from `start`.
+    CHECK(with_natives("return table.concat({EEex_SelectFromTables(1, -1, {7,8,9})}, ',')") ==
+          "7,8,9");
+    CHECK(with_natives("return table.concat({EEex_SelectFromTables(2, -1, {7,8,9})}, ',')") ==
+          "8,9");
+    CHECK(with_natives("return select('#', EEex_SelectFromTables(1, -1, {}))") == "0");
+    CHECK(with_natives("return select('#', EEex_SelectFromTables(1, -1, {nil, 2}))") == "0");
+    // A fixed length returns nils for missing entries (it counts, it does not look).
+    CHECK(with_natives("return select('#', EEex_SelectFromTables(1, 4, {1, 2}))") == "4");
+    CHECK(with_natives("return select('#', EEex_SelectFromTables(5, 0, {1, 2}))") == "0");
+    // Several triples are concatenated in order.
+    CHECK(with_natives("return table.concat({EEex_SelectFromTables(1, 2, {1,2,3}, 1, -1, "
+                       "{'a','b'}, 3, 1, {4,5,6})}, ',')") == "1,2,a,b,6");
+    // Raw access: metamethods are ignored.
+    CHECK(with_natives("local t = setmetatable({}, {__index = function() return 9 end}) "
+                       "return select('#', EEex_SelectFromTables(1, -1, t))") == "0");
+    // The length is read like upstream: a non-number length counts as 0 (it is not type-checked).
+    CHECK(with_natives("return select('#', EEex_SelectFromTables(1, 'x', {1,2}))") == "0");
+    // Errors.
+    CHECK(with_natives("return EEex_SelectFromTables(1, 2)") ==
+          "ERR: [string \"return EEex_SelectFromTables(1, 2)\"]:1: Expected number of args to be a "
+          "multiple of 3 (got 2)");
+    CHECK(with_natives("return EEex_SelectFromTables('a', 2, {})")
+              .find("Expected number (nStart) at arg 1") != std::string::npos);
+    CHECK(with_natives("return EEex_SelectFromTables(1, 2, 5)").find("Expected table at arg 3") !=
+          std::string::npos);
+    CHECK(with_natives("return EEex_SelectFromTables(1, -2, {})").find("must be -1 or larger") !=
+          std::string::npos);
+    CHECK(with_natives("return EEex_SelectFromTables(2^31, 1, {})").find("32-bit") !=
+          std::string::npos);
+    CHECK(with_natives("return EEex_SelectFromTables(1, 2^31, {})").find("32-bit") !=
+          std::string::npos);
+    // Safety: upstream overruns the stack beyond ~20 values; we must succeed up to the stack limit
+    // and fail with a Lua error (never corrupt memory) past it.
+    CHECK(with_natives("local t = {} for i = 1, 5000 do t[i] = i end "
+                       "return select('#', EEex_SelectFromTables(1, -1, t))") == "5000");
+    CHECK(with_natives("local t = {} for i = 1, 5000 do t[i] = i end "
+                       "return select('#', EEex_SelectFromTables(1, 5000, t))") == "5000");
+    CHECK(with_natives("local t = {} for i = 1, 20000 do t[i] = i end "
+                       "return select('#', EEex_SelectFromTables(1, -1, t))") == "20000");
+    // Lua's own stack limit is 1,000,000 slots (LUAI_MAXSTACK): past it the result is a clean Lua
+    // error. Observed with the host Lua 5.2.4: "stack overflow", raised by Lua itself while growing
+    // the stack (our own "too many values" message is the fallback when lua_checkstack returns 0).
+    CHECK(with_natives("local t = {} for i = 1, 1100000 do t[i] = i end "
+                       "return EEex_SelectFromTables(1, -1, t)")
+              .rfind("ERR: ", 0) == 0);
+    CHECK(with_natives("local t = {} return EEex_SelectFromTables(1, 1100000, t)")
+              .rfind("ERR: ", 0) == 0);
+    // The state is still usable after the error (the stack was unwound by Lua).
+    CHECK(with_natives("pcall(EEex_SelectFromTables, 1, 1100000, {}) return EEex_BOr(1, 2)") ==
+          "3");
+}
+
+std::string g_printed;
+void capture_print(const char* text) {
+    g_printed += text;
+    g_printed += '|';
+}
+
+void test_print() {
+    g_printed.clear();
+    eeex::lua::set_print_sink(&capture_print);
+    CHECK(with_natives("EEex_Print('hello') EEex_Print(42) EEex_Print('a\\0b') return select('#', "
+                       "EEex_Print('x'))") == "0");
+    // The sink sees C strings: an embedded NUL ends the text, as with upstream's C string.
+    CHECK(g_printed == "hello|42|a|x|");
+    // A non-string argument raises an error instead of handing a null pointer on.
+    CHECK(with_natives("return EEex_Print(nil)").find("string expected") != std::string::npos);
+    CHECK(with_natives("return EEex_Print({})").find("string expected") != std::string::npos);
+    CHECK(with_natives("return EEex_Print()").find("string expected") != std::string::npos);
+    eeex::lua::set_print_sink(nullptr);
+    CHECK(with_natives("EEex_Print('default sink does not crash') return 1") ==
+          "1");  // host: discarded
+}
+
+void test_second_clock_name() {
+    CHECK(
+        with_natives(
+            "return (EEex_GetMicroseconds() >= 0 and EEex_GetMicroseconds() < 60e6) and 1 or 0") ==
+        "1");
+}
+
 void test_refuses_unusable_input() {
     lua_State* L = new_state();
     Api api;  // all null
@@ -162,6 +326,11 @@ void test_refuses_unusable_input() {
 int main() {
     test_registers_and_leaves_the_stack_alone();
     test_get_microseconds_contract();
+    test_bit_operations();
+    test_to_dec_str();
+    test_select_from_tables();
+    test_print();
+    test_second_clock_name();
     test_error_is_contained();
     test_refuses_unusable_input();
     return TEST_MAIN_RETURN();

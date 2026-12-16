@@ -37,6 +37,12 @@ Api real_api() {
     api.tolstring = &lua_tolstring;
     api.gettop = &lua_gettop;
     api.settop = &lua_settop;
+    api.tonumberx = &lua_tonumberx;
+    api.pushstring = &lua_pushstring;
+    api.type = &lua_type;
+    api.rawgeti = &lua_rawgeti;
+    api.checkstack = &lua_checkstack;
+    api.error = &luaL_error;
     return api;
 }
 
