@@ -52,11 +52,13 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 
 #include "lua_hooks.h"
+#include "lua_natives.h"
 
 namespace eeex::luaprobe {
 
@@ -88,6 +90,11 @@ constexpr const char* kSymPcallk = "lua_pcallk";
 constexpr const char* kSymToLString = "lua_tolstring";
 constexpr const char* kSymGetTop = "lua_gettop";
 constexpr const char* kSymSetTop = "lua_settop";
+// The engine's own CPtrList code, used to build a REAL list whose bytes the engine itself wrote
+// (read with `analyze_lib.py symbols --mangled`; identical names in IWD 2.7.3.2 and PST 3.2.2.0).
+constexpr const char* kSymListCtor = "_ZN8CPtrListC2Ei";  // CPtrList::CPtrList(int nBlockSize)
+constexpr const char* kSymListAddTail = "_ZN8CPtrList7AddTailEPv";  // POSITION AddTail(void*)
+constexpr const char* kSymListRemoveAll = "_ZN8CPtrList9RemoveAllEv";
 
 // Lua 5.2.4 C API as declared in the official lua.h / lauxlib.h (ADR-0008 fact 10). `lua_State` is
 // opaque to us, so a plain void pointer stands in for it.
@@ -97,6 +104,9 @@ using ToLStringFn = const char* (*)(void* L, int idx, std::size_t* len);
 using GetTopFn = int (*)(void* L);
 using SetTopFn = void (*)(void* L, int idx);
 using LuaInitFn = void (*)();
+using ListCtorFn = void (*)(void* self, int block_size);
+using ListAddTailFn = void* (*)(void* self, void* data);
+using ListRemoveAllFn = void (*)(void* self);
 
 // Filled once during install (loader init phase) and then only read.
 LuaInitFn g_original_lua_init = nullptr;  // void()
@@ -115,6 +125,9 @@ ToLStringFn g_to_lstring = nullptr;
 GetTopFn g_get_top = nullptr;
 SetTopFn g_set_top = nullptr;
 std::int64_t g_installed_at_ms = 0;
+ListCtorFn g_list_ctor = nullptr;  // all three null when the symbols could not be resolved
+ListAddTailFn g_list_add_tail = nullptr;
+ListRemoveAllFn g_list_remove_all = nullptr;
 
 std::int64_t monotonic_ms() noexcept {
     timespec ts{};
@@ -211,10 +224,94 @@ constexpr const char* kChunk =
     "  .. ' memory=' .. tostring(memoryOk) .. ':' .. tostring(memoryText)\n"
     "  .. ' marker=' .. tostring(rawget(_G, 'eeex_probe_marker'))";
 
+/// Bits 56-63 of a pointer (defined below).
+std::uint8_t top_byte(const void* p);
+
+/// Run `chunk` (Lua source) on `L` and log its result. Leaves the Lua stack exactly as it found it.
+void run_text(const char* when, void* L, const char* chunk);
+
+// ---- A real engine list for the userdata layer (ADR-0014 "Pending") ---------------------------
+//
+// The userdata types read an engine `CPtrList` at offsets found by static analysis (ADR-0013 fact
+// 3). To check those offsets against bytes the ENGINE wrote, we build a list with the engine's own
+// constructor and `AddTail`, then let a Lua chunk read it through `CPtrList`/`CPtrList::CNode`
+// userdata and walk it with EEex_Utility_IterateCPtrList. The buffer is a plain zeroed heap block
+// bigger than any plausible size (we do not claim `sizeof(CPtrList)`); it and the three payload
+// blocks are leaked on purpose (a few hundred bytes, only with the probe on) after RemoveAll gives
+// the engine's node blocks back.
+constexpr std::size_t kListBuffer = 256;
+constexpr int kListItems = 3;
+
+// The Lua side. `%.0f` placeholders receive the list pointer and the three payload pointers as
+// the numbers the EEex pointer natives use. Every claim is printed as a value, never assumed.
+constexpr const char* kListChunkFormat =
+    "local LIST, DATA = %.0f, { %.0f, %.0f, %.0f }\n"
+    "local function check()\n"
+    "  local l = EEex_PtrToUD(LIST, 'CPtrList')\n"
+    "  local walk, early = {}, {}\n"
+    "  EEex_Utility_IterateCPtrList(l, function(d) walk[#walk + 1] = EEex_UDToPtr(d) end)\n"
+    "  EEex_Utility_IterateCPtrList(l, function(d)\n"
+    "    early[#early + 1] = EEex_UDToPtr(d) return #early == 2 end)\n"
+    "  local inOrder = #walk == 3 and walk[1] == DATA[1] and walk[2] == DATA[2] and walk[3] == "
+    "DATA[3]\n"
+    "  local tail = l.m_pNodeTail\n"
+    "  local back = EEex_UDToPtr(tail.pPrev.pPrev.data) == DATA[1]\n"
+    "  return 'count=' .. l.m_nCount .. ' blockSize=' .. l.m_nBlockSize .. ' walk=' .. "
+    "tostring(inOrder) .. ' early=' .. #early .. ' back=' .. tostring(back) .. ' tailNext=' .. "
+    "tostring(tail.pNext) .. ' headPrev=' .. tostring(l.m_pNodeHead.pPrev) .. ' headIsTailPrev2=' "
+    ".. tostring(EEex_UDToPtr(l.m_pNodeHead) == EEex_UDToPtr(tail.pPrev.pPrev)) .. ' "
+    "refCountOffset=' .. (EEex_UDToPtr(l.reference_m_nCount) - EEex_UDToPtr(l)) .. ' sizeofNode=' "
+    ".. _G['CPtrList::CNode'].sizeof\n"
+    "end\n"
+    "local ok, text = pcall(check)\n"
+    "return tostring(ok) .. ':' .. tostring(text)";
+
+/// Builds the list with the engine's own functions and runs kListChunkFormat on `L`.
+void run_list_probe(const char* when, void* L) {
+    if (g_list_ctor == nullptr || g_list_add_tail == nullptr || g_list_remove_all == nullptr) {
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "lua probe [%s]: engine CPtrList functions not resolved; skipped",
+                            when);
+        return;
+    }
+    void* list = std::calloc(1, kListBuffer);
+    void* items[kListItems] = {};
+    double list_number = 0;
+    double item_numbers[kListItems] = {};
+    bool ok = list != nullptr && lua::pointer_to_number(list, list_number);
+    for (int i = 0; i < kListItems && ok; ++i) {
+        items[i] = std::malloc(16);  // payloads: heap blocks, so their pointers carry the heap tag
+        ok = items[i] != nullptr && lua::pointer_to_number(items[i], item_numbers[i]);
+    }
+    if (!ok) {
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "lua probe [%s]: list set-up failed", when);
+        return;
+    }
+    g_list_ctor(list, 10);
+    for (void* item : items) (void)g_list_add_tail(list, item);
+    char chunk[1536];
+    const int length = std::snprintf(chunk, sizeof chunk, kListChunkFormat, list_number,
+                                     item_numbers[0], item_numbers[1], item_numbers[2]);
+    if (length > 0 && static_cast<std::size_t>(length) < sizeof chunk) {
+        __android_log_print(ANDROID_LOG_INFO, kTag,
+                            "lua probe [%s]: engine list at %p, payload tops %02x %02x %02x", when,
+                            list, static_cast<unsigned>(top_byte(items[0])),
+                            static_cast<unsigned>(top_byte(items[1])),
+                            static_cast<unsigned>(top_byte(items[2])));
+        run_text(when, L, chunk);
+    }
+    g_list_remove_all(list);  // gives the engine's node blocks back
+}
+
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
 void run_chunk(const char* when, void* L) {
+    run_text(when, L, kChunk);
+    run_list_probe(when, L);
+}
+
+void run_text(const char* when, void* L, const char* chunk) {
     const int top_before = g_get_top(L);
-    const int load_rc = g_load_string(L, kChunk);
+    const int load_rc = g_load_string(L, chunk);
     int rc = load_rc;
     if (load_rc == 0) {
         // 0 arguments, exactly 1 result, no message handler, no continuation (plain pcall).
@@ -367,6 +464,23 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
     g_get_top = reinterpret_cast<GetTopFn>(get_top.address);
     g_set_top = reinterpret_cast<SetTopFn>(set_top.address);
     g_installed_at_ms = monotonic_ms();
+
+    // The engine's CPtrList functions are optional: without them only the list check is skipped.
+    Wanted list_ctor{kSymListCtor, nullptr, 0};
+    Wanted list_add_tail{kSymListAddTail, nullptr, 0};
+    Wanted list_remove_all{kSymListRemoveAll, nullptr, 0};
+    if (api->resolve_symbol(kEngineLib, list_ctor.name, &list_ctor.address, &list_ctor.size) == 0 &&
+        api->resolve_symbol(kEngineLib, list_add_tail.name, &list_add_tail.address,
+                            &list_add_tail.size) == 0 &&
+        api->resolve_symbol(kEngineLib, list_remove_all.name, &list_remove_all.address,
+                            &list_remove_all.size) == 0) {
+        g_list_ctor = reinterpret_cast<ListCtorFn>(list_ctor.address);
+        g_list_add_tail = reinterpret_cast<ListAddTailFn>(list_add_tail.address);
+        g_list_remove_all = reinterpret_cast<ListRemoveAllFn>(list_remove_all.address);
+    } else {
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "lua probe: engine CPtrList functions not found; no list check");
+    }
 
     // Report the state value NOW: if it is already non-null, bootstrapLua() ran before this module
     // and the hook below will never fire (that outcome would itself be the answer to question 1).

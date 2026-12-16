@@ -41,6 +41,11 @@ void mark_initialized() noexcept;
 using PrintSink = void (*)(const char* text);
 void set_print_sink(PrintSink sink) noexcept;
 
+/// Diagnostics only (the opt-in Lua probe, lua_probe.cpp): the Lua number the pointer natives use
+/// for `p`, so a probe can hand a native pointer to a script. Learns the pointer's tag like
+/// EEex_Malloc does. False when the pointer cannot be represented (lua_ptr.h).
+[[nodiscard]] bool pointer_to_number(const void* p, double& out) noexcept;
+
 /// Registers every native as a global of `L` (a function value under its EEex name).
 ///
 /// It runs the registration inside a protected call, so an error such as out-of-memory is turned

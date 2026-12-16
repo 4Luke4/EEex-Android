@@ -588,6 +588,10 @@ const char* native_name(std::size_t index) noexcept {
     return index < kNativeCount ? kNatives[index].name : nullptr;
 }
 
+bool pointer_to_number(const void* p, double& out) noexcept {
+    return ptr::encode(g_tags, reinterpret_cast<std::uintptr_t>(p), out);
+}
+
 void set_print_sink(PrintSink sink) noexcept {
     g_sink = sink;
 }
