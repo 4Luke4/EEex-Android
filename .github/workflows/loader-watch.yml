@@ -84,10 +84,10 @@ jobs:
           existing=$(gh issue list --repo "$REPO" --state open --label dependencies --limit 100 \
             --json number,title,body \
             --jq "[.[] | select(.body | contains(\"$MARKER\"))] | first // empty")
-          number=""; title=""
+          number=""; body=""
           if [[ -n "$existing" ]]; then
             number=$(jq -r .number <<<"$existing")
-            title=$(jq -r .title <<<"$existing")
+            body=$(jq -r .body <<<"$existing")
           fi
 
           if [[ "$NEWER" != "true" ]]; then
@@ -102,9 +102,13 @@ jobs:
           fi
 
           wanted="Newer InfinityLoader-Android release available: $LATEST"
+          # The state line records BOTH tags: a bump of the pin that leaves the newest release
+          # unchanged must still refresh the text ("newer than the pinned ...").
+          state="<!-- loader-watch-state: pinned=$PINNED latest=$LATEST -->"
           body_file=$(mktemp)
           cat > "$body_file" <<BODY
           $MARKER
+          $state
           InfinityLoader-Android has published \`$LATEST\`, newer than the pinned \`$PINNED\`
           (\`tools/loader.lock.json\`). Releases of this repository bundle the pinned loader.
 
@@ -123,9 +127,9 @@ jobs:
 
           if [[ -z "$number" ]]; then
             gh issue create --repo "$REPO" --title "$wanted" --label dependencies --body-file "$body_file"
-          elif [[ "$title" != "$wanted" ]]; then
+          elif [[ "$body" != *"$state"* ]]; then
             gh issue edit "$number" --repo "$REPO" --title "$wanted" --body-file "$body_file"
             echo "Updated issue #$number."
           else
-            echo "Issue #$number already tracks $LATEST: nothing to do."
+            echo "Issue #$number already describes pinned=$PINNED latest=$LATEST: nothing to do."
           fi

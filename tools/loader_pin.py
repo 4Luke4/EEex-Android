@@ -181,12 +181,14 @@ def newest_tag(tags: dict[str, str], pinned_tag: str) -> str | None:
     loader should not be nagged about pre-releases, while one already on a pre-release series (every
     loader release so far) must see its next pre-release.
     """
-    pinned_is_pre = release.SemVer.parse(pinned_tag[1:]).is_prerelease
-    eligible = {
-        name: release.SemVer.parse(name[1:])
-        for name in tags
-        if pinned_is_pre or not release.SemVer.parse(name[1:]).is_prerelease
-    }
+    try:
+        pinned_is_pre = release.SemVer.parse(pinned_tag[1:]).is_prerelease
+        parsed = {name: release.SemVer.parse(name[1:]) for name in tags}
+    except release.ReleaseError as err:
+        # TAG_RE is a subset of release.SEMVER_RE, so this is unreachable today; if the two ever drift
+        # apart, fail with an annotated message instead of a bare traceback in the scheduled run.
+        raise LoaderError(f"a tag that looks like SemVer was rejected by release.py: {err}") from None
+    eligible = {name: version for name, version in parsed.items() if pinned_is_pre or not version.is_prerelease}
     if not eligible:
         return None
     return max(eligible, key=eligible.__getitem__)

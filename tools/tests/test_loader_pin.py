@@ -148,6 +148,17 @@ class LatestTests(LockFileCase):
         self.assertIn("no longer exists", stdout)
         self.assertIn("newer=false\n", out)
 
+    def test_unusual_but_valid_prerelease_identifiers_are_ordered(self):
+        # Hyphens inside identifiers and a leading-digit alphanumeric identifier are valid SemVer.
+        _, _, out = self.run_latest("v1.0.0-x-y.0a", ls_remote("v1.0.0-x-y.0a", "v1.0.0-x-y.0b"))
+        self.assertIn("latest_tag=v1.0.0-x-y.0b\n", out)
+        self.assertIn("newer=true\n", out)
+
+    def test_tag_regex_is_never_wider_than_release_semver(self):
+        for tag in ("v0.0.0", "v1.0.0-x-y.0a", "v1.2.3-alpha.1", "v10.20.30-0.3.7", "v1.0.0-rc.1"):
+            self.assertTrue(lp.TAG_RE.match(tag), tag)
+            lp.release.SemVer.parse(tag[1:])
+
     def test_foreign_tags_are_ignored(self):
         _, _, out = self.run_latest("v0.1.0-alpha.4", ls_remote("v2-experimental", "v9", "v0.1.0-alpha.4"))
         self.assertIn("latest_tag=v0.1.0-alpha.4\n", out)
