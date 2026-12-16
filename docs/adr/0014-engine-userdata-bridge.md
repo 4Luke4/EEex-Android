@@ -1,6 +1,6 @@
 # ADR-0014: typed engine userdata (`CPtrList`, `CPtrList::CNode`), `EEex_PtrToUD` / `EEex_UDToPtr` and `EEex_Utility_IterateCPtrList`
 
-- **Status:** Accepted for the design and the host-tested behaviour. The arm64 offsets are **static analysis** (ADR-0013 fact 3). **Nothing here was run on a device yet** (see *Pending*).
+- **Status:** Accepted for the design and the host-tested behaviour. The arm64 offsets are static analysis (ADR-0013 fact 3) and were **checked on one device** (PST:EE 3.2.2.0, fact D1-D3 below); other games and devices are *pending*.
 - **Date:** 2026-12-16
 - **Deciders:** project maintainer (scope and the full-surface rule, ADR-0013 decisions 1 and 3); design decisions 1-4 below follow from the facts.
 - **Relates to:** [ADR-0007](0007-lua-bridge.md), [ADR-0012](0012-engine-memory-natives.md), [ADR-0013](0013-engine-structures.md); InfinityLoader-Android ADR-0008 (the engine's Lua); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
@@ -62,9 +62,21 @@ Plus `usertype_<field>`, `[".offsetof"]` and `reference_<field>` for every field
 - `tools/lua/diff_cptrlist.lua`: **0 mismatches per run** (20,000 random lists plus 2 bad-argument cases, seeds 1 and 99) against upstream's function at the pinned commit, comparing what the callback saw, **the order of every field read**, the result and the error text; swapping `pNext` for `pPrev` produces 14,366 mismatches.
 - Build with `-fno-exceptions -fno-rtti -Werror` for all four ABIs.
 
+## Verified on a device (2026-12-16)
+
+One device: Xiaomi 2107113SG, Android 14, arm64, PST:EE 3.2.2.0 patched with the maintainer's test key, updated in place with the build of this change and restored afterwards (the installed APK's SHA-256 was checked equal to the one that was there before). The opt-in probe (`debug.eeex.lua_probe=1`, off by default) builds a **list with the engine's own functions**: a zeroed 256-byte heap block, `CPtrList::CPtrList(int)` with 10, then `CPtrList::AddTail(void*)` three times with three `malloc`'d payloads (mangled names `_ZN8CPtrListC2Ei`, `_ZN8CPtrList7AddTailEPv`, `_ZN8CPtrList9RemoveAllEv`, identical in IWD and PST), and a Lua chunk reads it through the userdata. Result, identical in every line: the two earlier observation points (after `bootstrapLua()`, after `CLUAConsole::LuaInit()`) in the first launch, and all three (adding frame 150) in each of the next two launches, 8 lines in all:
+
+| # | Observed | Meaning |
+| --- | --- | --- |
+| D1 | `count=3 blockSize=10` | `m_nCount` (+0x18) and `m_nBlockSize` (+0x30) were read from the bytes the engine wrote (10 is the constructor argument). |
+| D2 | `walk=true early=2 back=true tailNext=nil headPrev=nil headIsTailPrev2=true` | `m_pNodeHead`/`m_pNodeTail`, `pNext`/`pPrev` and `data` (+0x10, the three payload addresses in order, as `EEex_UDToPtr` numbers) are right; `EEex_Utility_IterateCPtrList` visits the three nodes in order and stops after two when asked; null `pNext`/`pPrev` read as `nil`. |
+| D3 | `refCountOffset=24 sizeofNode=24`, payload and list pointers `0xb4...`, bits 48-55 zero | `reference_m_nCount` points 24 bytes into the list; the heap tag `0xb4` round-trips through `EEex_UDToPtr` and `EEex_PtrToUD`. The log also shows `registered 35 native function(s)` and `registered 8 engine type(s)`, and the Lua stack height 0 before and after each chunk. |
+
+**Not clean:** on the **first launch right after the in-place install** the game crashed about 5 ms after the last probe line (`SIGSEGV` in `strstr` called from `DrawInit_GL` in `CVidMode::SetDisplayMode`, i.e. engine graphics start-up, null address); the next two launches ran for 25 s each with no crash and all three probe lines. I did not establish the cause (it is not in code this change touches, but a first launch of the restored previous APK was not repeated, so I cannot rule out that it is related); treat it as an observation, not a conclusion.
+
 ## Pending
 
-- **Device run:** reading a real engine `CPtrList` on arm64 (offsets of ADR-0013 fact 3 against a running game), the tag of engine heap pointers through `EEex_UDToPtr`, and the registration log line. Until then the offsets are static analysis only.
-- BG, BG2, SoD (same library as IWD; not run), 32-bit ABIs.
+- BG, BG2, SoD (same library as IWD; not run), IWD on a device, other devices, 32-bit ABIs.
+- The first-launch crash above: whether it happens with the previous APK too.
 - All 15 Lua C functions the bridge resolves are exported by IWD 2.7.3.2 and PST 3.2.2.0 arm64 (`analyze_lib.py symbols`); a missing one would make `install()` fail and with it every native, so a new function added to the `Api` table must be checked the same way.
 - `sizeof(CPtrList)`.
