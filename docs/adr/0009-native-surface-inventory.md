@@ -40,6 +40,7 @@ Until then the registry stays as it is.
 
 ## Pending
 
+- (Done in [ADR-0012](0012-engine-memory-natives.md): the memory natives and the pointer design that fact 7 asked for. JIT, library and code-page natives remain open.)
 - Which of the 92 natives are used by real mods (the list is a lower bound for what mods may call).
 - (Done in [ADR-0011](0011-engine-independent-natives.md) for `EEex_BAnd`, `BOr`, `BNot`, `LShift`, `RShift`, `ToDecStr`, `Print`, `SelectFromTables` and `GetMicroseconds`; `ToDecimalString` and `PrintErr` wait for question 1.) Which natives have an engine-independent meaning that can be implemented now (bit operations, string helpers: for example `EEex_BAnd`, `EEex_BOr`, `EEex_BNot`, `EEex_LShift`, `EEex_RShift`, `EEex_ToDecimalString`, `EEex_Print`, `EEex_PrintErr`, `EEex_SelectFromTables`, and `EEex_GetMicroseconds`, whose origin is the loader's initialization and not EEex's). Their behaviour must be read from the C++ (CONTRIBUTING §1) before implementing.
 - The two unresolved hook names, and the userdata types and fields of the engine (ROADMAP item 9).
