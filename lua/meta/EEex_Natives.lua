@@ -63,3 +63,132 @@ function EEex_SelectFromTables(...) end
 --- Writes `text` to the diagnostic log (Android log, tag `EEex`). Upstream's callers end their text with their own newline; none is added.
 ---@param text string
 function EEex_Print(text) end
+
+-- ---- Memory functions ---------------------------------------------------------------------
+-- A "pointer" is a Lua number returned by EEex_Malloc, EEex_WriteStringAuto, EEex_ReadPtr or
+-- EEex_Read64 (or one of those plus a byte offset). On Android such a number also encodes the
+-- heap tag of the address, so it must be passed back unchanged; a number that was not produced
+-- by these functions is refused with an error. Reads and writes are unchecked beyond that: an
+-- invalid address that is not null still crashes the game, as in upstream EEex.
+
+---@alias EEex_Pointer integer A native address as a Lua number (see the note above).
+
+--- Allocates `size` bytes from the process allocator. Returns 0 when the allocation fails.
+---@param size integer Number of bytes.
+---@return EEex_Pointer pointer
+function EEex_Malloc(size) end
+
+--- Releases a block obtained from the process allocator. `EEex_Free(0)` does nothing.
+---@param pointer EEex_Pointer
+function EEex_Free(pointer) end
+
+--- Copies `size` bytes; the blocks must not overlap.
+---@param destination EEex_Pointer
+---@param source EEex_Pointer
+---@param size integer Number of bytes.
+function EEex_Memcpy(destination, source, size) end
+
+--- Sets `size` bytes to the low 8 bits of `value`.
+---@param destination EEex_Pointer
+---@param value integer
+---@param size integer Number of bytes.
+function EEex_Memset(destination, value, size) end
+
+--- Reads a signed 8-bit integer.
+---@param address EEex_Pointer
+---@return integer value
+function EEex_Read8(address) end
+
+--- Reads a signed 16-bit integer.
+---@param address EEex_Pointer
+---@return integer value
+function EEex_Read16(address) end
+
+--- Reads a signed 32-bit integer.
+---@param address EEex_Pointer
+---@return integer value
+function EEex_Read32(address) end
+
+--- Reads a 64-bit value. Pointer-shaped values are returned as pointers; any other value is the
+--- signed integer rounded to a Lua number (beyond 2^53 it is not exact).
+---@param address EEex_Pointer
+---@return integer value
+function EEex_Read64(address) end
+
+--- Reads an unsigned 8-bit integer.
+---@param address EEex_Pointer
+---@return integer value
+function EEex_ReadU8(address) end
+
+--- Reads an unsigned 16-bit integer.
+---@param address EEex_Pointer
+---@return integer value
+function EEex_ReadU16(address) end
+
+--- Reads an unsigned 32-bit integer.
+---@param address EEex_Pointer
+---@return integer value
+function EEex_ReadU32(address) end
+
+--- Same result as `EEex_Read64` (upstream's unsigned 64-bit read also returns the signed value).
+---@param address EEex_Pointer
+---@return integer value
+function EEex_ReadU64(address) end
+
+--- Reads a pointer-sized value; same result as `EEex_Read64`.
+---@param address EEex_Pointer
+---@return EEex_Pointer value
+function EEex_ReadPtr(address) end
+
+--- Reads the NUL-terminated string at `address`.
+---@param address EEex_Pointer
+---@return string text
+function EEex_ReadString(address) end
+
+--- Writes a signed 8-bit integer; errors when `value` is outside -128..127.
+---@param address EEex_Pointer
+---@param value integer
+function EEex_Write8(address, value) end
+
+--- Writes a signed 32-bit integer; errors when `value` does not fit.
+---@param address EEex_Pointer
+---@param value integer
+function EEex_Write32(address, value) end
+
+--- Writes an unsigned 8-bit integer; errors when `value` is outside 0..255.
+---@param address EEex_Pointer
+---@param value integer
+function EEex_WriteU8(address, value) end
+
+--- Writes an unsigned 16-bit integer; errors when `value` is outside 0..65535.
+---@param address EEex_Pointer
+---@param value integer
+function EEex_WriteU16(address, value) end
+
+--- Writes an unsigned 32-bit integer; errors when `value` is outside 0..4294967295.
+---@param address EEex_Pointer
+---@param value integer
+function EEex_WriteU32(address, value) end
+
+--- Writes a pointer-sized value. A pointer obtained from these functions is stored as the real
+--- address; any other number is stored as a 64-bit integer.
+---@param address EEex_Pointer
+---@param value EEex_Pointer|integer
+function EEex_WritePtr(address, value) end
+
+--- Writes `text` and its terminating NUL.
+---@param address EEex_Pointer
+---@param text string
+function EEex_WriteString(address, text) end
+
+--- Writes exactly `limit` bytes: the text (up to its first NUL), then NUL bytes up to `limit`.
+--- No terminator is added when the text is at least `limit` bytes long.
+---@param address EEex_Pointer
+---@param text string
+---@param limit integer Number of bytes to write.
+function EEex_WriteLString(address, text, limit) end
+
+--- Copies `text` and a terminating NUL into a new block; release it with `EEex_Free`.
+---@param text string
+---@return EEex_Pointer pointer
+function EEex_WriteStringAuto(text) end

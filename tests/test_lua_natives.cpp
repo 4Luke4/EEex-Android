@@ -321,6 +321,114 @@ void test_refuses_unusable_input() {
     lua_close(L);
 }
 
+// ---- Memory natives (ADR-0012) ---------------------------------------------------------------
+// Expected values are written by hand from the rules in the ADR. Host pointers are untagged (the
+// tag handling itself is tested in test_lua_ptr.cpp with simulated tagged values).
+
+void test_memory_read_write_widths() {
+    // Signed reads sign-extend, unsigned reads zero-extend, 64-bit reads agree (ADR-0012).
+    CHECK(with_natives("local p = EEex_Malloc(16) EEex_WriteU32(p, 4294967295) "
+                       "local r = {EEex_Read32(p), EEex_ReadU32(p), EEex_Read8(p), EEex_ReadU8(p), "
+                       "EEex_Read16(p), EEex_ReadU16(p)} EEex_Free(p) "
+                       "return table.concat(r, ',')") == "-1,4294967295,-1,255,-1,65535");
+    // Little-endian layout: the bytes of 0x01020304 are 4,3,2,1 in memory order.
+    CHECK(with_natives("local p = EEex_Malloc(8) EEex_WriteU32(p, 16909060) "
+                       "local r = EEex_ReadU8(p) .. ',' .. EEex_ReadU8(p + 3) EEex_Free(p) "
+                       "return r") == "4,1");
+    CHECK(with_natives("local p = EEex_Malloc(8) EEex_Memset(p, 255, 8) "
+                       "local a, b = EEex_Read64(p), EEex_ReadU64(p) EEex_Free(p) "
+                       "return a .. ',' .. b") == "-1,-1");
+    CHECK(with_natives("local p = EEex_Malloc(8) EEex_WriteU16(p, 65535) EEex_Write8(p, -2) "
+                       "local r = EEex_ReadU16(p) EEex_Free(p) return r") == "65534");
+}
+
+void test_memory_value_bounds_match_upstream() {
+    CHECK(with_natives("local p = EEex_Malloc(8) local ok, e = pcall(EEex_Write8, p, 128) "
+                       "EEex_Free(p) return e") == "arg #2 (128) too large (max: 127)");
+    CHECK(with_natives("local p = EEex_Malloc(8) local ok, e = pcall(EEex_Write8, p, -129) "
+                       "EEex_Free(p) return e") == "arg #2 (-129) too small (min: -128)");
+    CHECK(with_natives("local p = EEex_Malloc(8) local ok, e = pcall(EEex_WriteU8, p, 256) "
+                       "EEex_Free(p) return e") == "arg #2 (256) too large (max: 255)");
+    CHECK(with_natives("local p = EEex_Malloc(8) local ok, e = pcall(EEex_WriteU16, p, -1) "
+                       "EEex_Free(p) return e") == "arg #2 (-1) too small (min: 0)");
+    CHECK(with_natives("local p = EEex_Malloc(8) local ok, e = pcall(EEex_WriteU32, p, 4294967296) "
+                       "EEex_Free(p) return e") ==
+          "arg #2 (4294967296) too large (max: 4294967295)");
+    CHECK(with_natives("local p = EEex_Malloc(8) EEex_Write32(p, -2147483648) "
+                       "local r = EEex_Read32(p) EEex_Free(p) return r") == "-2147483648");
+}
+
+void test_memory_strings() {
+    CHECK(with_natives("local p = EEex_Malloc(16) EEex_WriteString(p, 'abc') "
+                       "local r = EEex_ReadString(p) .. EEex_ReadU8(p + 3) EEex_Free(p) "
+                       "return r") == "abc0");
+    // WriteLString writes exactly `limit` bytes: text, then NUL padding; no terminator when full.
+    CHECK(
+        with_natives("local p = EEex_Malloc(8) EEex_Memset(p, 90, 8) EEex_WriteLString(p, 'ab', 5) "
+                     "local r = EEex_ReadU8(p+1) .. ',' .. EEex_ReadU8(p+2) .. ',' .. "
+                     "EEex_ReadU8(p+4) .. ',' .. EEex_ReadU8(p+5) EEex_Free(p) "
+                     "return r") == "98,0,0,90");
+    CHECK(with_natives(
+              "local p = EEex_Malloc(8) EEex_Memset(p, 90, 8) EEex_WriteLString(p, 'abcdef', 3) "
+              "local r = EEex_ReadU8(p+2) .. ',' .. EEex_ReadU8(p+3) EEex_Free(p) "
+              "return r") == "99,90");
+    // WriteStringAuto: a fresh block holding text + NUL.
+    CHECK(with_natives("local p = EEex_WriteStringAuto('hello') local r = EEex_ReadString(p) .. "
+                       "EEex_ReadU8(p + 5) EEex_Free(p) return r") == "hello0");
+    CHECK(with_natives("local p = EEex_Malloc(8) local ok, e = pcall(EEex_WriteString, p, nil) "
+                       "EEex_Free(p) return e")
+              .find("string expected") != std::string::npos);
+}
+
+void test_memory_pointer_roundtrip_and_copy() {
+    // WritePtr(a, ReadPtr(a)) leaves memory unchanged, and a stored pointer reads back equal.
+    CHECK(with_natives("local a, b = EEex_Malloc(16), EEex_Malloc(16) EEex_WritePtr(a, b) "
+                       "local r1 = EEex_ReadPtr(a) == b EEex_WritePtr(a, EEex_ReadPtr(a)) "
+                       "local r2 = EEex_ReadPtr(a) == b EEex_Free(a) EEex_Free(b) "
+                       "return tostring(r1) .. tostring(r2)") == "truetrue");
+    CHECK(with_natives("local a, b = EEex_Malloc(8), EEex_Malloc(8) EEex_WriteU32(a, 123456) "
+                       "EEex_Memcpy(b, a, 4) local r = EEex_ReadU32(b) EEex_Free(a) EEex_Free(b) "
+                       "return r") == "123456");
+    // Plain integers keep upstream's results through WritePtr/ReadPtr.
+    CHECK(with_natives("local p = EEex_Malloc(8) EEex_WritePtr(p, 12345) local r = EEex_ReadPtr(p) "
+                       "EEex_Free(p) return r") == "12345");
+    CHECK(with_natives("local p = EEex_Malloc(8) EEex_WritePtr(p, -1) local r = EEex_ReadPtr(p) "
+                       "EEex_Free(p) return r") == "-1");
+    CHECK(with_natives("return EEex_Free(0) == nil and 'ok' or 'bad'") == "ok");  // free(NULL)
+}
+
+void test_memory_reads_do_not_learn_tags() {
+    // Reading data shaped like tagged pointers does not change what Malloc can do, and a value
+    // that merely looks like a pointer keeps upstream's exact number: 2^56 + 8192.
+    CHECK(with_natives(
+              "local p = EEex_Malloc(16) EEex_WriteU32(p, 8192) EEex_WriteU32(p + 4, 16777216) "
+              "local v = EEex_Read64(p) local r = string.format('%.0f', v) .. ',' .. "
+              "tostring(EEex_RShift(v, 56)) EEex_Free(p) return r") == "72057594037936128,1");
+    CHECK(with_natives("local p = EEex_Malloc(16) local last = 0 for t = 1, 60 do "
+                       "EEex_WriteU32(p, 4096 + t) EEex_WriteU32(p + 4, t * 16777216) "
+                       "EEex_Read64(p) EEex_ReadPtr(p) end "
+                       "local q = EEex_Malloc(8) local ok = q ~= 0 EEex_Free(q) EEex_Free(p) "
+                       "return tostring(ok)") == "true");
+}
+
+void test_memory_refusals() {
+    // A number that is not a pointer of ours, an address in page 0 and absurd sizes raise errors
+    // instead of faulting (a pcall cannot catch a fault).
+    CHECK(with_natives("local ok, e = pcall(EEex_Read8, 0) return e").find("null or invalid") !=
+          std::string::npos);
+    CHECK(with_natives("local ok, e = pcall(EEex_Read8, 8) return e").find("null or invalid") !=
+          std::string::npos);
+    CHECK(
+        with_natives("local ok, e = pcall(EEex_Read8, 3 * 2^48) return e").find("not a pointer") !=
+        std::string::npos);
+    CHECK(with_natives("local ok, e = pcall(EEex_Read8) return e").find("null or invalid") !=
+          std::string::npos);
+    CHECK(with_natives("local p = EEex_Malloc(8) local ok, e = pcall(EEex_Memset, p, 0, -1) "
+                       "EEex_Free(p) return e")
+              .find("too large") != std::string::npos);
+    CHECK(with_natives("return EEex_Malloc(2^62)") == "0");  // allocation failure -> 0, as upstream
+}
+
 }  // namespace
 
 int main() {
@@ -332,6 +440,12 @@ int main() {
     test_print();
     test_second_clock_name();
     test_error_is_contained();
+    test_memory_read_write_widths();
+    test_memory_value_bounds_match_upstream();
+    test_memory_strings();
+    test_memory_pointer_roundtrip_and_copy();
+    test_memory_reads_do_not_learn_tags();
+    test_memory_refusals();
     test_refuses_unusable_input();
     return TEST_MAIN_RETURN();
 }

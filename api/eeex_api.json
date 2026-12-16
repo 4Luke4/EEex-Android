@@ -2150,7 +2150,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_FreeUD",
@@ -4045,7 +4045,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Marshal_Private_OnSummonerLoaded",
@@ -4088,7 +4088,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_MemoryManager:destruct",
@@ -4180,7 +4180,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_MemsetUD",
@@ -8865,7 +8865,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Read32",
@@ -8875,7 +8875,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Read64",
@@ -8885,7 +8885,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Read8",
@@ -8895,7 +8895,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ReadPtr",
@@ -8905,7 +8905,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ReadString",
@@ -8915,7 +8915,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ReadU16",
@@ -8925,7 +8925,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ReadU32",
@@ -8935,7 +8935,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ReadU64",
@@ -8945,7 +8945,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ReadU8",
@@ -8955,7 +8955,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_ReallyForceSpellObjectOffset",
@@ -12683,7 +12683,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Write8",
@@ -12693,7 +12693,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_WriteArgs",
@@ -12717,7 +12717,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_WritePtr",
@@ -12727,7 +12727,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_WriteString",
@@ -12737,7 +12737,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_WriteStringAuto",
@@ -12747,7 +12747,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_WriteStringCache",
@@ -12769,7 +12769,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_WriteU32",
@@ -12779,7 +12779,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_WriteU8",
@@ -12789,7 +12789,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_WriteUDArgs",
