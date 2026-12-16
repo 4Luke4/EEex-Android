@@ -5,5 +5,5 @@
 - `test_lua_natives.cpp` links a REAL Lua 5.2 (`lua5_2` from the dev shell, found through `EEEX_LUA52_ROOT`) and drives the shipped bridge code through the same function-pointer table the device uses; only the test links Lua, never the module.
 - `tools/tests/test_api.py` also guards the LuaCATS documentation of `lua/` (`LuaCatsStyleTests`).
 - `test_lua_utility.cpp` runs the embedded chunks and the executable specification `tests/lua/utility_spec.lua` (one check per observable behaviour; it returns the failures as text); give every new Lua function a spec entry and run the mutation check described in ADR-0008 fact 2 before trusting it.
-- Only engine-independent logic belongs here (`src/tlk_paths.*`, `src/input_mode.*`, `src/lua_natives.*`): no engine types, no NDK, no game files.
+- Only engine-independent logic belongs here (`src/tlk_paths.*`, `src/input_mode.*`, `src/lua_natives.*`, `src/lua_ptr.h`): no engine types, no NDK, no game files.
 - Code that needs the real engine or a device cannot be tested here; record it as *pending* in the ADR.
