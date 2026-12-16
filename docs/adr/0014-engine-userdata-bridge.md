@@ -77,6 +77,6 @@ One device: Xiaomi 2107113SG, Android 14, arm64, PST:EE 3.2.2.0 patched with the
 ## Pending
 
 - BG, BG2, SoD (same library as IWD; not run), IWD on a device, other devices, 32-bit ABIs.
-- The first-launch crash above: whether it happens with the previous APK too.
-- All 15 Lua C functions the bridge resolves are exported by IWD 2.7.3.2 and PST 3.2.2.0 arm64 (`analyze_lib.py symbols`); a missing one would make `install()` fail and with it every native, so a new function added to the `Api` table must be checked the same way.
+- The first-launch crash above: whether it happens with the previous APK too. The device went offline right after the restore, so the one-shot check (first launch of the restored previous APK, the same condition) could not be made; the test build was installed incrementally and the restore was streamed, a difference that was not examined.
+- The 15 Lua C functions this change adds to the bridge's table are exported by IWD 2.7.3.2 and PST 3.2.2.0 arm64 (`analyze_lib.py symbols`); a missing one would make `install()` fail and with it every native, so a new function added to the `Api` table must be checked the same way.
 - `sizeof(CPtrList)`.
