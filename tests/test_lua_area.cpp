@@ -303,7 +303,7 @@ void test_array_methods(const Offsets& offsets) {
     lua_newuserdata(f.L, 16);
     lua_setglobal(f.L, "foreign");
     CHECK(contains(run(f.L, areas + ":set(1, foreign)"),
-                   "bad value for 'set' (userdata not created by EEex)"));
+                   "bad value for 'set' (userdata not created by EEex or the engine)"));
 }
 
 void test_unknown_build_has_no_chain() {

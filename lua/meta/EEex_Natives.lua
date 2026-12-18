@@ -223,3 +223,37 @@ function EEex_PtrToUD(address, typeName) end
 ---@param object userdata
 ---@return integer? address
 function EEex_UDToPtr(object) end
+
+--- Allocates a block of the size of the engine type `typeName` with `malloc` and returns a
+--- userdata of that type for it; nil when the allocation fails. The memory is NOT cleared (call
+--- the engine's constructor, or write every field, before use) and the caller owns it: release it
+--- with `EEex_FreeUD`. A Lua error is raised for a type that is not registered on this build and
+--- for one whose size is not established (for example `CPtrList`); upstream would index nil or
+--- allocate 0 bytes there (ADR-0016).
+---@param typeName string The engine type, for example "CPtrList::CNode".
+---@return userdata? object
+function EEex_NewUD(typeName) end
+
+--- Returns a new userdata of the engine type `typeName` for the object that `object` (a userdata
+--- created by EEex, or one of the engine's own objects such as the global `e`) refers to. nil when `object` is not a userdata (the type name is then not
+--- looked at) or refers to a null address. A light userdata, or a full userdata that neither EEex
+--- nor the engine created, raises a Lua error (upstream would read through it; ADR-0016).
+---@param object userdata A userdata returned by EEex.
+---@param typeName string The type to give it; it must be registered on this build.
+---@return userdata? object
+function EEex_CastUD(object, typeName) end
+
+--- Releases with `free()` the memory that `object` (a userdata created by EEex or the engine) refers to. Does
+--- nothing for a null address or an argument that is not a userdata. The userdata keeps the old
+--- address afterwards: using it, or freeing it again, is a script error. A light userdata, or a
+--- full userdata that neither EEex nor the engine created, raises a Lua error (ADR-0016).
+---@param object userdata? A userdata returned by EEex, for example by `EEex_NewUD`.
+function EEex_FreeUD(object) end
+
+--- Returns the address of a light userdata (a bare pointer value, as the engine's menu code
+--- stores) as an EEex pointer number; nil for a null light userdata or a value that is not a
+--- userdata. A full userdata raises a Lua error, and so does an address whose pointer tag the
+--- memory natives have never seen (ADR-0016).
+---@param lightUserdata lightuserdata A light userdata.
+---@return integer? address An EEex pointer.
+function EEex_LightUDToPtr(lightUserdata) end
