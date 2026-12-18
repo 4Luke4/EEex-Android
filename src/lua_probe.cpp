@@ -306,6 +306,45 @@ void run_list_probe(const char* when, void* L) {
     g_list_remove_all(list);  // gives the engine's node blocks back
 }
 
+// Observation of the userdata natives (ADR-0016): allocate a block of a registered type with
+// EEex_NewUD, write a value through the memory natives, read it back through EEex_CastUD as another
+// type, release it with EEex_FreeUD, and check that a type without a size is refused (the engine's
+// Lua has no way to make a light or foreign userdata, so those refusals are host-tested only).
+// Every step is in a protected call and the result is printed as values, so a device log shows what
+// the natives did on the real engine's Lua.
+constexpr const char kUdChunk[] = R"LUA(
+local function try(f, ...) local ok, v = pcall(f, ...) return ok, ok and v or tostring(v) end
+local out = {}
+local ok, node = try(EEex_NewUD, 'CPtrList::CNode')
+out[#out + 1] = 'new=' .. tostring(ok) .. ':' .. type(node)
+if ok and node then
+  EEex_Write32(EEex_UDToPtr(node), 1234)
+  local okCast, cast = try(EEex_CastUD, node, 'Primitive<int>')
+  out[#out + 1] = 'cast=' .. tostring(okCast) .. ':' .. tostring(okCast and cast.value)
+  out[#out + 1] = 'free=' .. tostring((try(EEex_FreeUD, node)))
+end
+out[#out + 1] = 'noSize=' .. tostring((try(EEex_NewUD, 'CPtrList')))
+-- What the ENGINE's own tolua userdata look like (ADR-0016 fact 7): the global `e` and what
+-- `e:GetActiveEngine()` returns. `reg[mt]` is where stock tolua records a class metatable's name.
+local function describe(v)
+  local mt = type(v) == 'userdata' and getmetatable(v) or nil
+  local reg = debug and debug.getregistry and debug.getregistry() or nil
+  local name = mt and reg and reg[mt]
+  return type(v) .. ' mt=' .. tostring(mt ~= nil) .. ' regname=' .. tostring(name)
+end
+local okE, eDescription = pcall(function()
+  local engine = e:GetActiveEngine()
+  local okPtr, ptr = pcall(EEex_UDToPtr, e)
+  local okCast, cast = pcall(EEex_CastUD, e, 'EEex_CBaldurChitin')
+  local chitin = EngineGlobals and EngineGlobals.g_pBaldurChitin
+  return 'e=' .. describe(e) .. ' active=' .. describe(engine) .. ' UDToPtr(e)=' ..
+    tostring(okPtr) .. ' CastUD(e)=' .. tostring(okCast) .. ':' .. tostring(okCast and cast and
+    chitin and EEex_UDToPtr(cast) == EEex_UDToPtr(chitin))
+end)
+out[#out + 1] = 'engineUD=' .. tostring(okE) .. ':' .. tostring(eDescription)
+return 'userdata natives: ' .. table.concat(out, ' ')
+)LUA";
+
 // Observation of the area chain (ADR-0015): EngineGlobals.g_pBaldurChitin -> m_pObjectGame ->
 // m_visibleArea / m_gameAreas, then EEex_Area_GetVisible(). It only READS and every step is in a
 // protected call, because before the world screen exists the game object is null (indexing it is a
@@ -344,6 +383,7 @@ return table.concat(out, ' ')
 void run_chunk(const char* when, void* L) {
     run_text(when, L, kChunk);
     run_text(when, L, kAreaChunk);
+    run_text(when, L, kUdChunk);
     run_list_probe(when, L);
 }
 
