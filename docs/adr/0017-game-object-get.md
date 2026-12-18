@@ -1,6 +1,6 @@
 # ADR-0017: `EEex_GameObject_Get`, `EEex_GameObject_CastUserType`/`CastUT` and `EEex_RunWithStack`
 
-- **Status:** Accepted for the design and the host-tested behaviour. Device-run on one phone: PST:EE 3.2.2.0 (one real object, id 0, read through the whole path) and SoD 2.7.3.2 (registration and invalid ids only: no object was found). See "Verified on a device" for what is **not** shown.
+- **Status:** Accepted for the design and the host-tested behaviour. Device-run on one phone: PST:EE 3.2.2.0 (one real object, id 0, read through the whole path) and SoD 2.7.3.2 (a real `CGameSprite` obtained through `CGameArea.m_iPicked` and `Get`). See "Verified on a device" for what is **not** shown.
 - **Date:** 2026-12-18
 - **Deciders:** project maintainer (slice `EEex_GameObject_Get`; decisions 1, 2 and the id source of decision 5, 2026-12-18); the other decisions follow from the facts.
 - **Relates to:** [ADR-0013](0013-engine-structures.md) (facts 1-2: `GetShare`), [ADR-0014](0014-engine-userdata-bridge.md), [ADR-0015](0015-area-get-visible.md), [ADR-0016](0016-userdata-natives.md); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
@@ -54,10 +54,11 @@ One device: Xiaomi 2107113SG, Android 14, arm64, adb over Wi-Fi (the link droppe
 | D4 | PST, at a tick where `GetVisible()` returned an area: `m_iPicked` read -1 and `Get(-1)` nil | `m_iPicked` (+0x240) reads a plausible value (-1 = nothing picked); **a non-negative picked id was not observed** |
 | D5 | no `fatal`/`SIGSEGV` in either log; stack height unchanged by every chunk | |
 | D6 | the `CGameObjectArray` and `CGameObjectType` tables are still ours at the three observation points after `LuaInit` and in every later watch tick (`types=49/113`, `Get` working) | nothing in the engine's own Lua start-up replaced them (see A5) |
+| D7 | **SoD 2.7.3.2**, one watch tick with a loaded game: `m_iPicked` read `134940682` (a valid key-carrying id, not a small number: the 0..4095 scan found nothing) and `Get(area.m_iPicked)` returned a userdata whose metatable is **`CGameSprite`**; on the surrounding ticks `m_iPicked` was -1 and `Get(-1)` nil | `CGameArea.m_iPicked` at +0x240 holds the id the engine itself resolves, and the whole path (GetShare, `m_objectType` +0x8, `CastUD`) works on a real sprite on the 2.7.3.2 library |
 
-A **second SoD cycle** (after the first one) was cut short when the session ended: its three observation points again showed the build recognised, the bindings registered, `ptrSize=8`, invalid ids nil, `scanFound=0`, no swallowed error; its later watch ticks were never read. SoD was then restored and its SHA-256 `bc79eeef...` verified.
+A **second SoD cycle** was cut short when the session ended (same three observation points, `scanFound=0`, nothing new). A **third SoD cycle** (the game loaded by the maintainer by hand; the log was dumped from the device's buffer after the link dropped, 105 lines, 0 swallowed errors) gave the positive result of D7. SoD was then restored and the installed APK's SHA-256 `bc79eeef...` verified; the link was offline again at the end, so that `debug.eeex.lua_probe` is empty again could **not** be re-read (the restored APK is byte-identical to the original; the property only matters to a probe build).
 
-**Not shown:** a sprite or any other class than `CGameAIGame` through the real engine (no other id in 0..4095 resolved; valid ids need not be small, because `GetShare` checks a key, ADR-0013 fact 2, and no evidenced field leads to the party's ids), a non-negative `m_iPicked`, any real object on SoD (its scans found nothing in four observations, and the adb link dropped about 20 s after launch; SoD shares IWD's library with BG/BG2/IWD, but those were not run), other devices, 32-bit ABIs.
+**Not shown:** any class other than `CGameAIGame` (PST, id 0) and `CGameSprite` (SoD, picked id) through the real engine; a non-negative `m_iPicked` on PST; BG, BG2 and IWD (they share SoD's library but were not run); other devices; 32-bit ABIs. The party's ids still have no evidenced source (valid ids need not be small: `GetShare` checks a key, ADR-0013 fact 2).
 
 ## Pending
 
@@ -65,5 +66,5 @@ A **second SoD cycle** (after the first one) was cut short when the session ende
 
 - The vtable-based cast (decision 2) and the classes' own fields.
 - `EEex_GameObject_GetUnderCursor` and the `EEex_EngineGlobal_CBaldurChitin` alias (decision 5).
-- An evidenced source of party/sprite ids (for example `CInfGame::m_charactersPortrait`) to run the positive path on sprites on a device.
+- An evidenced source of party ids (for example `CInfGame::m_charactersPortrait`); `m_iPicked` only yields the object under the pointer.
 - Whether the status byte of `GetShare` is a `byte` in the engine's own signature (it is read as `uint8_t`, consistent with ADR-0013 fact 2 and with the callers' `tst w0, #0xff`).
