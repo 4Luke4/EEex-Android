@@ -6,4 +6,4 @@
 - `verified` means checked on a device against a real mod. Never set it from reasoning alone.
 - Validate with `python3 tools/check_api.py`. Do not hand-edit other fields.
 - The registry holds names and parameters only; behaviour is established from upstream's code per CONTRIBUTING §1 (read it, specify it in your own words, implement independently).
-- Not covered yet: most engine userdata types/fields (`CPtrList` and its node exist, ADR-0014), and x86-assembly hook helpers (see ROADMAP).
+- Not covered yet: most engine userdata types/fields (`CPtrList` and its node exist, ADR-0014; the area chain exists, ADR-0015), and x86-assembly hook helpers (see ROADMAP).
