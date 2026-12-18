@@ -77,6 +77,14 @@ if(EEEX_BUILD_TESTS)
     target_compile_options(test_lua_area PRIVATE -Wall -Wextra -Werror)
     target_compile_definitions(test_lua_area PRIVATE EEEX_AREA_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Area.lua")
     add_test(NAME lua_area COMMAND test_lua_area)
+    add_executable(test_lua_gameobject tests/test_lua_gameobject.cpp)
+    target_include_directories(test_lua_gameobject PRIVATE "${EEEX_LUA_INCLUDE}")
+    target_link_libraries(test_lua_gameobject PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
+    target_compile_options(test_lua_gameobject PRIVATE -Wall -Wextra -Werror)
+    target_compile_definitions(test_lua_gameobject PRIVATE
+        EEEX_SUPPORT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Support.lua"
+        EEEX_GAMEOBJECT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_GameObject.lua")
+    add_test(NAME lua_gameobject COMMAND test_lua_gameobject)
     add_executable(test_build_id tests/test_build_id.cpp)
     target_link_libraries(test_build_id PRIVATE eeex_core)
     target_compile_options(test_build_id PRIVATE -Wall -Wextra -Werror)
@@ -91,7 +99,7 @@ if(EEEX_BUILD_TESTS)
     target_compile_options(test_lua_utility PRIVATE -Wall -Wextra -Werror)
     target_compile_definitions(test_lua_utility PRIVATE EEEX_LUA_SPEC="${CMAKE_CURRENT_SOURCE_DIR}/tests/lua/utility_spec.lua")
     add_test(NAME lua_utility COMMAND test_lua_utility)
-    set_tests_properties(lua_natives lua_utility lua_userdata lua_area PROPERTIES TIMEOUT 60)  # a hung Lua loop must fail fast
+    set_tests_properties(lua_natives lua_utility lua_userdata lua_area lua_gameobject PROPERTIES TIMEOUT 60)  # a hung Lua loop must fail fast
 endif()
 
 if(NOT ANDROID)

@@ -70,3 +70,25 @@ function EEex_Split(text, splitBy, usePattern, allowEmptyCapture)
 	end
 	return pieces
 end
+
+--- Runs `func` with a scratch block of `size` bytes and returns nothing.
+---
+--- `func` receives the block's address (an EEex pointer number). The block is released when `func`
+--- returns, and also when it raises an error: the error is NOT propagated, its message and
+--- traceback are written to the log (`EEex_Print`) and the call returns normally, as upstream's
+--- does (docs/adr/0017, fact 3). `func`'s results are discarded.
+---
+--- DIFFERENCE FROM UPSTREAM (docs/adr/0017, decision 3): upstream's block lives on the native
+--- stack of the call; this one comes from `EEex_Malloc` (the stack of this platform is not
+--- addressable from Lua with the pointer codec's guarantees, and a heap block needs no size cap).
+--- Nothing a script can observe differs except the address itself.
+---@param size integer Number of bytes to provide.
+---@param func fun(address: number) Called once with the block's address.
+function EEex_RunWithStack(size, func)
+	local address = EEex_Malloc(size)
+	local ok, err = xpcall(func, debug.traceback, address)
+	EEex_Free(address)
+	if not ok then
+		EEex_Print("[!] EEex_RunWithStack() - " .. tostring(err))
+	end
+end

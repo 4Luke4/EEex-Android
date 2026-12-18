@@ -174,7 +174,13 @@ class LuaSourceRegistryTests(unittest.TestCase):
 
     def test_parameter_names_match_the_registry(self):
         for name, params in self.functions.items():
-            self.assertEqual(params, self.by_name[name]["params"], f"{name}: parameter list differs from the registry")
+            registered = self.by_name[name]["params"]
+            if registered is None:
+                # A "called-only" name: upstream defines it natively, so the registry has no
+                # parameter list to compare with (docs/adr/0017: EEex_RunWithStack(size, func)).
+                self.assertEqual(self.by_name[name]["source"], "called-only", f"{name}: registry has no parameters")
+                continue
+            self.assertEqual(params, registered, f"{name}: parameter list differs from the registry")
 
     def test_aliases_point_to_the_registry_target(self):
         for name, target in self.aliases.items():
@@ -204,6 +210,7 @@ class LuaCatsStyleTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parent.parent.parent
     # These return nothing, so they carry no `---@return` line.
     NO_RETURN = {
+        "EEex_RunWithStack",
         "EEex_Utility_ProcessIteratorValues",
         "EEex_Utility_RemoveValue",
         "EEex_Utility_FreeCPtrList",
