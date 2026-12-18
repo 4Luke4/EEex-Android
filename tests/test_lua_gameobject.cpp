@@ -274,6 +274,13 @@ void test_run_with_stack(const eeex::layout::Build& build) {
               "  EEex_Write32(mem, 7) EEex_Write32(mem + 12, 9) seen = EEex_Read32(mem) + "
               "EEex_Read32(mem + 12) end)) "
               "return seen .. ':' .. n") == "16:0");
+    // Sizes (ADR-0017 fact 3): a fraction is truncated, a negative size is a Lua error that is NOT
+    // swallowed (it happens before the protected call), and a non-number size acts as 0.
+    CHECK(run(f.L, "local a EEex_RunWithStack(2.9, function(m) a = m end) return type(a)") ==
+          "number");
+    CHECK(contains(run(f.L, "EEex_RunWithStack(-5, function() end)"), "ERR:"));
+    CHECK(run(f.L, "local a EEex_RunWithStack('x', function(m) a = m end) return type(a)") ==
+          "number");
     // The block is released exactly once on a normal return AND when the callback raises.
     CHECK(run(f.L,
               "local real, freed = EEex_Free, 0 "
@@ -333,13 +340,12 @@ void test_constants_and_fields(const eeex::layout::Build& build) {
 }
 
 void test_unregistered_without_engine_function(const eeex::layout::Build& build) {
-    // An unknown build or an unresolved GetShare registers no game-object bindings: Get fails with
-    // Lua's own error instead of pretending (ADR-0017).
+    // An unknown build or an unresolved GetShare registers no game-object bindings: Get RAISES a
+    // clear error (not nil, which would look like an invalid id; ADR-0017 decision 5).
     Fixture f(build, /*objects=*/false);
     CHECK(run(f.L, "return tostring(CGameObjectArray)") == "nil");
-    g_printed.clear();
-    CHECK(run(f.L, "return tostring(EEex_GameObject_Get(1))") == "nil");  // swallowed by design
-    CHECK(contains(g_printed, "attempt to index global 'CGameObjectArray'"));
+    CHECK(contains(run(f.L, "return EEex_GameObject_Get(1)"),
+                   "the game-object bindings are not available on this game build"));
 }
 
 void test_rejects_incomplete_registration() {

@@ -47,10 +47,10 @@ local function sandbox(path, scenario, log)
 	-- Anything not defined below is a permissive dummy (upstream's file touches many engine names
 	-- at load time); the few real standard functions both files use are copied in.
 	env = setmetatable({}, { __index = function() return dummy end })
-	for _, name in ipairs({ "xpcall", "debug", "tostring", "type", "select", "pairs" }) do
+	for _, name in ipairs({ "xpcall", "debug", "tostring", "type", "select", "pairs", "ipairs", "error" }) do
 		rawset(env, name, _G[name])
 	end
-	rawset(env, "CGameObjectType", TYPES)
+	rawset(env, "CGameObjectType", scenario.types or TYPES)
 	rawset(env, "EEex_PointerSize", 8)
 	rawset(env, "EEex_Malloc", function(n) log[#log + 1] = "Malloc(" .. tostring(n) .. ")" return 4096 end)
 	rawset(env, "EEex_Free", function(p) log[#log + 1] = "Free(" .. tostring(p) .. ")" end)
@@ -92,6 +92,13 @@ end
 local scenarios = {}
 for name, value in pairs(TYPES) do
 	if value ~= 0 then scenarios[#scenarios + 1] = { name = "type " .. name, id = 7, object = makeObject(value) } end
+end
+-- A mod that replaces the enum table with a permutation of the values (global replacement).
+local permuted = {}
+for name, value in pairs(TYPES) do permuted[name] = value end
+permuted.SPRITE, permuted.DOOR, permuted.TRIGGER = TYPES.DOOR, TYPES.TRIGGER, TYPES.SPRITE
+for _, value in ipairs({ 33, 49, 65 }) do
+	scenarios[#scenarios + 1] = { name = "permuted enum, type " .. value, id = 7, object = makeObject(value), types = permuted }
 end
 scenarios[#scenarios + 1] = { name = "invalid id", id = -1, object = nil }
 scenarios[#scenarios + 1] = { name = "failing GetShare", id = 7, object = nil, failing = true }

@@ -17,10 +17,35 @@
 --   * Upstream falls back to the object's vtable for objects whose type byte has no class
 --     (projectiles, text, visual effects). That table needs build-specific engine addresses that
 --     are not established yet, so such objects are returned UNCAST (ADR-0017 decision 2).
+--   * On a game build without the engine bindings `Get` raises an error (upstream has no such
+--     build), instead of returning nil, which would look like an invalid id (ADR-0017 decision 5).
 --   * The classes returned carry only the inherited `m_objectType` field for now.
+--
+-- This file was written from the ADR's description of the behaviour, then compared with upstream's
+-- text to make sure it shares nothing but API names and the forced order of the engine calls.
+
+-- The classes a game object can be re-typed as, keyed by the NAME of the `CGameObjectType` member
+-- that selects them. The member's number is looked up in the global `CGameObjectType` table when a
+-- cast happens, never copied here, so a mod that replaces the table is honoured. NONE has no class.
+local kClassOfType = {
+	{ "AIBASE", "CGameAIBase" },
+	{ "SOUND", "CGameSound" },
+	{ "CONTAINER", "CGameContainer" },
+	{ "SPAWNING", "CGameSpawning" },
+	{ "DOOR", "CGameDoor" },
+	{ "STATIC", "CGameStatic" },
+	{ "SPRITE", "CGameSprite" },
+	{ "OBJECT_MARKER", "CObjectMarker" },
+	{ "TRIGGER", "CGameTrigger" },
+	{ "TILED_OBJECT", "CGameTiledObject" },
+	{ "TEMPORAL", "CGameTemporal" },
+	{ "AREA_AI", "CGameAIArea" },
+	{ "FIREBALL", "CGameFireball3d" },
+	{ "GAME_AI", "CGameAIGame" },
+}
 
 --- Re-types `object` as the class its object type names, or returns it unchanged when the type
---- has no class here. `nil` gives `nil`.
+--- has no class here. A false value (`nil`) gives `nil`.
 ---@param object CGameObject|nil The object to cast.
 ---@return CGameObject|nil object The same object as its true class.
 function EEex_GameObject_CastUserType(object)
@@ -29,26 +54,22 @@ function EEex_GameObject_CastUserType(object)
 		return nil
 	end
 
-	-- The table is built per call, as upstream's, so the CGameObjectType global is read at call time.
-	local usertype = ({
-		[CGameObjectType.AIBASE]        = "CGameAIBase",
-		[CGameObjectType.AREA_AI]       = "CGameAIArea",
-		[CGameObjectType.CONTAINER]     = "CGameContainer",
-		[CGameObjectType.DOOR]          = "CGameDoor",
-		[CGameObjectType.FIREBALL]      = "CGameFireball3d",
-		[CGameObjectType.GAME_AI]       = "CGameAIGame",
-		[CGameObjectType.OBJECT_MARKER] = "CObjectMarker",
-		[CGameObjectType.SOUND]         = "CGameSound",
-		[CGameObjectType.SPAWNING]      = "CGameSpawning",
-		[CGameObjectType.SPRITE]        = "CGameSprite",
-		[CGameObjectType.STATIC]        = "CGameStatic",
-		[CGameObjectType.TEMPORAL]      = "CGameTemporal",
-		[CGameObjectType.TILED_OBJECT]  = "CGameTiledObject",
-		[CGameObjectType.TRIGGER]       = "CGameTrigger",
-	})[object.m_objectType]
+	local objectType = object.m_objectType  -- read once
+	local className
+	for _, entry in ipairs(kClassOfType) do
+		if CGameObjectType[entry[1]] == objectType then
+			className = entry[2]
+		end
+	end
 
-	-- Both userdata types are the same pointer re-typed: the editor only knows them as userdata.
-	return usertype and EEex_CastUD(object --[[@as userdata]], usertype) --[[@as CGameObject]] or object
+	if className then
+		-- Both are the same pointer re-typed; the editor only knows them as userdata.
+		local cast = EEex_CastUD(object --[[@as userdata]], className) --[[@as CGameObject|nil]]
+		if cast then
+			return cast
+		end
+	end
+	return object
 end
 
 --- Same function under upstream's shorter name.
@@ -56,16 +77,23 @@ end
 EEex_GameObject_CastUT = EEex_GameObject_CastUserType
 
 --- Returns the object with the id `objectID`, or `nil` when the id is invalid.
+---
+--- Raises a Lua error on a game build this module has no engine bindings for (ADR-0017
+--- decision 5): returning `nil` there would be indistinguishable from an invalid id.
 ---@param objectID number The id of the object to fetch.
 ---@return CGameObject|nil object The object, cast to its class when that class is known.
 function EEex_GameObject_Get(objectID)
 
-	local object
-	EEex_RunWithStack(EEex_PointerSize, function(mem)
-		local ptr = EEex_PtrToUD(mem, "Pointer<CGameObject>") --[[@as PointerCGameObject]]
-		CGameObjectArray.GetShare(objectID, ptr)
-		object = ptr.reference
+	if CGameObjectArray == nil then
+		error("EEex_GameObject_Get: the game-object bindings are not available on this game build", 2)
+	end
+
+	local found
+	EEex_RunWithStack(EEex_PointerSize, function(slot)
+		local out = EEex_PtrToUD(slot, "Pointer<CGameObject>") --[[@as PointerCGameObject]]
+		CGameObjectArray.GetShare(objectID, out)
+		found = out.reference
 	end)
 
-	return EEex_GameObject_CastUT(object)
+	return EEex_GameObject_CastUT(found)
 end

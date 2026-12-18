@@ -86,6 +86,9 @@ end
 ---@param func fun(address: number) Called once with the block's address.
 function EEex_RunWithStack(size, func)
 	local address = EEex_Malloc(size)
+	if address == 0 then
+		error("EEex_RunWithStack: cannot allocate a block of " .. tostring(size) .. " bytes", 2)
+	end
 	local ok, err = xpcall(func, debug.traceback, address)
 	EEex_Free(address)
 	if not ok then
