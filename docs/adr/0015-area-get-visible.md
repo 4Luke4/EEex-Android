@@ -1,6 +1,6 @@
 # ADR-0015: `EEex_Area_GetVisible`, the game-build selector and the first per-build engine types
 
-- **Status:** Accepted for the design and the host-tested behaviour. The arm64 offsets are static analysis (ADR-0013 facts 4-6); the **device check is pending** (see "Verified on a device").
+- **Status:** Accepted for the design and the host-tested behaviour. The arm64 offsets are static analysis (ADR-0013 facts 4-6), checked on one device for the two build tables except the `m_visibleArea` offsets (see "Verified on a device" and "Pending").
 - **Date:** 2026-12-18
 - **Deciders:** project maintainer (slice, scope narrowing and device-test decisions, 2026-12-18); the other decisions follow from the facts below.
 - **Relates to:** [ADR-0013](0013-engine-structures.md), [ADR-0014](0014-engine-userdata-bridge.md), [ADR-0007](0007-lua-bridge.md); InfinityLoader-Android ADR-0002 (the games export their C++ symbols); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
@@ -50,12 +50,23 @@
 - `tests/test_build_id.cpp`: note parsing and malformed input.
 - Build with `-fno-exceptions -fno-rtti -Werror` for all four ABIs.
 
-## Verified on a device
+## Verified on a device (2026-12-18)
 
-Pending: see the section added by the device run, or "not run" in the pull request.
+One device: Xiaomi 2107113SG, Android 14, arm64. PST:EE 3.2.2.0 and SoD 2.7.3.2, both patched with the maintainer's test key, were updated in place (`adb install -r`) with the build of this change (libEEex + the loader taken from the installed APK), run with the opt-in probe (`debug.eeex.lua_probe=1`), and **restored afterwards**: the installed APKs' SHA-256 (PST `681dcb34...`, SoD `bc79eeef...`) were checked equal to the ones pulled before, and the property was cleared. The maintainer loaded a game by hand on each.
+
+| # | Observed (probe lines, `area chain: ...`) | Meaning |
+| --- | --- | --- |
+| D1 | `game build PST 3.2.2.0 (build id d0339bb7...)` on PST; `game build IWD/BG/BG2/SoD 2.7.3.2 (build id 91ad1cbb...)` on SoD | The build selector picked the right table from the loaded library; `registered 16 engine type(s)` on both. |
+| D2 | Right after `bootstrapLua()`: `chitin=nil GetVisible=error: EEex_Area.lua:26: attempt to index field 'g_pBaldurChitin' (a nil value)` | `g_pBaldurChitin` is still null then (resolved by address, read at each access) and the function fails as upstream's code does. |
+| D3 | After `LuaInit()`, frame 150 and while on the main menu: `chitin=<ptr> game=<ptr> visible=0 filledSlots= GetVisible=nil` | `CBaldurChitin::m_pObjectGame` (+0x10f8 PST, +0x10d8 SoD) read a non-null game object once the engine had created it; all 12 slots are empty before a game is loaded and the call returns nil. |
+| D4 | After the maintainer loaded a game (both): `visible=0 filledSlots=0 GetVisible=<ptr>` | `m_gameAreas` (+0xa180 PST, +0x6598 SoD) has exactly slot 0 filled once a game is loaded, and `EEex_Area_GetVisible()` returns that slot. The tested builds read `m_visibleArea` as 0 in the loaded area, so **the `m_visibleArea` offsets (+0xa178, +0x6590) are not distinguished from "zero" by this run**: an area change (a nonzero index) was not observed. |
+
+Also: the first launch of PST after the in-place install, and the first launch of the restored previous PST APK, did not crash (the crash buffer was empty after 25 s); this does not explain the one crash noted in ADR-0014 (it was not repeated).
+
+Artefacts (test APKs, rollback APKs, logcats) are kept outside the repository.
 
 ## Pending
 
-- Device check of ADR-0013 facts 4-6 (the opt-in probe logs `area chain: ...` and `GetVisible=` at its three observation points; the expected result after loading a game is `visible=N` and `GetVisible` equal to slot N).
-- Whether a null `m_pObjectGame` is observable before the world screen on a device (probe line before the main menu).
-- BG, BG2, SoD (same library and id as IWD; not run), other devices, 32-bit ABIs, `sizeof(CInfGame)`/`sizeof(CBaldurChitin)`.
+- A device observation with `m_visibleArea` != 0 (travel to another area and check that `GetVisible` equals the slot named by `visible`; the probe's `area watch` line shows both).
+- Whether a null `m_pObjectGame` is ever observable from Lua (it was non-null from `LuaInit()` on, D3).
+- IWD, BG, BG2 on a device (same library and build id as the SoD run), other devices, 32-bit ABIs, `sizeof(CInfGame)`/`sizeof(CBaldurChitin)`.
