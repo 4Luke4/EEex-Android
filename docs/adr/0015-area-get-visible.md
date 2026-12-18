@@ -25,7 +25,7 @@
 
 | # | Fact | Evidence |
 | --- | --- | --- |
-| A1 | Both libraries carry an `NT_GNU_BUILD_ID` note: IWD/BG/BG2/SoD 2.7.3.2 `91ad1cbb9a434eaeaed9bd03924ad44c6fbe91f2`, PST 3.2.2.0 `d0339bb7a150133d25ec0816a86e456ac9f9dd2d`. The four 2.7.3.2 libraries are byte-identical (sha256 `02214cb6...`, checked for all four APKs), so they share the id. | the two `PT_NOTE` segments parsed from the APK members (script in the PR description); `sha256sum` of `lib/arm64-v8a/libBaldursGate.so` of the four 2.7.3.2 APKs |
+| A1 | Both libraries carry an `NT_GNU_BUILD_ID` note: IWD/BG/BG2/SoD 2.7.3.2 `91ad1cbb9a434eaeaed9bd03924ad44c6fbe91f2`, PST 3.2.2.0 `d0339bb7a150133d25ec0816a86e456ac9f9dd2d`. The four 2.7.3.2 libraries are byte-identical (sha256 `02214cb6...`, checked for all four APKs), so they share the id. | `unzip -p <apk> lib/arm64-v8a/libBaldursGate.so > lib.so; llvm-readelf -n lib.so` (the NDK's tool from `nix develop`) printed `Build ID: 91ad1cbb...` for each of the four 2.7.3.2 APKs and `Build ID: d0339bb7...` for PST 3.2.2.0; `sha256sum` of the four 2.7.3.2 libraries is identical |
 | A2 | `g_pBaldurChitin` is an exported 8-byte `OBJECT` (IWD `0xc96340`, PST `0xe27c70`), so the loader's `resolve_symbol` returns the **address of the variable**, which we dereference on every access (like `g_lua`). | `analyze_lib.py symbols '^(g_pBaldurChitin\|g_lua)$'` on both builds |
 | A3 | Offsets: `CBaldurChitin::m_pObjectGame` +0x10d8 (IWD) / +0x10f8 (PST); `CInfGame::m_visibleArea` +0x6590 / +0xa178; `CInfGame::m_gameAreas` +0x6598 / +0xa180 (12 pointers, 96 bytes). | ADR-0013 facts 4-6 (not re-derived here) |
 
@@ -61,7 +61,7 @@ One device: Xiaomi 2107113SG, Android 14, arm64. PST:EE 3.2.2.0 and SoD 2.7.3.2,
 | D3 | After `LuaInit()`, frame 150 and while on the main menu: `chitin=<ptr> game=<ptr> visible=0 filledSlots= GetVisible=nil` | `CBaldurChitin::m_pObjectGame` (+0x10f8 PST, +0x10d8 SoD) read a non-null game object once the engine had created it; all 12 slots are empty before a game is loaded and the call returns nil. |
 | D4 | After the maintainer loaded a game (both): `visible=0 filledSlots=0 GetVisible=<ptr>` | `m_gameAreas` (+0xa180 PST, +0x6598 SoD) has exactly slot 0 filled once a game is loaded, and `EEex_Area_GetVisible()` returns that slot. The tested builds read `m_visibleArea` as 0 in the loaded area, so **the `m_visibleArea` offsets (+0xa178, +0x6590) are not distinguished from "zero" by this run**: an area change (a nonzero index) was not observed. |
 
-Also: the first launch of PST after the in-place install, and the first launch of the restored previous PST APK, did not crash (the crash buffer was empty after 25 s); this does not explain the one crash noted in ADR-0014 (it was not repeated).
+Also: the test-build processes kept logging for the whole session and a game was loaded in each. After the PST restore, one launch of the restored previous APK left an empty crash buffer (`logcat -b crash`) and the process was still alive after 25 s. That single launch does not explain or rule out the crash noted in ADR-0014.
 
 Artefacts (test APKs, rollback APKs, logcats) are kept outside the repository.
 

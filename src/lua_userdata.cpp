@@ -337,7 +337,7 @@ int newindex_event(lua_State* L) {
 // Upstream's wrapper is a C++ template whose three methods all bounds-check the index and then
 // act: an index >= N makes `get` and `getReference` return a null pointer (which Lua sees as nil)
 // and makes `set` do nothing. There is NO error for an out-of-range index (read in the generated
-// binding and in the template's code, ADR-0015 fact 4).
+// binding and in the template's code, ADR-0015 fact 5).
 
 /// The array's address: the box at argument 1, or an error as upstream's "invalid 'self'" one.
 /// A userdata that EEex did not create is treated like a non-userdata (see store_pointer).

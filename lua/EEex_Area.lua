@@ -8,7 +8,7 @@
 -- same objects themselves. The offsets behind each step are data in src/engine_layout.h, chosen per
 -- game build at start-up.
 --
--- BEHAVIOUR (read from upstream's CODE, not from its documentation; docs/adr/0015-*.md facts 2-4)
+-- BEHAVIOUR (read from upstream's CODE, not from its documentation; docs/adr/0015-*.md facts 1 and 5)
 --   * no null checks: when the game object does not exist yet, indexing it is a Lua error, as
 --     upstream; when the slot of the visible area is empty (or the index is out of range) the result
 --     is nil;
@@ -24,5 +24,6 @@
 ---@return CGameArea|nil area
 function EEex_Area_GetVisible()
 	local game = EngineGlobals.g_pBaldurChitin.m_pObjectGame
-	return game.m_gameAreas:get(game.m_visibleArea)
+	-- No nil check, as upstream (see the header): the editor warning is expected.
+	return game.m_gameAreas:get(game.m_visibleArea) ---@diagnostic disable-line: need-check-nil
 end

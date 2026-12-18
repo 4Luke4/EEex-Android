@@ -1,6 +1,6 @@
 # ADR-0013: Engine structures needed by the first object-bound APIs (arm64): what the game libraries show, and what is still open
 
-- **Status:** Proposed (decisions 1 and 3 taken, see below; the first implementation is [ADR-0014](0014-engine-userdata-bridge.md)). Facts 1-9 are **static analysis** of the arm64-v8a `libBaldursGate.so` of two builds (IWD:EE 2.7.3.2 and PST:EE 3.2.2.0); nothing was run on a device for this ADR. Decisions 1-3 are for the maintainer.
+- **Status:** Proposed (decisions 1 and 3 taken, see below; the first implementation is [ADR-0014](0014-engine-userdata-bridge.md); `EEex_Area_GetVisible`, the build selector and the narrowing of decision 1 to "evidenced fields only" for `CBaldurChitin`, `CInfGame` and `CGameArea` are in [ADR-0015](0015-area-get-visible.md), which also device-checked facts 4-6 except the `m_visibleArea` offsets). Facts 1-9 are **static analysis** of the arm64-v8a `libBaldursGate.so` of two builds (IWD:EE 2.7.3.2 and PST:EE 3.2.2.0); nothing was run on a device for this ADR. Decisions 1-3 are for the maintainer.
 - **Date:** 2026-12-16
 - **Deciders:** project maintainer (open decisions below)
 - **Relates to:** [ADR-0007](0007-lua-bridge.md), [ADR-0009](0009-native-surface-inventory.md), [ADR-0012](0012-engine-memory-natives.md); InfinityLoader-Android ADR-0002 (the games export their C++ symbols); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
@@ -48,7 +48,7 @@ Libraries examined (sha256 as printed by the tool): IWD 2.7.3.2 `02214cb66196e12
 ## Pending
 
 - Offsets for the 32-bit ABIs.
-- Whether a null `m_pObjectGame` can be observed from Lua (it is stored by `CBaldurChitin::Init()`, fact 6) and what the binding layer does with it.
+- Whether a null `m_pObjectGame` can be observed from Lua (ADR-0015 D3: non-null from `LuaInit()` on, null before that only because `g_pBaldurChitin` itself is null) (it is stored by `CBaldurChitin::Init()`, fact 6) and what the binding layer does with it.
 - The object-type field of `CGameObject` (for `EEex_GameObject_CastUT`) and the area/sprite field layouts mods read.
-- A device check of facts 4-6 (read the three values from a running game and compare with `m_visibleArea` behaviour).
+- ~~A device check of facts 4-6~~ Done in [ADR-0015](0015-area-get-visible.md) for `m_pObjectGame` and `m_gameAreas` on PST and SoD; `m_visibleArea` was only seen as 0 (still pending there).
 - ~~How upstream's userdata handles unknown fields (decision 1).~~ Answered: nil (ADR-0014).

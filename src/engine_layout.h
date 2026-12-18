@@ -89,7 +89,8 @@ inline constexpr userdata::TypeSet kArm64 = {kArm64Types,
 //
 // The offsets below come from static analysis of the two arm64 `libBaldursGate.so` builds
 // (ADR-0013 facts 4-6): IWD:EE 2.7.3.2 (byte-identical in BG:EE, BG2:EE and SoD 2.7.3.2) and
-// PST:EE 3.2.2.0. They were NOT yet read back from a running game (ADR-0015 "Pending").
+// PST:EE 3.2.2.0. They were read back on one device, except the m_visibleArea offsets, which were
+// only seen as zero (ADR-0015 "Verified on a device" and "Pending").
 //
 // SCOPE (maintainer decision, ADR-0015): CBaldurChitin, CInfGame and CGameArea expose only the
 // fields established by evidence; every other upstream field reads nil until it is derived.
@@ -162,7 +163,7 @@ struct Build {
     userdata::TypeSet types;
 };
 
-// The build ids were read from the PT_NOTE segment of each arm64 library (ADR-0015 fact 1). They
+// The build ids were read from the PT_NOTE segment of each arm64 library (ADR-0015 fact A1). They
 // identify the compiled library; they are not addresses. An unknown id selects NO layout: the
 // build-dependent types are then not registered, never borrowed from another build.
 inline constexpr Build kBuilds[] = {
