@@ -847,4 +847,53 @@ do
 	check(raises(EEex_Utility_IterateCPtrList, chain("a"), function() error("boom") end), "IterateCPtrList: errors of func propagate")
 end
 
+-- ---- EEex_Utility_FreeCPtrList ----------------------------------------------------------------
+-- Specification (from reading upstream's code, ADR-0016 fact 5): while list.m_nCount > 0, call
+-- EEex_FreeUD(list:RemoveHead()); then list:Destruct(); then EEex_FreeUD(list). Nothing is
+-- returned. m_nCount is read before every iteration. A list with a count of 0 (or less) skips the
+-- loop; a missing method raises. EEex_FreeUD is replaced by a recorder for these checks.
+do
+	local realFree = EEex_FreeUD
+	local log
+	EEex_FreeUD = function(...) log[#log + 1] = "free:" .. tostring((...)) end
+	local function newList(elements)
+		local list = { m_nCount = #elements }
+		function list:RemoveHead()
+			log[#log + 1] = "remove"
+			local head = table.remove(elements, 1)
+			self.m_nCount = self.m_nCount - 1
+			return head
+		end
+		function list:Destruct() log[#log + 1] = "destruct" end
+		return list
+	end
+	log = {}
+	local list = newList({ "a", "b" })
+	local results = pack(EEex_Utility_FreeCPtrList(list))
+	check(results.n == 0, "FreeCPtrList: returns nothing")
+	check(same(log, { "remove", "free:a", "remove", "free:b", "destruct", "free:" .. tostring(list) }), "FreeCPtrList: frees each head in order, then Destruct, then the list itself")
+	log = {}
+	local empty = newList({})
+	EEex_Utility_FreeCPtrList(empty)
+	check(same(log, { "destruct", "free:" .. tostring(empty) }), "FreeCPtrList: an empty list is destructed and freed without RemoveHead")
+	log = {}
+	local negative = newList({})
+	negative.m_nCount = -3
+	EEex_Utility_FreeCPtrList(negative)
+	check(same(log, { "destruct", "free:" .. tostring(negative) }), "FreeCPtrList: a negative count skips the loop")
+	log = {}
+	local stuck = { m_nCount = 2, Destruct = function() log[#log + 1] = "destruct" end }
+	local pulls = 0
+	function stuck:RemoveHead() pulls = pulls + 1 self.m_nCount = self.m_nCount - 1 return nil end
+	EEex_Utility_FreeCPtrList(stuck)
+	check(pulls == 2 and same(log, { "free:nil", "free:nil", "destruct", "free:" .. tostring(stuck) }), "FreeCPtrList: a nil element is still passed to EEex_FreeUD, one pull per counted element")
+	check(raises(EEex_Utility_FreeCPtrList, nil), "FreeCPtrList: a nil list raises")
+	check(raises(EEex_Utility_FreeCPtrList, { m_nCount = 1 }), "FreeCPtrList: a list without RemoveHead raises")
+	check(raises(EEex_Utility_FreeCPtrList, { m_nCount = 0 }), "FreeCPtrList: a list without Destruct raises")
+	log = {}
+	local failing = { m_nCount = 1, RemoveHead = function() error("boom") end, Destruct = function() log[#log + 1] = "destruct" end }
+	check(raises(EEex_Utility_FreeCPtrList, failing) and #log == 0, "FreeCPtrList: an error in RemoveHead propagates before anything else runs")
+	EEex_FreeUD = realFree
+end
+
 return table.concat(failures, "\n")

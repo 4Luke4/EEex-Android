@@ -324,6 +324,22 @@ function EEex_Utility_IterateCPtrList(list, func)
 	end
 end
 
+--- Empties and releases an engine pointer list that the caller owns (one the engine handed over
+--- or that `EEex_NewUD` allocated): while `list.m_nCount` is above 0 it takes the head with
+--- `list:RemoveHead()` and frees that element with `EEex_FreeUD`; then it calls `list:Destruct()`
+--- and frees the list object itself with `EEex_FreeUD`. Elements are freed, so the list must own
+--- them. `list` must carry `m_nCount`, `RemoveHead` and `Destruct` (the typed list userdata of the
+--- engine); on a `CPtrList` userdata, which has no such methods, the call raises Lua's own
+--- "attempt to call method" error (ADR-0016).
+---@param list userdata The list to empty and free; it must not be used afterwards.
+function EEex_Utility_FreeCPtrList(list)
+	while list.m_nCount > 0 do
+		EEex_FreeUD(list:RemoveHead())
+	end
+	list:Destruct()
+	EEex_FreeUD(list)
+end
+
 --- Calls `func(index, key, value)` for every entry of `map`, in the order given by `sortFunc`.
 --- The order comes from the global `EEex_Utility_MapToSortedTable`.
 ---@param map table The map to walk.
