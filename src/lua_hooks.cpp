@@ -50,6 +50,8 @@ constexpr const char* kEngineLib = "libBaldursGate.so";
 constexpr const char* kSymBootstrapLua = "_Z12bootstrapLuav";
 constexpr const char* kSymChitin = "g_pBaldurChitin";  // CBaldurChitin* (8-byte object)
 constexpr const char* kSymGlobalState = "g_lua";       // lua_State* g_lua (8-byte object)
+// `static byte CGameObjectArray::GetShare(int, CGameObject**)` (ADR-0013 fact 1/2, ADR-0017).
+constexpr const char* kSymGetShare = "_ZN16CGameObjectArray8GetShareEiPP11CGameObject";
 
 using BootstrapFn = void (*)();
 BootstrapFn g_original = nullptr;
@@ -61,6 +63,8 @@ lua::Api g_api;  // the engine's exports; must outlive the state (natives keep a
 const layout::Build* g_build = nullptr;
 // The engine's `g_pBaldurChitin` variable (its ADDRESS; the content is read at every access).
 void** g_chitin_slot = nullptr;
+// The engine's `CGameObjectArray::GetShare`; null when it could not be resolved (ADR-0017).
+userdata::GetShareFn g_get_share = nullptr;
 // Static variables handed to the userdata layer; `slot` is filled in install().
 userdata::Global g_globals[] = {
     {"EngineGlobals", "g_pBaldurChitin", nullptr, "EEex_CBaldurChitin",
@@ -115,6 +119,21 @@ void bootstrap_lua_replacement() {
                             "Lua bridge: engine type registration failed (status %d, stack %s): %s",
                             types.status, types.stack_restored ? "restored" : "NOT restored",
                             types.message);
+    }
+    // The game-object bindings need the engine's GetShare and a known build (the object types
+    // they hand out are build-dependent), so an unknown build gets neither (ADR-0017).
+    if (g_build != nullptr && g_get_share != nullptr) {
+        const lua::RegisterResult objects = userdata::register_game_objects(g_api, L, g_get_share);
+        if (objects.ok) {
+            __android_log_print(ANDROID_LOG_INFO, kTag,
+                                "Lua bridge: registered CGameObjectArray and CGameObjectType");
+        } else {
+            __android_log_print(
+                ANDROID_LOG_ERROR, kTag,
+                "Lua bridge: game-object registration failed (status %d, stack %s): %s",
+                objects.status, objects.stack_restored ? "restored" : "NOT restored",
+                objects.message);
+        }
     }
     // The natives exist; now run the embedded Lua sources (EEex_Utility.lua, ...), which may call
     // them. A failing chunk is logged with its name and Lua's message; the game goes on.
@@ -273,6 +292,16 @@ InstallResult install(const il_host_info* host) noexcept {
         g_globals[0].slot = g_chitin_slot;
     } else {
         __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: cannot resolve %s", kSymChitin);
+    }
+
+    // The engine's static GetShare. Optional like the chitin pointer: without it the object
+    // bindings are simply not registered and EEex_GameObject_Get fails with Lua's own error.
+    void* get_share_address = nullptr;
+    std::size_t get_share_size = 0;
+    if (api->resolve_symbol(kEngineLib, kSymGetShare, &get_share_address, &get_share_size) == 0) {
+        g_get_share = reinterpret_cast<userdata::GetShareFn>(get_share_address);
+    } else {
+        __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: cannot resolve %s", kSymGetShare);
     }
 
     // If the state already exists, bootstrapLua() ran before this module and the hook below would

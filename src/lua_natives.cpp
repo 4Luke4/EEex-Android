@@ -579,6 +579,10 @@ int register_all(lua_State* L) {
         g_api->setglobal(L, native.name);  // pops the function
         ++g_registered;
     }
+    // `EEex_PointerSize`: a constant, not a function (upstream's loader publishes it the same
+    // way, ADR-0017 fact 1). Derived from the compiler, never a literal 8.
+    g_api->pushnumber(L, static_cast<double>(sizeof(void*)));
+    g_api->setglobal(L, "EEex_PointerSize");
     return 0;  // no results
 }
 

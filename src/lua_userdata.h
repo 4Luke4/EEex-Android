@@ -141,4 +141,31 @@ int free_ud(lua_State* L);
 /// does an address whose tag was never learned (ADR-0016 decision 4).
 int light_ud_to_ptr(lua_State* L);
 
+// ---- Game objects (ADR-0017) -----------------------------------------------------------------
+
+/// The engine's `CGameObjectArray::GetShare(int id, CGameObject** out)`: a STATIC function that
+/// clears `*out`, then stores the object with that id there and returns 0, or leaves it null and
+/// returns a non-zero code (ADR-0013 fact 2: 3 for id -1 or an id out of range, 2 for a stale id).
+using GetShareFn = std::uint8_t (*)(std::int32_t id, void** out);
+
+/// The `CGameObjectType` values (the engine's `CGameObject::TYPE_*` constants, ADR-0017 fact A2),
+/// as `{name, value}` pairs; `register_game_objects` publishes them as the global table
+/// `CGameObjectType`.
+struct GameObjectTypeConstant {
+    const char* name;
+    std::int32_t value;
+};
+inline constexpr GameObjectTypeConstant kGameObjectTypes[] = {
+    {"NONE", 0},           {"AIBASE", 1},     {"SOUND", 16},        {"CONTAINER", 17},
+    {"SPAWNING", 32},      {"DOOR", 33},      {"STATIC", 48},       {"SPRITE", 49},
+    {"OBJECT_MARKER", 64}, {"TRIGGER", 65},   {"TILED_OBJECT", 81}, {"TEMPORAL", 96},
+    {"AREA_AI", 97},       {"FIREBALL", 112}, {"GAME_AI", 113},
+};
+
+/// Registers the global table `CGameObjectArray` (with the function `GetShare(id, pointer)`, which
+/// calls `get_share`) and the global table `CGameObjectType`. `register_types` must have run.
+/// Protected like `register_types`; leaves the stack as it found it.
+lua::RegisterResult register_game_objects(const lua::Api& api, lua_State* L,
+                                          GetShareFn get_share) noexcept;
+
 }  // namespace eeex::userdata

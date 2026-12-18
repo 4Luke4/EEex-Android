@@ -134,8 +134,41 @@ inline constexpr Field kPrimitiveInt8Fields[] = {
 // `Array<CGameArea*,12>` is 12 consecutive 8-byte pointers: 96 bytes (ADR-0013 fact 5).
 inline constexpr userdata::ArrayInfo kGameAreasArray = {12, "CGameArea", "Pointer<CGameArea>"};
 
+// ---- Game objects (ADR-0017) -----------------------------------------------------------------
+//
+// `CGameObject::m_objectType` is ONE byte at +0x8 in both builds: `CGameObject::GetObjectType()`
+// (exported; IWD 0x63e334, PST 0x6d5e2c) is `ldrb w0, [x0, #0x8]; ret`. The enum's values are the
+// `CGameObject::TYPE_*` constants the libraries export (ADR-0017 fact A2). Every game-object class
+// derives from CGameObject, so each of them has the same evidenced field; the classes' OWN fields
+// are not exposed (maintainer decision, ADR-0017: evidenced fields only, opaque subtypes).
+inline constexpr Field kGameObjectFields[] = {
+    {"m_objectType", 0x08, Kind::Int8, "Primitive<CGameObjectType>", "Primitive<CGameObjectType>"},
+};
+inline constexpr Field kPointerGameObjectFields[] = {
+    {"reference", 0x00, Kind::Pointer, "CGameObject", nullptr},
+};
+inline constexpr Field kPrimitiveGameObjectTypeFields[] = {
+    {"value", 0x00, Kind::Int8, "Primitive<CGameObjectType>", nullptr},
+};
+// `CGameArea::m_iPicked`, a 32-bit object id at +0x240 in BOTH builds (ADR-0017 fact A3):
+// `CGameArea::OnActionButtonClickObject` passes `*(int*)(this + 0x240)` to `GetShare` and compares
+// the object's `m_pArea` with `this`.
+inline constexpr Field kGameAreaFields[] = {
+    {"m_iPicked", 0x240, Kind::Int32, "Primitive<int>", "Primitive<int>"},
+};
+
+/// The CGameObject subclasses `EEex_GameObject_CastUserType` can return for an object type of
+/// `CGameObjectType` (all but NONE). Opaque apart from the inherited `m_objectType`.
+inline constexpr const char* kGameObjectClasses[] = {
+    "CGameObject", "CGameAIArea",     "CGameAIBase",      "CGameAIGame",   "CGameContainer",
+    "CGameDoor",   "CGameFireball3d", "CGameSound",       "CGameSpawning", "CGameSprite",
+    "CGameStatic", "CGameTemporal",   "CGameTiledObject", "CGameTrigger",  "CObjectMarker",
+};
+inline constexpr std::size_t kGameObjectClassCount =
+    sizeof kGameObjectClasses / sizeof kGameObjectClasses[0];
+
 inline constexpr std::size_t kCommonTypeCount = sizeof kArm64Types / sizeof kArm64Types[0];
-inline constexpr std::size_t kBuildTypeCount = kCommonTypeCount + 8;
+inline constexpr std::size_t kBuildTypeCount = kCommonTypeCount + 8 + kGameObjectClassCount + 2;
 
 /// Builds the full type list of one game build: the shared types, then the build-specific ones.
 constexpr std::array<Type, kBuildTypeCount> make_types(const Field* chitin, const Field* inf_game) {
@@ -144,12 +177,15 @@ constexpr std::array<Type, kBuildTypeCount> make_types(const Field* chitin, cons
     std::size_t n = kCommonTypeCount;
     all[n++] = {"EEex_CBaldurChitin", 0, chitin, 1};
     all[n++] = {"EEex_CInfGame", 0, inf_game, 2};
-    all[n++] = {"CGameArea", 0, nullptr, 0};
+    all[n++] = {"CGameArea", 0, kGameAreaFields, 1};
     all[n++] = {"Pointer<EEex_CBaldurChitin>", 8, kPointerChitinFields, 1};
     all[n++] = {"Pointer<EEex_CInfGame>", 8, kPointerInfGameFields, 1};
     all[n++] = {"Pointer<CGameArea>", 8, kPointerAreaFields, 1};
     all[n++] = {"Primitive<__int8>", 1, kPrimitiveInt8Fields, 1};
     all[n++] = {"Array<CGameArea*,12>", 96, nullptr, 0, &kGameAreasArray};
+    for (const char* name : kGameObjectClasses) all[n++] = {name, 0, kGameObjectFields, 1};
+    all[n++] = {"Pointer<CGameObject>", 8, kPointerGameObjectFields, 1};
+    all[n++] = {"Primitive<CGameObjectType>", 1, kPrimitiveGameObjectTypeFields, 1};
     return all;
 }
 
