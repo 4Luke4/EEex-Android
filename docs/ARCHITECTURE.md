@@ -23,7 +23,7 @@
 | Game build selector, area chain | `src/build_id.*`, `src/engine_layout.h` (`kBuilds`), `lua/EEex_Area.lua` | implemented for arm64 (`EEex_Area_GetVisible`; layouts per game build chosen by the library's GNU build id); host-tested; device result in ADR-0015 (one device, `m_visibleArea` only seen as 0) |
 | Lua bridge | `src/lua_hooks.*`, `src/lua_natives.*`, `src/lua_arith.h`, `src/lua_api.h` | implemented for arm64 (one hook on `bootstrapLua()`, natives registered in the engine's Lua state); host-tested against a real Lua 5.2; device result in ADR-0007 |
 | Lua-implemented API | `lua/EEex_Utility.lua`, `src/lua_chunks.*`, `cmake/embed_lua.cmake` | iterator helpers and `EEex_Utility_DeepCopy` (ADR-0008); embedded in the library and run after the natives; host-tested, differential-tested against upstream, run on one phone |
-| Engine bindings (sprites, areas, ...) | - | not started (needs structure layouts, ROADMAP item 9) |
+| Engine bindings (sprites, areas, ...) | - | started: the area chain (`EEex_Area_GetVisible`, ADR-0015); sprites and everything else not started (needs structure layouts, ROADMAP item 9) |
 
 ## Why libEEex.so depends on the loader (and the game on libEEex.so)
 

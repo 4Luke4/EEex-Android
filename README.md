@@ -12,7 +12,7 @@
 [![SemVer](https://img.shields.io/badge/semver-2.0.0-3F4551)](https://semver.org/spec/v2.0.0.html)
 [![Built with Nix](https://img.shields.io/badge/built%20with-Nix-5277C3?logo=nixos&logoColor=white)](https://nixos.org)
 
-> **Status: early scaffold - the EEex Lua API is almost entirely unimplemented.** The Lua bridge exists and registers the natively implemented functions in the game's Lua state; so far 99 of 696 public names: `EEex_Utility_GetMicroseconds`, the bit operations and other engine-independent natives ([ADR-0011](docs/adr/0011-engine-independent-natives.md)), the memory natives `EEex_Malloc`, `EEex_Read*`, `EEex_Write*` and friends ([ADR-0012](docs/adr/0012-engine-memory-natives.md); run on one phone with PST:EE and SoD), the `EEex_Utility` iterator helpers, `EEex_Utility_DeepCopy` and the general-purpose `EEex_Utility` helpers, `EEex_Utility_IterateCPtrList` and `EEex_Area_GetVisible` ([ADR-0015](docs/adr/0015-area-get-visible.md), run on one phone with PST:EE and SoD) (host-tested and run on one phone with PST:EE; none verified against a real mod; see [ADR-0007](docs/adr/0007-lua-bridge.md), [ADR-0008](docs/adr/0008-lua-utility-iterators.md) and [ADR-0010](docs/adr/0010-lua-utility-helpers.md)). What exists: the APK
+> **Status: early scaffold - the EEex Lua API is almost entirely unimplemented.** The Lua bridge exists and registers the natively implemented functions in the game's Lua state; so far 99 of 696 public names: `EEex_Utility_GetMicroseconds`, the bit operations and other engine-independent natives ([ADR-0011](docs/adr/0011-engine-independent-natives.md)), the memory natives `EEex_Malloc`, `EEex_Read*`, `EEex_Write*` and friends ([ADR-0012](docs/adr/0012-engine-memory-natives.md); run on one phone with PST:EE and SoD), the `EEex_Utility` iterator helpers, `EEex_Utility_DeepCopy` and the general-purpose `EEex_Utility` helpers (host-tested and run on one phone with PST:EE; see [ADR-0007](docs/adr/0007-lua-bridge.md), [ADR-0008](docs/adr/0008-lua-utility-iterators.md) and [ADR-0010](docs/adr/0010-lua-utility-helpers.md)), and the first engine-structure functions, `EEex_Utility_IterateCPtrList` ([ADR-0014](docs/adr/0014-engine-userdata-bridge.md)) and `EEex_Area_GetVisible` ([ADR-0015](docs/adr/0015-area-get-visible.md); run on one phone with PST:EE and SoD). None is verified against a real mod. What exists: the APK
 > patcher/re-signer, the API compatibility registry, CI and release automation, and the first tweak (the
 > `dialog.tlk` override for 2.7.3.2 builds on arm64-v8a, confirmed working on a real arm64 device) and, with an external mouse attached, a desktop input mode on arm64-v8a (hover, edge scrolling, in-game cursor, working mouse buttons;
 > [PATCHING.md §9c](docs/PATCHING.md), tested on IWD:EE and PST:EE on one tablet). Otherwise a patched game runs vanilla and logs
@@ -55,8 +55,8 @@ first, and what is not yet verified - is **[docs/PATCHING.md](docs/PATCHING.md)*
 (names and parameter lists only) with an implementation status: 893 functions defined in Lua, 62 aliases,
 10 indented (nested) Lua definitions, and 88 functions that upstream Lua calls but defines nowhere in Lua (probably native; parameters unknown;
 a lower bound). 696 of the 1,053 entries are public.
-`python3 tools/check_api.py` validates it and prints coverage (currently 63 of 696 public names implemented, 9.1 %, none verified). The registry
-does not yet cover engine userdata types and fields, native functions that upstream
+`python3 tools/check_api.py` validates it and prints coverage (currently 99 of 696 public names implemented, 14.2 %, none verified). The registry
+covers the engine userdata types only as far as they are implemented (`CPtrList`, the area chain; ADR-0014/0015), not native functions that upstream
 Lua never calls itself, or the type aliases of `EEex_Alias.lua`; see the ROADMAP.
 
 ## Building (contributors)

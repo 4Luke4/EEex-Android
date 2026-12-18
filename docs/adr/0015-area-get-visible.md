@@ -41,6 +41,7 @@
 ## Not implemented (deliberately)
 
 - `setValue`/`getValue` of the `Pointer<T>` wrappers (still pending, ADR-0014), `EEex_GameObject_Get`, `EEex_EngineGlobal_CBaldurChitin` (fact 7), every other field of `CBaldurChitin`, `CInfGame` and `CGameArea`.
+- Every other member of `EngineGlobals`: it has only `g_pBaldurChitin` (and its `reference_`); upstream's other variables and functions (`bsearch`, `findMenu`, ...) read as nil.
 - 32-bit ABIs (no layout established; the bridge is AArch64-only).
 
 ## Verified here (host)
