@@ -24,6 +24,9 @@
 //     T.usertype_f           the name of the field's type, as a string
 //     T.sizeof               the size of T in bytes (absent when not yet established)
 //     T[".offsetof"].f       the byte offset of the field
+//   An `Array<T*,N>` type also has the methods get/getReference/set and the constants size and
+//   lastIndex (ArrayInfo). A static engine variable (Global) is read as `Table.name` and, like
+//   a field, has `Table.reference_name`.
 //   Reading a name that is none of these gives nil (what upstream does, ADR-0014 fact 2); writing
 //   one stores it in a per-object side table, as upstream does (and as upstream, the value is lost
 //   when the box is collected).
@@ -40,8 +43,13 @@ namespace eeex::userdata {
 
 /// How a field's bytes are read and written.
 enum class Kind : std::uint8_t {
-    Int32,    ///< a 32-bit signed integer, seen by Lua as a number
-    Pointer,  ///< a 64-bit pointer, seen by Lua as a userdata of type `target` (nil when null)
+    Int8,      ///< an 8-bit signed integer (`__int8`), seen by Lua as a number
+    Uint8,     ///< an 8-bit unsigned integer (`unsigned __int8`), seen by Lua as a number
+    Int32,     ///< a 32-bit signed integer, seen by Lua as a number
+    Pointer,   ///< a 64-bit pointer, seen by Lua as a userdata of type `target` (nil when null)
+    Embedded,  ///< a sub-object stored IN the structure: seen as a userdata of type `target` at
+               ///< the field's address (never nil); read-only, as upstream's `tolua_variable`
+               ///< with a null setter
 };
 
 /// One field of an engine structure. The strings are literals (they outlive the Lua state).
@@ -56,18 +64,42 @@ struct Field {
     const char* reference_type;
 };
 
+/// What makes a type a fixed-length ARRAY OF POINTERS (upstream's `Array<T*,N>` wrapper): the
+/// methods `get(i)`, `getReference(i)` and `set(i, v)` and the constants `size` and `lastIndex`.
+/// The elements are 8-byte pointers laid out one after the other from the object's address.
+struct ArrayInfo {
+    std::uint32_t length;        ///< N
+    const char* element_target;  ///< type name of what `get` pushes (nil for a null element)
+    const char* reference_type;  ///< type name of what `getReference` pushes (at the element)
+};
+
 /// One engine type.
 struct Type {
     const char* name;    ///< Lua-visible type name, also the global it is registered under
     std::uint32_t size;  ///< sizeof in bytes; 0 = not established, `sizeof` is then not defined
     const Field* fields;
     std::size_t field_count;
+    const ArrayInfo* array = nullptr;  ///< non-null for an `Array<T*,N>` type
+};
+
+/// A STATIC VARIABLE of the engine that Lua reads as `<table>.<name>`: upstream's
+/// `EngineGlobals.g_pBaldurChitin`. The variable holds a pointer; the address of the VARIABLE
+/// (`slot`, resolved from the library's exports at start-up) is stored, never its value, so each
+/// access reads the current content (the engine creates the object long after our start-up).
+struct Global {
+    const char* table;   ///< the Lua global table that carries the variable, e.g. "EngineGlobals"
+    const char* name;    ///< the variable's name, e.g. "g_pBaldurChitin"
+    void* const* slot;   ///< address of the engine's pointer variable (null = not resolved)
+    const char* target;  ///< type name the pointer is pushed as (nil when null)
+    const char* reference_type;  ///< type name of `reference_<name>` (a userdata AT the variable)
 };
 
 /// The set of types to register (all of them are visible to each other by name).
 struct TypeSet {
     const Type* types;
     std::size_t count;
+    const Global* globals = nullptr;  ///< static engine variables, registered with the types
+    std::size_t global_count = 0;
 };
 
 /// Gives the natives the pointer-tag table of the memory natives (a Lua number for an address

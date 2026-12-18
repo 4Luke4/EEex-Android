@@ -118,6 +118,9 @@ std::atomic<int> g_updates{0};
 // A late observation point: by the 150th frame a Lua file run at start-up has had time to define
 // callbacks that the engine calls every frame (e.g. Cucumber mode's `tick_cucumber`).
 constexpr int kObserveAfterUpdates = 150;
+// After that, only the area chain is observed again every this many frames, so that a tester can
+// load a game and see the chain change when the world screen exists (ADR-0015).
+constexpr int kAreaWatchEveryUpdates = 600;
 void** g_state_slot = nullptr;  // address of the engine's global `g_lua`
 LoadStringFn g_load_string = nullptr;
 PcallkFn g_pcallk = nullptr;
@@ -303,9 +306,44 @@ void run_list_probe(const char* when, void* L) {
     g_list_remove_all(list);  // gives the engine's node blocks back
 }
 
+// Observation of the area chain (ADR-0015): EngineGlobals.g_pBaldurChitin -> m_pObjectGame ->
+// m_visibleArea / m_gameAreas, then EEex_Area_GetVisible(). It only READS and every step is in a
+// protected call, because before the world screen exists the game object is null (indexing it is a
+// Lua error by design) and an address whose tag the codec has not learned cannot be shown as a
+// number. The log line says which step is nil, so a device run can be compared with the layouts.
+constexpr const char kAreaChunk[] = R"LUA(
+local function address(value)
+  if value == nil then return 'nil' end
+  local ok, number = pcall(EEex_UDToPtr, value)
+  if not ok then return 'unencodable' end
+  return string.format('%.0f', number)
+end
+local out = { 'area chain: globals=' .. tostring(EngineGlobals ~= nil) }
+local ok, chitin = pcall(function() return EngineGlobals.g_pBaldurChitin end)
+out[#out + 1] = 'chitin=' .. (ok and address(chitin) or 'error')
+local game
+if ok and chitin ~= nil then
+  local okGame, value = pcall(function() return chitin.m_pObjectGame end)
+  game = okGame and value or nil
+  out[#out + 1] = 'game=' .. (okGame and address(game) or 'error')
+end
+if game ~= nil then
+  out[#out + 1] = 'visible=' .. tostring(game.m_visibleArea)
+  local slots = {}
+  for i = 0, 11 do
+    if game.m_gameAreas:get(i) ~= nil then slots[#slots + 1] = i end
+  end
+  out[#out + 1] = 'filledSlots=' .. table.concat(slots, ',')
+end
+local okArea, area = pcall(EEex_Area_GetVisible)
+out[#out + 1] = 'GetVisible=' .. (okArea and address(area) or ('error: ' .. tostring(area)))
+return table.concat(out, ' ')
+)LUA";
+
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
 void run_chunk(const char* when, void* L) {
     run_text(when, L, kChunk);
+    run_text(when, L, kAreaChunk);
     run_list_probe(when, L);
 }
 
@@ -390,11 +428,16 @@ void lua_init_replacement() {
     }
 }
 
-/// Replacement for CChitin::Update(): delegate, count the frame, observe once at frame 150.
+/// Replacement for CChitin::Update(): delegate, count the frame, observe at frame 150 and then
+/// watch the area chain every kAreaWatchEveryUpdates frames.
 std::uintptr_t update_replacement(void* self) {
     const std::uintptr_t result = g_original_update(self);
-    if (g_updates.fetch_add(1) + 1 == kObserveAfterUpdates && *g_state_slot != nullptr) {
+    const int frame = g_updates.fetch_add(1) + 1;
+    if (frame == kObserveAfterUpdates && *g_state_slot != nullptr) {
         run_chunk("after 150 updates", *g_state_slot);
+    } else if (frame > kObserveAfterUpdates && frame % kAreaWatchEveryUpdates == 0 &&
+               *g_state_slot != nullptr) {
+        run_text("area watch", *g_state_slot, kAreaChunk);
     }
     return result;
 }

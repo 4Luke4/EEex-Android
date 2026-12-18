@@ -164,11 +164,28 @@ void peer_set(lua_State* L) {
 /// Reads `field` of the object at argument 1 and pushes it.
 void push_field(lua_State* L, const Field& field, void* base) {
     const unsigned char* at = field_address(base, field);
-    if (field.kind == Kind::Int32) {
-        std::int32_t value;
-        std::memcpy(&value, at, sizeof value);
-        g_api->pushnumber(L, static_cast<double>(value));
-        return;
+    switch (field.kind) {
+        case Kind::Int8: {
+            std::int8_t value;
+            std::memcpy(&value, at, sizeof value);
+            g_api->pushnumber(L, static_cast<double>(value));
+            return;
+        }
+        case Kind::Uint8:
+            g_api->pushnumber(L, static_cast<double>(*at));
+            return;
+        case Kind::Int32: {
+            std::int32_t value;
+            std::memcpy(&value, at, sizeof value);
+            g_api->pushnumber(L, static_cast<double>(value));
+            return;
+        }
+        case Kind::Embedded:
+            // The sub-object lives inside this one: a box at the field's address, never nil.
+            push_object_named(L, field.target, const_cast<unsigned char*>(at));
+            return;
+        case Kind::Pointer:
+            break;
     }
     void* target = nullptr;
     std::memcpy(&target, at, sizeof target);
@@ -215,27 +232,34 @@ int index_event(lua_State* L) {
 
 constexpr int kTypeBoolean = 1;
 
-/// Reads argument 3 as a 32-bit integer for field `key`, with upstream's rules and messages
-/// (`tolua_setter_tointeger<int>`): a boolean is 1 or 0; a number is truncated to a 64-bit integer
-/// and must fit 32 bits; anything else raises. Returns false after raising.
-bool int32_argument(lua_State* L, const char* key, std::int32_t& out) {
+/// Reads argument 3 as an integer of the range [`min`, `max`] for field `key`, with upstream's
+/// rules and messages (`tolua_setter_tointeger<T>`): a boolean is 1 or 0; a number is truncated
+/// to a 64-bit integer, a negative one is first wrapped to the field's width when the field is
+/// UNSIGNED (upstream lets a script pass -1 for 255), and the result must fit; anything else
+/// raises. Returns false after raising.
+bool integer_argument(lua_State* L, const char* key, std::int64_t min, std::int64_t max,
+                      bool is_unsigned, std::int64_t& out) {
     const int tag = g_api->type(L, 3);
     if (tag == kTypeBoolean) {
         out = g_api->toboolean(L, 3) != 0 ? 1 : 0;
         return true;
     }
     if (tag == kTypeNumber) {
-        const std::int64_t value = arith::to_int64(g_api->tonumberx(L, 3, nullptr));
-        if (value < INT_MIN || value > INT_MAX) {
+        std::int64_t value = arith::to_int64(g_api->tonumberx(L, 3, nullptr));
+        if (is_unsigned && value < 0) {
+            value = static_cast<std::int64_t>(static_cast<std::uint64_t>(value) &
+                                              static_cast<std::uint64_t>(max));
+        }
+        if (value < min || value > max) {
             char text[24];
             arith::to_decimal(value, text);
             g_api->error(L,
                          "invalid integer '%s' in integer variable setter '%s'; "
-                         "'[-2147483648-2147483647]' expected.",
-                         text, key);
+                         "'[%d-%d]' expected.",
+                         text, key, static_cast<int>(min), static_cast<int>(max));
             return false;
         }
-        out = static_cast<std::int32_t>(value);
+        out = value;
         return true;
     }
     g_api->error(L,
@@ -243,6 +267,24 @@ bool int32_argument(lua_State* L, const char* key, std::int32_t& out) {
                  "expected.",
                  g_api->typename_of(L, tag), key);
     return false;
+}
+
+/// Stores argument `index` into the pointer at `at` the way upstream's pointer setters do: the
+/// box content of ANY userdata, null for anything else. The one difference: a userdata that EEex
+/// did not create is refused (reading 8 bytes out of an arbitrary block is not safe). Returns
+/// false after raising.
+bool store_pointer(lua_State* L, int index, const char* key, unsigned char* at) {
+    void* target = nullptr;
+    if (g_api->type(L, index) == kTypeUserdata) {
+        void** box = to_box(L, index);
+        if (box == nullptr) {
+            g_api->error(L, "bad value for '%s' (userdata not created by EEex)", key);
+            return false;
+        }
+        target = *box;
+    }
+    std::memcpy(at, &target, sizeof target);
+    return true;
 }
 
 /// Lua: `__newindex(object, key, value)`.
@@ -260,30 +302,189 @@ int newindex_event(lua_State* L) {
         for (std::size_t i = 0; i < type->field_count; ++i) {
             const Field& field = type->fields[i];
             if (std::strcmp(key, field.name) != 0) continue;
+            if (field.kind == Kind::Embedded) break;  // read-only: stored like an unknown name
             unsigned char* at = field_address(object_base(L, key), field);
-            if (field.kind == Kind::Int32) {
-                std::int32_t narrow = 0;
-                if (!int32_argument(L, key, narrow)) return 0;
-                std::memcpy(at, &narrow, sizeof narrow);
-                return 0;
-            }
-            // Upstream stores the box content of ANY userdata and a null pointer for anything
-            // else (nil, numbers, strings, ...). The one difference: a userdata that EEex did not
-            // create is refused, because reading 8 bytes out of an arbitrary block is not safe.
-            void* target = nullptr;
-            if (g_api->type(L, 3) == kTypeUserdata) {
-                void** box = to_box(L, 3);
-                if (box == nullptr) {
-                    g_api->error(L, "bad value for '%s' (userdata not created by EEex)", key);
+            std::int64_t value = 0;
+            switch (field.kind) {
+                case Kind::Int8:
+                    if (!integer_argument(L, key, -128, 127, false, value)) return 0;
+                    *reinterpret_cast<std::int8_t*>(at) = static_cast<std::int8_t>(value);
+                    return 0;
+                case Kind::Uint8:
+                    if (!integer_argument(L, key, 0, 255, true, value)) return 0;
+                    *at = static_cast<unsigned char>(value);
+                    return 0;
+                case Kind::Int32: {
+                    if (!integer_argument(L, key, INT_MIN, INT_MAX, false, value)) return 0;
+                    const auto narrow = static_cast<std::int32_t>(value);
+                    std::memcpy(at, &narrow, sizeof narrow);
                     return 0;
                 }
-                target = *box;
+                case Kind::Pointer:
+                    (void)store_pointer(L, 3, key, at);
+                    return 0;
+                case Kind::Embedded:
+                    break;
             }
-            std::memcpy(at, &target, sizeof target);
-            return 0;
         }
     }
     peer_set(L);  // not a writable field (unknown, a constant, or reference_*)
+    return 0;
+}
+
+// ---- Array<T*,N>: get / getReference / set -----------------------------------------------------
+//
+// Upstream's wrapper is a C++ template whose three methods all bounds-check the index and then
+// act: an index >= N makes `get` and `getReference` return a null pointer (which Lua sees as nil)
+// and makes `set` do nothing. There is NO error for an out-of-range index (read in the generated
+// binding and in the template's code, ADR-0015 fact 5).
+
+/// The array's address: the box at argument 1, or an error as upstream's "invalid 'self'" one.
+/// A userdata that EEex did not create is treated like a non-userdata (see store_pointer).
+unsigned char* array_self(lua_State* L, const char* function) {
+    void** box = to_box(L, 1);
+    if (box == nullptr || *box == nullptr) {
+        g_api->error(L, "invalid 'self' in calling function '%s'", function);
+        return nullptr;
+    }
+    return static_cast<unsigned char*>(*box);
+}
+
+/// Reads argument 2 as `size_t` with `tolua_function_tointeger<size_t>`'s rules: a missing
+/// argument, a type other than boolean/number raise; a boolean is 0/1; a number is truncated to
+/// 64 bits, and a negative value becomes a huge unsigned index (the unsigned comparison in
+/// upstream's range check lets it through, so it simply fails the array bounds check).
+bool index_argument(lua_State* L, const char* function, std::uint64_t& out) {
+    if (g_api->gettop(L) < 2) {
+        g_api->error(L,
+                     "integer argument #2 missing in function '%s'; 'number' or 'boolean' "
+                     "expected.",
+                     function);
+        return false;
+    }
+    const int tag = g_api->type(L, 2);
+    if (tag == kTypeBoolean) {
+        out = g_api->toboolean(L, 2) != 0 ? 1 : 0;
+        return true;
+    }
+    if (tag == kTypeNumber) {
+        out = static_cast<std::uint64_t>(arith::to_int64(g_api->tonumberx(L, 2, nullptr)));
+        return true;
+    }
+    g_api->error(L,
+                 "invalid type '%s' for integer argument #2 in function '%s'; 'number' or "
+                 "'boolean' expected.",
+                 g_api->typename_of(L, tag), function);
+    return false;
+}
+
+/// Lua: `array:get(index)`.
+int array_get(lua_State* L) {
+    const Type* type = static_cast<const Type*>(g_api->touserdata(L, lua::upvalue_index(1)));
+    unsigned char* self = array_self(L, "get");
+    std::uint64_t index = 0;
+    if (!index_argument(L, "get", index)) return 0;
+    if (index >= type->array->length) {
+        g_api->pushnil(L);
+        return 1;
+    }
+    void* element = nullptr;
+    std::memcpy(&element, self + index * sizeof(void*), sizeof element);
+    if (element == nullptr) {
+        g_api->pushnil(L);
+        return 1;
+    }
+    push_object_named(L, type->array->element_target, element);
+    return 1;
+}
+
+/// Lua: `array:getReference(index)`.
+int array_get_reference(lua_State* L) {
+    const Type* type = static_cast<const Type*>(g_api->touserdata(L, lua::upvalue_index(1)));
+    unsigned char* self = array_self(L, "getReference");
+    std::uint64_t index = 0;
+    if (!index_argument(L, "getReference", index)) return 0;
+    if (index >= type->array->length) {
+        g_api->pushnil(L);
+        return 1;
+    }
+    push_object_named(L, type->array->reference_type, self + index * sizeof(void*));
+    return 1;
+}
+
+/// Lua: `array:set(index, value)`.
+int array_set(lua_State* L) {
+    const Type* type = static_cast<const Type*>(g_api->touserdata(L, lua::upvalue_index(1)));
+    unsigned char* self = array_self(L, "set");
+    std::uint64_t index = 0;
+    if (!index_argument(L, "set", index)) return 0;
+    if (index >= type->array->length) return 0;  // upstream: silently ignored
+    (void)store_pointer(L, 3, "set", self + index * sizeof(void*));
+    return 0;
+}
+
+// ---- Static engine variables (EngineGlobals.g_pBaldurChitin) ------------------------------------
+//
+// The table that carries them is empty; Lua finds a variable through __index (read) and
+// __newindex (write), which look the name up in the Global list at every access, so the pointer
+// is always the engine's CURRENT one. Its one upvalue is the table's name.
+
+/// The Global called `key` of the table named by upvalue 1 (or its `reference_` form:
+/// `is_reference` is then set), or nullptr.
+const Global* find_global(lua_State* L, const char* key, bool& is_reference) {
+    const char* table = g_api->tolstring(L, lua::upvalue_index(1), nullptr);
+    is_reference = false;
+    for (std::size_t i = 0; i < g_set.global_count; ++i) {
+        const Global& global = g_set.globals[i];
+        if (std::strcmp(global.table, table) != 0) continue;
+        if (std::strcmp(key, global.name) == 0) return &global;
+        if (global.reference_type != nullptr &&
+            std::strncmp(key, kReferencePrefix, kReferencePrefixLength) == 0 &&
+            std::strcmp(key + kReferencePrefixLength, global.name) == 0) {
+            is_reference = true;
+            return &global;
+        }
+    }
+    return nullptr;
+}
+
+/// Lua: `__index(table, key)` of a table of static variables; nil for any other key.
+int globals_index_event(lua_State* L) {
+    if (g_api->type(L, 2) == kTypeString) {
+        bool is_reference = false;
+        const Global* global = find_global(L, g_api->tolstring(L, 2, nullptr), is_reference);
+        if (global != nullptr && global->slot != nullptr) {
+            if (is_reference) {
+                push_object_named(L, global->reference_type, const_cast<void**>(global->slot));
+                return 1;
+            }
+            void* value = *global->slot;  // read now: the engine fills the variable later
+            if (value == nullptr) {
+                g_api->pushnil(L);
+            } else {
+                push_object_named(L, global->target, value);
+            }
+            return 1;
+        }
+    }
+    g_api->pushnil(L);
+    return 1;
+}
+
+/// Lua: `__newindex(table, key, value)`: a writable variable stores the pointer; any other name
+/// is stored in the table itself (as for a class table in upstream).
+int globals_newindex_event(lua_State* L) {
+    if (g_api->type(L, 2) == kTypeString) {
+        const char* key = g_api->tolstring(L, 2, nullptr);
+        bool is_reference = false;
+        const Global* global = find_global(L, key, is_reference);
+        if (global != nullptr && !is_reference && global->slot != nullptr) {
+            (void)store_pointer(L, 3, key,
+                                reinterpret_cast<unsigned char*>(const_cast<void**>(global->slot)));
+            return 0;
+        }
+    }
+    g_api->rawset(L, 1);  // pops key and value
     return 0;
 }
 
@@ -316,9 +517,44 @@ int register_all_types(lua_State* L) {
         g_api->pushlightuserdata(L, const_cast<Type*>(&type));
         g_api->pushcclosure(L, &newindex_event, 1);
         g_api->setfield(L, -2, "__newindex");
+        if (type.array != nullptr) {
+            const struct {
+                const char* name;
+                lua::CFunction function;
+            } methods[] = {
+                {"get", &array_get}, {"getReference", &array_get_reference}, {"set", &array_set}};
+            for (const auto& method : methods) {
+                g_api->pushlightuserdata(L, const_cast<Type*>(&type));
+                g_api->pushcclosure(L, method.function, 1);
+                g_api->setfield(L, -2, method.name);
+            }
+            g_api->pushnumber(L, static_cast<double>(type.array->length));
+            g_api->setfield(L, -2, "size");
+            g_api->pushnumber(L, static_cast<double>(type.array->length) - 1);
+            g_api->setfield(L, -2, "lastIndex");
+        }
         g_api->pushvalue(L, -1);
         g_api->rawsetp(L, kRegistry, &type);  // registry[&type] = metatable
         g_api->setglobal(L, type.name);       // _G[name] = metatable (pops it)
+    }
+    // One table per distinct `table` name among the static variables, created once.
+    for (std::size_t i = 0; i < g_set.global_count; ++i) {
+        const char* table = g_set.globals[i].table;
+        bool seen = false;
+        for (std::size_t j = 0; j < i; ++j) {
+            seen = seen || std::strcmp(g_set.globals[j].table, table) == 0;
+        }
+        if (seen) continue;
+        g_api->createtable(L, 0, 0);  // the table
+        g_api->createtable(L, 0, 2);  // its metatable
+        g_api->pushstring(L, table);
+        g_api->pushcclosure(L, &globals_index_event, 1);
+        g_api->setfield(L, -2, "__index");
+        g_api->pushstring(L, table);
+        g_api->pushcclosure(L, &globals_newindex_event, 1);
+        g_api->setfield(L, -2, "__newindex");
+        g_api->setmetatable(L, -2);
+        g_api->setglobal(L, table);
     }
     return 0;
 }
