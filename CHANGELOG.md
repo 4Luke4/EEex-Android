@@ -22,7 +22,7 @@ they drift). While the version is `0.y.z` the public API is not stable.
 
 ### Changed
 
-- **diag:** the opt-in Lua probe also runs a `NewUD`/`CastUD`/`FreeUD` round trip and logs it (`userdata natives: ...`)
+- **diag:** the opt-in Lua probe also runs a `NewUD`/`CastUD`/`FreeUD` round trip and logs it (`userdata natives: ...`), plus what the engine's own objects are (`engineUD=...`: the global `e`, `e:GetActiveEngine()`, whether `EEex_CastUD(e, ...)` equals `EngineGlobals.g_pBaldurChitin`)
 - **diag:** the opt-in Lua probe logs the area chain (`area chain: ... GetVisible=...`) at each observation point and every 600 frames afterwards (`area watch`)
 - **diag:** the opt-in Lua probe builds a `CPtrList` with the engine's own `CPtrList::CPtrList` and `AddTail` and reads it back through the `CPtrList`/`CPtrList::CNode` userdata and `EEex_Utility_IterateCPtrList`, logging every value ([ADR-0014](docs/adr/0014-engine-userdata-bridge.md))
 - **diag:** the Lua state probe also logs the pointer facts the codec relies on (top byte of `malloc` results, bits 48-55, `PR_GET_TAGGED_ADDR_CTRL`) and exercises the memory natives once ([ADR-0012](docs/adr/0012-engine-memory-natives.md))
