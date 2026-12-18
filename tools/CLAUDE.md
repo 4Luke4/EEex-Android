@@ -6,6 +6,7 @@
 - `lua/diff_memory.sh` + `diff_memory.lua`: the same for the memory natives (buffer owned by the harness; the pointer-codec domain of ADR-0012 decision 2 is excluded; x86-64 only, not part of CI).
 - `lua/diff_utility.lua`: differential test of `lua/EEex_Utility.lua` against an upstream checkout used as a read-only oracle (usage in its header; not part of CI; stores nothing of upstream).
 - `lua/diff_cptrlist.lua`: the same for `EEex_Utility_IterateCPtrList` on random plain-table lists (also compares the ORDER of field reads and callback-side list edits; ADR-0014).
+- `lua/diff_freecptrlist.lua`: the same for `EEex_Utility_FreeCPtrList` over a recording mock list and a recording `EEex_FreeUD` (ADR-0016).
 - `lua/diff_area.lua`: the same for `EEex_Area_GetVisible` over a recording fake object graph (result, order of reads, error text; ADR-0015). It pins the Lua side only; offsets are covered by `tests/test_lua_area.cpp` and a device.
 - `lua/diff_helpers.lua`: the same for the general-purpose helpers and the two support functions (`EEex_ErrorMessageHandler`, `EEex_Split`); upstream's `EEex_Assembly.lua` runs x86 set-up code when loaded, so only those two functions are cut out of it in memory at run time (usage in its header; not part of CI; stores nothing of upstream).
 - `patch_apk.py`: user-facing and **stdlib-only** (must run in plain Termux). Errors are `PatchError`
