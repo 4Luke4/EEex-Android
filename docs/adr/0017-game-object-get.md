@@ -65,6 +65,6 @@ A **second SoD cycle** was cut short when the session ended (same three observat
 - **Clean-room note:** the first version of `lua/EEex_GameObject.lua` mirrored upstream's file (same table, same expression). A review caught it before merge; it was rewritten from facts 2 and 4 (own data structure, own names) and compared with upstream's text, and the shared lines are API names and the forced order of the engine calls only.
 
 - The vtable-based cast (decision 2) and the classes' own fields.
-- `EEex_GameObject_GetUnderCursor` and the `EEex_EngineGlobal_CBaldurChitin` alias (decision 5).
+- `EEex_GameObject_GetUnderCursor` and the `EEex_EngineGlobal_CBaldurChitin` alias (decision 5): done in [ADR-0018](0018-game-object-under-cursor.md) (host-tested, not yet run on a device).
 - An evidenced source of party ids (for example `CInfGame::m_charactersPortrait`); `m_iPicked` only yields the object under the pointer.
 - Whether the status byte of `GetShare` is a `byte` in the engine's own signature (it is read as `uint8_t`, consistent with ADR-0013 fact 2 and with the callers' `tst w0, #0xff`).

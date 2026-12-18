@@ -1,0 +1,50 @@
+# ADR-0018: `EEex_GameObject_GetUnderCursor`, `EEex_GameObject_GetUnderCursorID` and the `EEex_EngineGlobal_CBaldurChitin` alias
+
+- **Status:** Accepted for the design and the host-tested behaviour. **Not run on a device** (no device was available for this change): every device claim below is the evidence of an earlier ADR for the chain underneath, not for these functions.
+- **Date:** 2026-12-18
+- **Deciders:** project maintainer (scope: cursor functions and the alias only, `IsSprite`/`IsSpriteID` deferred; alias as a lazy proxy; both 2026-12-18); the other decisions follow from the facts.
+- **Relates to:** [ADR-0007](0007-lua-bridge.md) (fact 4: when chunks run), [ADR-0013](0013-engine-structures.md), [ADR-0014](0014-engine-userdata-bridge.md), [ADR-0015](0015-area-get-visible.md) (fact 7), [ADR-0017](0017-game-object-get.md) (A3, D7); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
+
+## Context
+
+Mods ask "which object is the pointer over?" with `EEex_GameObject_GetUnderCursor()` (the object) and `EEex_GameObject_GetUnderCursorID()` (its id). Both need the engine's application object, which upstream reaches through the global `EEex_EngineGlobal_CBaldurChitin`. ADR-0017 left them, and the alias, pending.
+
+## What upstream does (read from its code, not its documentation)
+
+| # | Fact | Where it was read |
+| --- | --- | --- |
+| 1 | `GetUnderCursorID()` reads `EEex_EngineGlobal_CBaldurChitin.m_pObjectGame`, takes the area in slot `m_visibleArea` of its `m_gameAreas` array and returns that area's `m_iPicked`. No null checks: a missing game object or an empty slot is a Lua error (indexing nil). The alias is a global read at call time. | `EEex_GameObject.lua` |
+| 2 | `GetUnderCursor()` repeats the same walk by itself (it does **not** call `GetUnderCursorID`) and returns `EEex_GameObject_Get(<picked id>)` (the global, so a replacement is honoured). | `EEex_GameObject.lua` |
+| 3 | `EEex_EngineGlobal_CBaldurChitin = EEex_CastUD(e, "EEex_CBaldurChitin")`: a fixed userdata made from the engine's own Lua global `e`, executed once when the file loads. | `EEex_UserDataGlobals.lua` |
+
+## What our environment shows
+
+| # | Fact | Evidence |
+| --- | --- | --- |
+| A1 | `CGameArea::m_iPicked` is a 32-bit integer at +0x240 in both builds; -1 means nothing picked (PST reads -1; SoD read a valid id). | ADR-0017 A3, D4, D7 |
+| A2 | `m_pObjectGame`, `m_visibleArea` and `m_gameAreas` are already exposed per build, and `EngineGlobals.g_pBaldurChitin` re-reads the engine's variable at every access. | ADR-0015 |
+| A3 | Our Lua chunks run at the end of `bootstrapLua()`, **before** `CLUAConsole::LuaInit()`; `e` is created later, so upstream's line (fact 3) would read nil here. | ADR-0007 fact 4; ADR-0016 (the engine's `e`, device-run after `LuaInit`) |
+| A4 | The sprite-state field `IsSprite` needs (`CGameSprite::m_baseStats.m_generalState`) is **not** exposed by any exported accessor (a symbol search for `GetGeneralState`/`GetBaseStats`/`IsDead` finds nothing; only `CGameSprite::GetKitMask()` matches) and no layout of it is evidenced. | `analyze_lib.py symbols`, IWD 2.7.3.2 |
+
+## Decisions
+
+1. **Scope.** `GetUnderCursor`, `GetUnderCursorID` and the alias only. `EEex_GameObject_IsSprite`/`IsSpriteID` are **deferred** to their own change (fact A4: their offsets must first be derived on both libraries, and may need an embedded-struct field kind in the userdata layer). Maintainer decision.
+2. **The two functions walk the chain separately**, as upstream (facts 1-2): they share one *local* helper body, so replacing one global never changes the other. Everything else is looked up at call time: the alias and `EEex_GameObject_Get`. No null checks (fact 1), same stance as `EEex_Area_GetVisible`.
+3. **The alias is a lazy proxy** (maintainer decision). `lua/EEex_UserDataGlobals.lua` defines `EEex_EngineGlobal_CBaldurChitin` as a table whose `__index`/`__newindex` forward to `EngineGlobals.g_pBaldurChitin`. It exists from load time (fact A3) and never goes stale. Named differences from upstream: it is a table, so `EEex_UDToPtr(alias)`/`EEex_CastUD(alias, ...)` are not accepted (use `EngineGlobals.g_pBaldurChitin`); identity (`==`) with the userdata differs; only the evidenced fields exist (today `m_pObjectGame`; `cMousePosition`, `m_charactersPortrait`, ... read nil); while the engine has not created the object a read raises a Lua error. Writes are **forwarded** to the userdata (so they behave as on `EngineGlobals.g_pBaldurChitin`) rather than refused; this refines the plan's "refuse writes" because forwarding is closer to upstream and adds no behaviour of its own.
+4. **No registry change for the alias** (a variable, not a function; ADR-0015 fact 7). Registry: two names move to `implemented` (110 of 696 public).
+5. **Clean-room note.** The upstream bodies are two to four statements whose order is forced by the data they walk (chitin -> game -> area slot -> `m_iPicked`) and by the API names; the shared lines are API names, the field names and that forced order. Our helper, comments and tests are written from facts 1-3.
+
+## Verified here (host)
+
+- `tests/test_lua_gameobject.cpp` (real Lua 5.2.4, fake engine objects at **literal** per-build offsets, both builds): each slot's picked id, -1, other negatives, ids the engine does not know (nil), the class of the returned object, replaced `EEex_GameObject_Get` sees the id, replaced `GetUnderCursorID` does not affect `GetUnderCursor`, empty slot / missing game object / missing application object are errors, the variable is re-read at every access, a replaced alias is honoured; the alias is live, unknown fields read nil, writes behave as on `EngineGlobals`, and without `EngineGlobals` every access fails with Lua's own error. A mutation (make `GetUnderCursor` call the ID global) fails the suite.
+- `tools/lua/diff_gameobject_cursor.lua`: **0 mismatches in 16 runs** against upstream's file over stubbed engine objects that log every field read in order (picked, -1, negative, empty slot, no game object, no alias, replaced ID function). The same mutation gives 1 mismatch.
+- Build with `-fno-exceptions -fno-rtti -Werror` is unaffected (no native code changed; the opt-in probe chunk gained lines).
+
+## Verified on a device
+
+**Nothing yet for these functions.** The evidence under them: `m_iPicked` and `EEex_GameObject_Get` on PST:EE 3.2.2.0 and SoD 2.7.3.2 (ADR-0017 D4, D7) and the area chain (ADR-0015). The mandatory check on PST **and** a 2.7.3.2 game is **outstanding**: enable the opt-in probe (`setprop debug.eeex.lua_probe 1`, logcat tag `EEex`) and read the `game objects:` lines, which now contain `alias=`, `underCursorID=` and `underCursor=` (with the pointer over a sprite, `underCursor=true:CGameSprite`).
+
+## Pending
+
+- `EEex_GameObject_IsSprite`/`IsSpriteID` (decision 1) and `CGameObject.isSprite`.
+- Device run of this change; other fields of `CBaldurChitin` behind the alias.
