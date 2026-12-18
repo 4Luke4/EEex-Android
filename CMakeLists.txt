@@ -83,7 +83,8 @@ if(EEEX_BUILD_TESTS)
     target_compile_options(test_lua_gameobject PRIVATE -Wall -Wextra -Werror)
     target_compile_definitions(test_lua_gameobject PRIVATE
         EEEX_SUPPORT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Support.lua"
-        EEEX_GAMEOBJECT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_GameObject.lua")
+        EEEX_GAMEOBJECT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_GameObject.lua"
+        EEEX_USERDATA_GLOBALS_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_UserDataGlobals.lua")
     add_test(NAME lua_gameobject COMMAND test_lua_gameobject)
     add_executable(test_build_id tests/test_build_id.cpp)
     target_link_libraries(test_build_id PRIVATE eeex_core)

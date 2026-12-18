@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
 //
 // Host tests for EEex_GameObject_Get, EEex_GameObject_CastUserType/CastUT, EEex_RunWithStack,
-// CGameObjectArray.GetShare, CGameObjectType and EEex_PointerSize (ADR-0017).
+// CGameObjectArray.GetShare, CGameObjectType and EEex_PointerSize (ADR-0017), and for
+// EEex_GameObject_GetUnderCursor/GetUnderCursorID and the alias EEex_EngineGlobal_CBaldurChitin
+// (ADR-0018).
 //
 // HOW THE ENGINE IS FAKED
 //   * `fake_get_share` stands in for the engine's static `CGameObjectArray::GetShare`: it clears
@@ -125,6 +127,7 @@ struct Fixture {
         }
         load_file(L, EEEX_SUPPORT_LUA, "EEex_Support.lua");
         load_file(L, EEEX_GAMEOBJECT_LUA, "EEex_GameObject.lua");
+        load_file(L, EEEX_USERDATA_GLOBALS_LUA, "EEex_UserDataGlobals.lua");
     }
     ~Fixture() { lua_close(L); }
 };
@@ -356,6 +359,154 @@ void test_rejects_incomplete_registration() {
     lua_close(L);
 }
 
+// ---- The object under the cursor (ADR-0018) ---------------------------------------------------
+
+/// Per-build offsets of ADR-0013 facts 4-6, as LITERALS (not read from engine_layout.h).
+struct ChainOffsets {
+    std::size_t chitin_game, visible, areas;
+};
+const ChainOffsets kIwdChain{0x10d8, 0x6590, 0x6598};
+const ChainOffsets kPstChain{0x10f8, 0xa178, 0xa180};
+
+/// A fake engine: application object -> game object -> 12 areas (0x300 bytes, `m_iPicked` at
+/// +0x240) plus the engine's `g_pBaldurChitin` variable.
+struct Chain {
+    ChainOffsets at;
+    alignas(16) unsigned char chitin[0x2000] = {};
+    alignas(16) unsigned char game[0xb000] = {};
+    alignas(16) unsigned char area[12][0x300] = {};
+    void* g_pBaldurChitin = nullptr;
+    explicit Chain(ChainOffsets offsets) : at(offsets) {}
+    void put(unsigned char* base, std::size_t offset, const void* pointer) {
+        std::memcpy(base + offset, &pointer, sizeof pointer);
+    }
+    void connect() {
+        g_pBaldurChitin = chitin;
+        put(chitin, at.chitin_game, game);
+        for (std::size_t i = 0; i < 12; ++i) put(game, at.areas + 8 * i, area[i]);
+    }
+    void pick(std::size_t index, std::int32_t id) { std::memcpy(area[index] + 0x240, &id, 4); }
+};
+
+void test_under_cursor(const eeex::layout::Build& build, ChainOffsets offsets) {
+    Chain world(offsets);
+    world.connect();
+    // Fixture registers the types of `build` without globals; add the engine variable here.
+    Fixture f(build);
+    eeex::userdata::Global global{"EngineGlobals", "g_pBaldurChitin", &world.g_pBaldurChitin,
+                                  "EEex_CBaldurChitin", "Pointer<EEex_CBaldurChitin>"};
+    eeex::userdata::TypeSet set = build.types;
+    set.globals = &global;
+    set.global_count = 1;
+    CHECK(eeex::userdata::register_types(f.api, f.L, set).ok);
+    add_object(77, 49);
+    add_object(78, 33);
+
+    // Each visible slot has its own picked id; the id function follows m_visibleArea.
+    world.pick(0, -1);
+    world.pick(3, 77);
+    world.pick(4, 78);
+    world.game[offsets.visible] = 0;
+    CHECK(run(f.L, "return EEex_GameObject_GetUnderCursorID()") == "-1");
+    CHECK(run(f.L, "return tostring(EEex_GameObject_GetUnderCursor())") == "nil");
+    world.game[offsets.visible] = 3;
+    CHECK(run(f.L, "return EEex_GameObject_GetUnderCursorID()") == "77");
+    CHECK(class_of(f.L, "EEex_GameObject_GetUnderCursor()") == "CGameSprite");
+    world.game[offsets.visible] = 4;
+    CHECK(run(f.L, "return EEex_GameObject_GetUnderCursorID()") == "78");
+    CHECK(class_of(f.L, "EEex_GameObject_GetUnderCursor()") == "CGameDoor");
+    // A negative id other than -1 is returned as stored (32-bit signed read).
+    world.pick(4, -2);
+    CHECK(run(f.L, "return EEex_GameObject_GetUnderCursorID()") == "-2");
+    // A valid-looking id the engine does not know gives nil.
+    world.pick(4, 999);
+    CHECK(run(f.L, "return tostring(EEex_GameObject_GetUnderCursor())") == "nil");
+
+    // The id is passed on through the GLOBAL Get: a replacement sees it, and the two public
+    // functions do not call each other (replacing ID must not change GetUnderCursor).
+    world.pick(4, 78);
+    CHECK(run(f.L,
+              "local saved, seen = EEex_GameObject_Get, nil "
+              "EEex_GameObject_Get = function(id) seen = id return 'x' end "
+              "local r = EEex_GameObject_GetUnderCursor() "
+              "EEex_GameObject_Get = saved return seen .. r") == "78x");
+    CHECK(run(f.L,
+              "local saved = EEex_GameObject_GetUnderCursorID "
+              "EEex_GameObject_GetUnderCursorID = function() return 5 end "
+              "local r = EEex_GameObject_GetUnderCursor() "
+              "EEex_GameObject_GetUnderCursorID = saved return type(r)") == "userdata");
+
+    // No null checks (upstream): an empty visible slot, a missing game object and a missing
+    // application object are Lua errors, never nil/-1.
+    world.put(world.game, offsets.areas + 8 * 4, nullptr);
+    CHECK(contains(run(f.L, "return EEex_GameObject_GetUnderCursorID()"), "ERR:"));
+    CHECK(contains(run(f.L, "return EEex_GameObject_GetUnderCursor()"), "ERR:"));
+    world.connect();
+    world.put(world.chitin, offsets.chitin_game, nullptr);
+    CHECK(contains(run(f.L, "return EEex_GameObject_GetUnderCursorID()"),
+                   "attempt to index local 'game'"));
+    world.g_pBaldurChitin = nullptr;
+    CHECK(contains(run(f.L, "return EEex_GameObject_GetUnderCursorID()"),
+                   "attempt to index field 'g_pBaldurChitin'"));
+    // The variable is read at every access: once the engine fills it, the same call works.
+    world.connect();
+    world.game[offsets.visible] = 3;
+    CHECK(run(f.L, "return EEex_GameObject_GetUnderCursorID()") == "77");
+
+    // A mod that replaces the alias is honoured (looked up at call time).
+    CHECK(run(f.L,
+              "local saved = EEex_EngineGlobal_CBaldurChitin "
+              "EEex_EngineGlobal_CBaldurChitin = nil "
+              "local ok = pcall(EEex_GameObject_GetUnderCursorID) "
+              "EEex_EngineGlobal_CBaldurChitin = saved return tostring(ok)") == "false");
+}
+
+void test_alias(const eeex::layout::Build& build, ChainOffsets offsets) {
+    Chain world(offsets);
+    Fixture f(build);
+    eeex::userdata::Global global{"EngineGlobals", "g_pBaldurChitin", &world.g_pBaldurChitin,
+                                  "EEex_CBaldurChitin", "Pointer<EEex_CBaldurChitin>"};
+    eeex::userdata::TypeSet set = build.types;
+    set.globals = &global;
+    set.global_count = 1;
+    CHECK(eeex::userdata::register_types(f.api, f.L, set).ok);
+    const int top = lua_gettop(f.L);
+
+    // Available before the engine created the object, and failing the same way as EngineGlobals.
+    CHECK(run(f.L, "return type(EEex_EngineGlobal_CBaldurChitin)") == "table");
+    CHECK(contains(run(f.L, "return EEex_EngineGlobal_CBaldurChitin.m_pObjectGame"),
+                   "attempt to index field 'g_pBaldurChitin'"));
+    // Live: reads follow the variable (same field, two different engines).
+    world.connect();
+    CHECK(run(f.L, "return tostring(EEex_EngineGlobal_CBaldurChitin.m_pObjectGame ~= nil)") ==
+          "true");
+    CHECK(run(f.L,
+              "return tostring(getmetatable(EEex_EngineGlobal_CBaldurChitin.m_pObjectGame) == "
+              "EEex_CInfGame)") == "true");
+    world.put(world.chitin, offsets.chitin_game, nullptr);
+    CHECK(run(f.L, "return tostring(EEex_EngineGlobal_CBaldurChitin.m_pObjectGame)") == "nil");
+    // Only evidenced fields exist: anything else reads nil (ADR-0014), as on EngineGlobals.
+    CHECK(run(f.L, "return tostring(EEex_EngineGlobal_CBaldurChitin.cMousePosition)") == "nil");
+    CHECK(run(f.L, "return tostring(EngineGlobals.g_pBaldurChitin.cMousePosition)") == "nil");
+    // Both ways of writing behave alike: the write goes to the same userdata.
+    const std::string via_alias =
+        run(f.L, "EEex_EngineGlobal_CBaldurChitin.m_nosuch = 1 return 'ok'");
+    const std::string direct = run(f.L, "EngineGlobals.g_pBaldurChitin.m_nosuch = 1 return 'ok'");
+    CHECK(via_alias == direct);
+    CHECK(lua_gettop(f.L) == top);
+}
+
+void test_alias_without_engine_globals(const eeex::layout::Build& build) {
+    // A build without the variable registered: the alias exists, every access fails with Lua's
+    // own "global 'EngineGlobals'" error (no silent nil).
+    Fixture f(build);
+    CHECK(run(f.L, "return type(EEex_EngineGlobal_CBaldurChitin)") == "table");
+    CHECK(contains(run(f.L, "return EEex_EngineGlobal_CBaldurChitin.m_pObjectGame"),
+                   "attempt to index global 'EngineGlobals'"));
+    CHECK(contains(run(f.L, "return EEex_GameObject_GetUnderCursorID()"),
+                   "attempt to index global 'EngineGlobals'"));
+}
+
 }  // namespace
 
 int main() {
@@ -367,7 +518,12 @@ int main() {
         test_run_with_stack(build);
         test_constants_and_fields(build);
         test_unregistered_without_engine_function(build);
+        test_alias_without_engine_globals(build);
     }
+    test_under_cursor(eeex::layout::kBuilds[0], kIwdChain);
+    test_under_cursor(eeex::layout::kBuilds[1], kPstChain);
+    test_alias(eeex::layout::kBuilds[0], kIwdChain);
+    test_alias(eeex::layout::kBuilds[1], kPstChain);
     test_rejects_incomplete_registration();
     return TEST_MAIN_RETURN();
 }
