@@ -4,7 +4,7 @@
   order, in the engine's own Lua 5.2 state right after the bridge registered the natives (`src/lua_chunks.*`,
   ADR-0007). Nothing here is shipped as a separate file.
 - `EEex_Area.lua` holds `EEex_Area_GetVisible` (ADR-0015): plain Lua over the userdata chain, upstream's code path exactly (no null checks); check it with `tools/lua/diff_area.lua`. `lua/meta/EEex_Types.lua` declares the userdata types for editors (not embedded).
-- `EEex_GameObject.lua` holds `EEex_GameObject_Get`, `CastUserType`/`CastUT` (ADR-0017; check it with `tools/lua/diff_gameobject.lua`); `EEex_RunWithStack` lives in `EEex_Support.lua`.
+- `EEex_GameObject.lua` holds `EEex_GameObject_Get`, `CastUserType`/`CastUT` (ADR-0017; check it with `tools/lua/diff_gameobject.lua`); `EEex_RunWithStack` lives in `EEex_Support.lua`. The same file holds `EEex_GameObject_GetUnderCursor`/`GetUnderCursorID`, and `EEex_UserDataGlobals.lua` the alias `EEex_EngineGlobal_CBaldurChitin` (a proxy, not a function: it is the one global here that is not in the registry; ADR-0018; check with `tools/lua/diff_gameobject_cursor.lua`).
 - `EEex_Utility.lua` holds the `EEex_Utility_*` functions; `EEex_Support.lua` holds two plain-Lua functions upstream keeps in its assembly file (`EEex_ErrorMessageHandler`, `EEex_Split`) because the Utility helpers call them by name. Load order does not matter (globals resolve at call time). Which global a helper calls is observable by mods: keep the table in ADR-0010 decision 1 true, never cache a global in a local.
 - Define only the global names that `api/eeex_api.json` lists, with **exactly** its parameter lists; everything else is
   `local`. `tools/tests/test_api.py` (`LuaSourceRegistryTests`) checks names, parameters, aliases and the `implemented`
