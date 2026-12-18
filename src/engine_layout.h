@@ -15,6 +15,10 @@
 // `reference_m_nCount` is a userdata of type "Primitive<int>" located at the field's address.
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
 #include "lua_userdata.h"
 
 namespace eeex::layout {
@@ -76,8 +80,98 @@ inline constexpr Type kArm64Types[] = {
     {"UnmappedUserType", 0, nullptr, 0},
 };
 
-/// The types that are valid on arm64-v8a (the only ABI whose offsets are established).
+/// The types shared by every arm64 build (the CPtrList layouts are identical in IWD and PST); the
+/// build-specific types are added by `kBuilds` below.
 inline constexpr userdata::TypeSet kArm64 = {kArm64Types,
                                              sizeof kArm64Types / sizeof kArm64Types[0]};
+
+// ---- Types whose layout DIFFERS per game build (ADR-0015) -----------------------------------
+//
+// The offsets below come from static analysis of the two arm64 `libBaldursGate.so` builds
+// (ADR-0013 facts 4-6): IWD:EE 2.7.3.2 (byte-identical in BG:EE, BG2:EE and SoD 2.7.3.2) and
+// PST:EE 3.2.2.0. They were NOT yet read back from a running game (ADR-0015 "Pending").
+//
+// SCOPE (maintainer decision, ADR-0015): CBaldurChitin, CInfGame and CGameArea expose only the
+// fields established by evidence; every other upstream field reads nil until it is derived.
+// The Lua-visible names are upstream's (`EEex_CBaldurChitin`, `EEex_CInfGame`).
+
+// CBaldurChitin::m_pObjectGame (a CInfGame*): +0x10d8 IWD, +0x10f8 PST (ADR-0013 fact 6).
+inline constexpr Field kChitinFieldsIwd[] = {
+    {"m_pObjectGame", 0x10d8, Kind::Pointer, "EEex_CInfGame", "Pointer<EEex_CInfGame>"},
+};
+inline constexpr Field kChitinFieldsPst[] = {
+    {"m_pObjectGame", 0x10f8, Kind::Pointer, "EEex_CInfGame", "Pointer<EEex_CInfGame>"},
+};
+
+// CInfGame::m_visibleArea (1 byte): +0x6590 IWD, +0xa178 PST (fact 4); CInfGame::m_gameAreas
+// (12 `CGameArea*`, embedded, so it is a sub-object at the field's address): +0x6598 IWD,
+// +0xa180 PST (fact 5).
+inline constexpr Field kInfGameFieldsIwd[] = {
+    {"m_visibleArea", 0x6590, Kind::Uint8, "Primitive<__int8>", "Primitive<__int8>"},
+    {"m_gameAreas", 0x6598, Kind::Embedded, "Array<CGameArea*,12>", nullptr},
+};
+inline constexpr Field kInfGameFieldsPst[] = {
+    {"m_visibleArea", 0xa178, Kind::Uint8, "Primitive<__int8>", "Primitive<__int8>"},
+    {"m_gameAreas", 0xa180, Kind::Embedded, "Array<CGameArea*,12>", nullptr},
+};
+
+// Wrappers and opaque types reachable from the chain (upstream's wrapper types). `setValue`
+// of the Pointer wrappers is pending (ADR-0014 "Not implemented yet").
+inline constexpr Field kPointerChitinFields[] = {
+    {"reference", 0x00, Kind::Pointer, "EEex_CBaldurChitin", nullptr},
+};
+inline constexpr Field kPointerInfGameFields[] = {
+    {"reference", 0x00, Kind::Pointer, "EEex_CInfGame", nullptr},
+};
+inline constexpr Field kPointerAreaFields[] = {
+    {"reference", 0x00, Kind::Pointer, "CGameArea", nullptr},
+};
+// `Primitive<__int8>::value` is a SIGNED byte in upstream's binding.
+inline constexpr Field kPrimitiveInt8Fields[] = {
+    {"value", 0x00, Kind::Int8, "Primitive<__int8>", nullptr},
+};
+// `Array<CGameArea*,12>` is 12 consecutive 8-byte pointers: 96 bytes (ADR-0013 fact 5).
+inline constexpr userdata::ArrayInfo kGameAreasArray = {12, "CGameArea", "Pointer<CGameArea>"};
+
+inline constexpr std::size_t kCommonTypeCount = sizeof kArm64Types / sizeof kArm64Types[0];
+inline constexpr std::size_t kBuildTypeCount = kCommonTypeCount + 8;
+
+/// Builds the full type list of one game build: the shared types, then the build-specific ones.
+constexpr std::array<Type, kBuildTypeCount> make_types(const Field* chitin, const Field* inf_game) {
+    std::array<Type, kBuildTypeCount> all{};
+    for (std::size_t i = 0; i < kCommonTypeCount; ++i) all[i] = kArm64Types[i];
+    std::size_t n = kCommonTypeCount;
+    all[n++] = {"EEex_CBaldurChitin", 0, chitin, 1};
+    all[n++] = {"EEex_CInfGame", 0, inf_game, 2};
+    all[n++] = {"CGameArea", 0, nullptr, 0};
+    all[n++] = {"Pointer<EEex_CBaldurChitin>", 8, kPointerChitinFields, 1};
+    all[n++] = {"Pointer<EEex_CInfGame>", 8, kPointerInfGameFields, 1};
+    all[n++] = {"Pointer<CGameArea>", 8, kPointerAreaFields, 1};
+    all[n++] = {"Primitive<__int8>", 1, kPrimitiveInt8Fields, 1};
+    all[n++] = {"Array<CGameArea*,12>", 96, nullptr, 0, &kGameAreasArray};
+    return all;
+}
+
+inline constexpr auto kIwdTypes = make_types(kChitinFieldsIwd, kInfGameFieldsIwd);
+inline constexpr auto kPstTypes = make_types(kChitinFieldsPst, kInfGameFieldsPst);
+
+/// One known game build: how to recognise it and which layouts it has.
+struct Build {
+    const char* name;      ///< for the log only
+    const char* build_id;  ///< lower-case hex of the `NT_GNU_BUILD_ID` of its `libBaldursGate.so`
+    userdata::TypeSet types;
+};
+
+// The build ids were read from the PT_NOTE segment of each arm64 library (ADR-0015 fact 1). They
+// identify the compiled library; they are not addresses. An unknown id selects NO layout: the
+// build-dependent types are then not registered, never borrowed from another build.
+inline constexpr Build kBuilds[] = {
+    {"IWD/BG/BG2/SoD 2.7.3.2",
+     "91ad1cbb9a434eaeaed9bd03924ad44c6fbe91f2",
+     {kIwdTypes.data(), kIwdTypes.size()}},
+    {"PST 3.2.2.0",
+     "d0339bb7a150133d25ec0816a86e456ac9f9dd2d",
+     {kPstTypes.data(), kPstTypes.size()}},
+};
 
 }  // namespace eeex::layout

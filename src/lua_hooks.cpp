@@ -20,7 +20,9 @@
 #include <android/log.h>
 
 #include <cstddef>
+#include <cstring>
 
+#include "build_id.h"
 #include "engine_layout.h"
 #include "lua_chunks.h"
 #include "lua_natives.h"
@@ -46,12 +48,24 @@ bool g_installed = false;
 
 constexpr const char* kEngineLib = "libBaldursGate.so";
 constexpr const char* kSymBootstrapLua = "_Z12bootstrapLuav";
-constexpr const char* kSymGlobalState = "g_lua";  // lua_State* g_lua (8-byte object)
+constexpr const char* kSymChitin = "g_pBaldurChitin";  // CBaldurChitin* (8-byte object)
+constexpr const char* kSymGlobalState = "g_lua";       // lua_State* g_lua (8-byte object)
 
 using BootstrapFn = void (*)();
 BootstrapFn g_original = nullptr;
 void** g_state_slot = nullptr;  // address of the engine's global `g_lua`
 lua::Api g_api;  // the engine's exports; must outlive the state (natives keep a pointer)
+
+// The game build this process runs (ADR-0015): chosen at install() from the library's build id;
+// null when the id is unknown, in which case only the build-independent types are registered.
+const layout::Build* g_build = nullptr;
+// The engine's `g_pBaldurChitin` variable (its ADDRESS; the content is read at every access).
+void** g_chitin_slot = nullptr;
+// Static variables handed to the userdata layer; `slot` is filled in install().
+userdata::Global g_globals[] = {
+    {"EngineGlobals", "g_pBaldurChitin", nullptr, "EEex_CBaldurChitin",
+     "Pointer<EEex_CBaldurChitin>"},
+};
 
 /// Replacement for bootstrapLua(): same signature (no arguments).
 void bootstrap_lua_replacement() {
@@ -82,7 +96,17 @@ void bootstrap_lua_replacement() {
     // The engine types (arm64 only: it is the one ABI whose offsets are established, and this
     // whole block is compiled for AArch64 alone). Failure is logged and the game goes on; the
     // embedded Lua below only calls them when a mod does.
-    const lua::RegisterResult types = userdata::register_types(g_api, L, layout::kArm64);
+    // A known build gets its own layouts and the static variables; an unknown one only the
+    // layouts every build shares (never another build's offsets, ADR-0015 decision 1).
+    userdata::TypeSet type_set = layout::kArm64;
+    if (g_build != nullptr) {
+        type_set = g_build->types;
+        if (g_chitin_slot != nullptr) {
+            type_set.globals = g_globals;
+            type_set.global_count = sizeof g_globals / sizeof g_globals[0];
+        }
+    }
+    const lua::RegisterResult types = userdata::register_types(g_api, L, type_set);
     if (types.ok) {
         __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: registered %zu engine type(s)",
                             types.count);
@@ -220,6 +244,36 @@ InstallResult install(const il_host_info* host) noexcept {
     g_api.setmetatable = reinterpret_cast<decltype(g_api.setmetatable)>(setmetatable.address);
     g_api.typename_of = reinterpret_cast<decltype(g_api.typename_of)>(typename_of.address);
     g_api.toboolean = reinterpret_cast<decltype(g_api.toboolean)>(toboolean.address);
+
+    // Which build is this? Read the library's build id (a few memory reads) and look it up in the
+    // layout table. The result only decides which types get registered; an unknown build is
+    // reported, never guessed (ADR-0015).
+    char id[2 * buildid::kMaxIdBytes + 1] = {};
+    if (buildid::library_build_id(kEngineLib, id, sizeof id)) {
+        for (const layout::Build& build : layout::kBuilds) {
+            if (std::strcmp(build.build_id, id) == 0) g_build = &build;
+        }
+    }
+    if (g_build != nullptr) {
+        __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: game build %s (build id %s)",
+                            g_build->name, id);
+    } else {
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "Lua bridge: unknown game build (build id '%s'): engine types that "
+                            "depend on the build are not available",
+                            id);
+    }
+    // The engine's global pointer to its CBaldurChitin object. Optional: without it the types are
+    // still registered, only `EngineGlobals.g_pBaldurChitin` is missing.
+    void* chitin_address = nullptr;
+    std::size_t chitin_size = 0;
+    if (api->resolve_symbol(kEngineLib, kSymChitin, &chitin_address, &chitin_size) == 0 &&
+        chitin_size == sizeof(void*)) {
+        g_chitin_slot = static_cast<void**>(chitin_address);
+        g_globals[0].slot = g_chitin_slot;
+    } else {
+        __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: cannot resolve %s", kSymChitin);
+    }
 
     // If the state already exists, bootstrapLua() ran before this module and the hook below would
     // never fire: say so loudly instead of pretending the bridge is active.
