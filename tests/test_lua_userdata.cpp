@@ -315,6 +315,142 @@ void test_register_failure_is_reported() {
 
 }  // namespace
 
+// ---- EEex_NewUD / EEex_CastUD / EEex_FreeUD / EEex_LightUDToPtr (ADR-0016)
+// -----------------------
+
+/// A userdata of 8 zero bytes with the metatable of `type_expr` (a Lua expression), as the global
+/// `name`: a box that EEex "created" but that holds NULL.
+void make_null_box(lua_State* L, const char* name, const char* type_expr) {
+    CHECK(run(L, std::string("__mt = getmetatable(") + type_expr + ") return type(__mt)") ==
+          "table");
+    void* box = lua_newuserdata(L, sizeof(void*));
+    *static_cast<void**>(box) = nullptr;
+    lua_getglobal(L, "__mt");
+    lua_setmetatable(L, -2);
+    lua_setglobal(L, name);
+}
+
+void test_new_cast_free() {
+    Fixture f;
+    // NewUD: a userdata of the type, backed by sizeof bytes; UDToPtr knows its address.
+    CHECK(run(f.L, "local n = EEex_NewUD('CPtrList::CNode') return type(n)") == "userdata");
+    CHECK(run(f.L, "local n = EEex_NewUD('CPtrList::CNode') return type(EEex_UDToPtr(n))") ==
+          "number");
+    CHECK(run(f.L, "return select('#', EEex_NewUD('Primitive<int>'))") == "1");
+    // The block is usable: write through the memory natives, read through another type (CastUD).
+    CHECK(run(f.L,
+              "local n = EEex_NewUD('Primitive<int>') EEex_Write32(EEex_UDToPtr(n), 77) "
+              "local c = EEex_CastUD(n, 'Primitive<int>') local v = c.value EEex_FreeUD(n) return "
+              "v") == "77");
+    CHECK(run(f.L,
+              "local n = EEex_NewUD('CPtrList::CNode') EEex_Write32(EEex_UDToPtr(n) + 0x10, 5) "
+              "local c = EEex_CastUD(n, 'Primitive<int>') local same = EEex_UDToPtr(c) == "
+              "EEex_UDToPtr(n) EEex_FreeUD(n) return tostring(same)") == "true");
+    // A cast box is a new userdata (upstream pushes a new box every time) of the new type.
+    CHECK(run(f.L,
+              "local n = EEex_NewUD('Primitive<int>') local c = EEex_CastUD(n, 'Primitive<int>') "
+              "local r = tostring(rawequal(n, c)) EEex_FreeUD(n) return r") == "false");
+    // FreeUD returns nothing, and tolerates everything that is not a userdata (free(NULL)).
+    CHECK(run(f.L, "return select('#', EEex_FreeUD(EEex_NewUD('Primitive<int>')))") == "0");
+    CHECK(run(f.L, "return select('#', EEex_FreeUD())") == "0");
+    CHECK(
+        run(f.L, "EEex_FreeUD(nil) EEex_FreeUD(5) EEex_FreeUD('x') EEex_FreeUD({}) return 'ok'") ==
+        "ok");
+    // CastUD of a non-userdata (or no argument) is nil and never looks at the type name.
+    CHECK(run(f.L, "return tostring(EEex_CastUD(nil, 'NoSuchType'))") == "nil");
+    CHECK(run(f.L, "return tostring(EEex_CastUD(5))") == "nil");
+    CHECK(run(f.L, "return select('#', EEex_CastUD())") == "1");
+    // A null box casts to nil; a bad or unregistered type name is an error.
+    make_null_box(f.L, "NULLBOX", "EEex_NewUD('Primitive<int>')");
+    CHECK(run(f.L, "return tostring(EEex_CastUD(NULLBOX, 'Primitive<int>'))") == "nil");
+    // ... whatever the second argument is (upstream pushes a null pointer as nil before it reads
+    // the type name).
+    CHECK(run(f.L, "return tostring(EEex_CastUD(NULLBOX, 7))") == "nil");
+    CHECK(run(f.L, "return tostring(EEex_CastUD(NULLBOX))") == "nil");
+    CHECK(run(f.L, "EEex_FreeUD(NULLBOX) return 'ok'") == "ok");  // free(NULL)
+    CHECK(run(f.L, "return EEex_CastUD(EEex_NewUD('Primitive<int>'), 'NoSuchType')")
+              .find("userdata type 'NoSuchType' is not available") != std::string::npos);
+    CHECK(run(f.L, "return EEex_CastUD(EEex_NewUD('Primitive<int>'), 7)")
+              .find("arg #2 (type name) must be a string") != std::string::npos);
+}
+
+void test_new_ud_errors() {
+    Fixture f;
+    CHECK(run(f.L, "return EEex_NewUD('NoSuchType')")
+              .find("userdata type 'NoSuchType' is not available") != std::string::npos);
+    // CPtrList has no established size: refuse, never malloc(0) (ADR-0016 decision 1).
+    CHECK(run(f.L, "return EEex_NewUD('CPtrList')")
+              .find("size of userdata type 'CPtrList' is not established") != std::string::npos);
+    CHECK(run(f.L, "return EEex_NewUD()").find("arg #1 (type name) must be a string") !=
+          std::string::npos);
+    CHECK(run(f.L, "return EEex_NewUD(5)").find("arg #1 (type name) must be a string") !=
+          std::string::npos);
+}
+
+void test_foreign_and_light_userdata() {
+    Fixture f;
+    static int target = 0;
+    lua_pushlightuserdata(f.L, &target);
+    lua_setglobal(f.L, "LIGHT");
+    lua_pushlightuserdata(f.L, nullptr);
+    lua_setglobal(f.L, "LIGHTNULL");
+    lua_newuserdata(f.L, sizeof(void*));  // a full userdata with no metatable at all
+    lua_setglobal(f.L, "PLAIN");
+    lua_newuserdata(f.L, sizeof(void*));  // ... and one with a metatable that is not ours
+    lua_newtable(f.L);
+    lua_setmetatable(f.L, -2);
+    lua_setglobal(f.L, "OTHER");
+    // A userdata made the way the ENGINE's tolua makes its objects (ADR-0016 fact 7, seen on a
+    // device: the global `e`): an 8-byte box holding the object pointer, whose metatable is
+    // recorded in the registry as registry[metatable] = "<class name>". Such a box is accepted.
+    static int engine_object = 0;
+    {
+        void* box = lua_newuserdata(f.L, sizeof(void*));
+        *static_cast<void**>(box) = &engine_object;
+        lua_newtable(f.L);
+        lua_pushvalue(f.L, -1);
+        lua_pushstring(f.L, "CBaldurChitin");
+        lua_rawset(f.L, LUA_REGISTRYINDEX);  // registry[metatable] = "CBaldurChitin"
+        lua_setmetatable(f.L, -2);
+        lua_setglobal(f.L, "TOLUA");
+    }
+    CHECK(run(f.L, "return tostring(EEex_UDToPtr(TOLUA) == " + number_of(&engine_object) + ")") ==
+          "true");
+    CHECK(run(f.L,
+              "local c = EEex_CastUD(TOLUA, 'Primitive<int>') return tostring(EEex_UDToPtr(c) == " +
+                  number_of(&engine_object) + ")") == "true");
+    const char* refused = "was not created by EEex";
+    for (const char* who : {"LIGHT", "PLAIN", "OTHER"}) {
+        for (const char* call : {"EEex_CastUD(%s, 'Primitive<int>')", "EEex_FreeUD(%s)"}) {
+            char source[128];
+            std::snprintf(source, sizeof source, call, who);
+            CHECK(run(f.L, std::string("return ") + source).find(refused) != std::string::npos);
+        }
+    }
+    // LightUDToPtr: a light userdata gives its address; NULL and non-userdata give nil.
+    // Compared inside Lua: tostring() prints only 14 significant digits, which would hide the
+    // low digits of a high (ASLR) address and make this check depend on where the process landed.
+    CHECK(run(f.L, "return tostring(EEex_LightUDToPtr(LIGHT) == " + number_of(&target) + ")") ==
+          "true");
+    CHECK(run(f.L,
+              "return tostring(EEex_LightUDToPtr(LIGHT) == EEex_UDToPtr(EEex_PtrToUD("
+              "EEex_LightUDToPtr(LIGHT), 'Primitive<int>')))") == "true");
+    CHECK(run(f.L, "return tostring(EEex_LightUDToPtr(LIGHTNULL))") == "nil");
+    CHECK(run(f.L, "return tostring(EEex_LightUDToPtr(nil))") == "nil");
+    CHECK(run(f.L, "return tostring(EEex_LightUDToPtr(12))") == "nil");
+    CHECK(run(f.L, "return select('#', EEex_LightUDToPtr())") == "1");
+    // A full userdata is refused (upstream would return the address of Lua's own block).
+    CHECK(run(f.L, "return EEex_LightUDToPtr(PLAIN)").find("must be a light userdata") !=
+          std::string::npos);
+    CHECK(run(f.L, "return EEex_LightUDToPtr(EEex_NewUD('Primitive<int>'))")
+              .find("must be a light userdata") != std::string::npos);
+    // An address whose tag was never learned is an error, not a corrupt number (ADR-0012).
+    lua_pushlightuserdata(f.L,
+                          reinterpret_cast<void*>(std::uintptr_t{0x5aULL << 56} | 0x7000'0000));
+    lua_setglobal(f.L, "TAGGED");
+    CHECK(run(f.L, "return EEex_LightUDToPtr(TAGGED)").find("unknown tag") != std::string::npos);
+}
+
 int main() {
     test_registration_and_constants();
     test_reads_and_walk();
@@ -322,5 +458,8 @@ int main() {
     test_errors_and_unknown_names();
     test_types_unavailable();
     test_register_failure_is_reported();
+    test_new_cast_free();
+    test_new_ud_errors();
+    test_foreign_and_light_userdata();
     return TEST_MAIN_RETURN();
 }

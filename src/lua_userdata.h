@@ -120,4 +120,25 @@ int ptr_to_ud(lua_State* L);
 /// when the argument is not a userdata. Raises a Lua error for a userdata of another origin.
 int ud_to_ptr(lua_State* L);
 
+/// EEex_NewUD(typeName): allocates `sizeof` bytes of the registered type with `malloc` (not
+/// cleared, as upstream) and returns a userdata of that type; nil when `malloc` fails. Raises a
+/// Lua error for an unregistered type or a type whose size is not established (ADR-0016
+/// decision 1). The new address's tag is learned: it is a real allocation.
+int new_ud(lua_State* L);
+
+/// EEex_CastUD(userdata, typeName): the same address as a userdata of another type. nil for a
+/// non-userdata (the type name is not looked at) and for a null address; a light userdata or one
+/// EEex did not create raises a Lua error (ADR-0016 decision 2).
+int cast_ud(lua_State* L);
+
+/// EEex_FreeUD(userdata): `free()`s the address a userdata created by EEex holds (null: no-op).
+/// A non-userdata is a no-op; a light userdata or one EEex did not create raises a Lua error
+/// (ADR-0016 decision 3). The box keeps the dangling address, as upstream.
+int free_ud(lua_State* L);
+
+/// EEex_LightUDToPtr(lightUserdata): the address of a light userdata as an EEex pointer number;
+/// nil for a NULL light userdata or a non-userdata. A full userdata raises a Lua error, and so
+/// does an address whose tag was never learned (ADR-0016 decision 4).
+int light_ud_to_ptr(lua_State* L);
+
 }  // namespace eeex::userdata

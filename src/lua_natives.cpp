@@ -565,6 +565,10 @@ constexpr Native kNatives[] = {
     // separately (lua_userdata.h) and only where their layout is established.
     {"EEex_PtrToUD", &userdata::ptr_to_ud},
     {"EEex_UDToPtr", &userdata::ud_to_ptr},
+    {"EEex_NewUD", &userdata::new_ud},
+    {"EEex_CastUD", &userdata::cast_ud},
+    {"EEex_FreeUD", &userdata::free_ud},
+    {"EEex_LightUDToPtr", &userdata::light_ud_to_ptr},
 };
 constexpr std::size_t kNativeCount = sizeof kNatives / sizeof kNatives[0];
 

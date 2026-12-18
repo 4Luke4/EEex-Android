@@ -19,6 +19,7 @@
 
 #include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "lua_arith.h"
@@ -77,15 +78,31 @@ void push_object_named(lua_State* L, const char* name, void* address) {
 }
 
 /// The box of the userdata at `index` when it is one of OURS (its metatable carries the `.type`
-/// marker), else nullptr. `index` must be absolute (positive).
+/// marker) or one of the ENGINE's own tolua objects, else nullptr. `index` must be absolute
+/// (positive).
+///
+/// WHY THE ENGINE'S OBJECTS TOO (ADR-0016 fact 7, device-verified): the game's own Lua binding
+/// (stock tolua) hands scripts userdata such as the global `e` (a `CBaldurChitin`) and the result
+/// of `e:GetActiveEngine()`, and upstream's scripts pass exactly these to `EEex_CastUD`. Stock
+/// tolua stores the object pointer in an 8-byte box, like ours, and records every class metatable
+/// in the registry as `registry[metatable] = "<class name>"`. A full userdata whose metatable has
+/// such a string entry is therefore a tolua object; any other userdata (no metatable, or a
+/// metatable nobody registered, e.g. one a script made with `debug.setmetatable`) is still refused.
 void** to_box(lua_State* L, int index) {
     if (g_api->type(L, index) != kTypeUserdata) return nullptr;
+    const int top = g_api->gettop(L);
     if (g_api->getmetatable(L, index) == 0) return nullptr;  // nothing pushed
     g_api->pushstring(L, kTypeKey);
     g_api->rawget(L, -2);
-    const bool ours = g_api->type(L, -1) == kTypeLightUserdata;
-    g_api->settop(L, -3);  // pop the marker and the metatable
-    return ours ? static_cast<void**>(g_api->touserdata(L, index)) : nullptr;
+    bool usable = g_api->type(L, -1) == kTypeLightUserdata;  // ours
+    g_api->settop(L, -2);                                    // pop the marker
+    if (!usable) {
+        g_api->pushvalue(L, -1);  // the metatable again, as the key
+        g_api->rawget(L, kRegistry);
+        usable = g_api->type(L, -1) == kTypeString;  // engine (tolua) class name
+    }
+    g_api->settop(L, top);
+    return usable ? static_cast<void**>(g_api->touserdata(L, index)) : nullptr;
 }
 
 /// The address a field is read from or written to: `base` (the object) plus the field's offset.
@@ -278,7 +295,7 @@ bool store_pointer(lua_State* L, int index, const char* key, unsigned char* at) 
     if (g_api->type(L, index) == kTypeUserdata) {
         void** box = to_box(L, index);
         if (box == nullptr) {
-            g_api->error(L, "bad value for '%s' (userdata not created by EEex)", key);
+            g_api->error(L, "bad value for '%s' (userdata not created by EEex or the engine)", key);
             return false;
         }
         target = *box;
@@ -619,11 +636,108 @@ int ud_to_ptr(lua_State* L) {
     }
     void** box = to_box(L, 1);
     if (box == nullptr) {
-        g_api->error(L, "arg #1 is a userdata that was not created by EEex");
+        g_api->error(L, "arg #1 is a userdata that was not created by EEex or the engine");
         return 0;
     }
     double number = 0;
     if (!ptr::encode_known(*g_tags, reinterpret_cast<std::uintptr_t>(*box), number)) {
+        g_api->error(L, "this pointer cannot be represented as a Lua number (unknown tag)");
+        return 0;
+    }
+    g_api->pushnumber(L, number);
+    return 1;
+}
+
+// ---- EEex_NewUD / EEex_CastUD / EEex_FreeUD / EEex_LightUDToPtr (ADR-0016)
+// -----------------------
+//
+// Upstream reads the first 8 bytes of ANY userdata block (light or full) in the first three. This
+// port follows ADR-0014 decision 7 instead: only boxes EEex created are read, so a script cannot
+// make us dereference an arbitrary Lua block. No real caller passes anything else (ADR-0016 fact
+// 7).
+
+/// The box of argument `index` for CastUD/FreeUD: a userdata created by EEex. Raises (and returns
+/// nullptr) for a light userdata or a full userdata of another origin; the caller has already
+/// established that the argument is a userdata of some kind.
+void** require_own_box(lua_State* L, int index) {
+    void** box = to_box(L, index);
+    if (box == nullptr) {
+        g_api->error(L, "arg #%d is a userdata that was not created by EEex or the engine", index);
+    }
+    return box;
+}
+
+/// True when argument `index` is a light or a full userdata.
+bool is_any_userdata(lua_State* L, int index) {
+    const int tag = g_api->type(L, index);
+    return tag == kTypeUserdata || tag == kTypeLightUserdata;
+}
+
+int new_ud(lua_State* L) {
+    const char* name = g_api->type(L, 1) == kTypeString ? g_api->tolstring(L, 1, nullptr) : nullptr;
+    if (name == nullptr) {
+        g_api->error(L, "arg #1 (type name) must be a string");
+        return 0;
+    }
+    const Type* type = find_type(name);
+    if (type == nullptr) {
+        g_api->error(L, "userdata type '%s' is not available on this build", name);
+        return 0;
+    }
+    if (type->size == 0) {
+        g_api->error(L, "the size of userdata type '%s' is not established on this build", name);
+        return 0;
+    }
+    void* memory = std::malloc(type->size);  // not cleared: upstream's p_malloc does not either
+    if (memory == nullptr) {
+        g_api->pushnil(L);  // upstream pushes the null pointer, which Lua sees as nil
+        return 1;
+    }
+    unsigned index = 0;
+    (void)g_tags->intern(ptr::tag_of(reinterpret_cast<std::uintptr_t>(memory)), index);
+    push_object(L, *type, memory);
+    return 1;
+}
+
+int cast_ud(lua_State* L) {
+    if (!is_any_userdata(L, 1)) {
+        g_api->pushnil(L);  // upstream: nil, and the type name is not even looked at
+        return 1;
+    }
+    void** box = require_own_box(L, 1);
+    if (*box == nullptr) {
+        g_api->pushnil(L);  // upstream: a null pointer is nil whatever the type name is
+        return 1;
+    }
+    const char* name = g_api->type(L, 2) == kTypeString ? g_api->tolstring(L, 2, nullptr) : nullptr;
+    if (name == nullptr) {
+        g_api->error(L, "arg #2 (type name) must be a string");
+        return 0;
+    }
+    push_object_named(L, name, *box);
+    return 1;
+}
+
+int free_ud(lua_State* L) {
+    if (!is_any_userdata(L, 1)) return 0;  // upstream: free(NULL)
+    void** box = require_own_box(L, 1);
+    std::free(*box);  // free(NULL) is legal; the box deliberately keeps the old address
+    return 0;
+}
+
+int light_ud_to_ptr(lua_State* L) {
+    const int tag = g_api->type(L, 1);
+    if (tag == kTypeUserdata) {
+        g_api->error(L, "arg #1 must be a light userdata, not a full userdata");
+        return 0;
+    }
+    void* address = tag == kTypeLightUserdata ? g_api->touserdata(L, 1) : nullptr;
+    if (address == nullptr) {
+        g_api->pushnil(L);
+        return 1;
+    }
+    double number = 0;
+    if (!ptr::encode_known(*g_tags, reinterpret_cast<std::uintptr_t>(address), number)) {
         g_api->error(L, "this pointer cannot be represented as a Lua number (unknown tag)");
         return 0;
     }
