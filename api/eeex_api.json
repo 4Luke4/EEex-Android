@@ -2211,7 +2211,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_GameObject_CastUserType",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GameObject_CastUserType",
@@ -2223,7 +2223,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GameObject_Get",
@@ -2235,7 +2235,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GameObject_GetAllSelectedIDs",
@@ -9755,7 +9755,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_RunWithStackManager",

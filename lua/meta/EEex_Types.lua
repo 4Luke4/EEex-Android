@@ -7,6 +7,7 @@
 -- Only the fields established by evidence are declared; every other upstream field reads nil.
 
 ---@class CGameArea
+---@field m_iPicked integer Id of the object under the pointer (32-bit).
 -- An area of the loaded game. Opaque for now: no field is exposed yet.
 
 -- Upstream (and `usertype_m_gameAreas`) names this type `Array<CGameArea*,12>`; that is not a legal
@@ -41,3 +42,56 @@ function GameAreaArray:set(index, area) end
 ---@class EngineGlobals
 ---@field g_pBaldurChitin EEex_CBaldurChitin|nil The engine's global chitin object; nil until created.
 EngineGlobals = {}
+
+---@class CGameObject
+---@field m_objectType integer The object's `CGameObjectType` (one byte). Inherited by every class below.
+-- Classes `EEex_GameObject_CastUserType` can return (ADR-0017): opaque apart from `m_objectType`.
+---@class PointerCGameObject : userdata
+---@field reference CGameObject|nil The object the pointer holds (`Pointer<CGameObject>`).
+---@class CGameAIArea : CGameObject
+---@class CGameAIBase : CGameObject
+---@class CGameAIGame : CGameObject
+---@class CGameContainer : CGameObject
+---@class CGameDoor : CGameObject
+---@class CGameFireball3d : CGameObject
+---@class CGameSound : CGameObject
+---@class CGameSpawning : CGameObject
+---@class CGameSprite : CGameObject
+---@class CGameStatic : CGameObject
+---@class CGameTemporal : CGameObject
+---@class CGameTiledObject : CGameObject
+---@class CGameTrigger : CGameObject
+---@class CObjectMarker : CGameObject
+
+---@class CGameObjectTypeEnum
+---@field NONE integer
+---@field AIBASE integer
+---@field SOUND integer
+---@field CONTAINER integer
+---@field SPAWNING integer
+---@field DOOR integer
+---@field STATIC integer
+---@field SPRITE integer
+---@field OBJECT_MARKER integer
+---@field TRIGGER integer
+---@field TILED_OBJECT integer
+---@field TEMPORAL integer
+---@field AREA_AI integer
+---@field FIREBALL integer
+---@field GAME_AI integer
+---@type CGameObjectTypeEnum
+CGameObjectType = nil
+
+---@class CGameObjectArrayStatics
+local CGameObjectArrayStatics = {}
+--- Fetches the object with `id` into the pointer `out` (a `Pointer<CGameObject>`); returns the engine's status code (0 = found).
+---@param id integer
+---@param out PointerCGameObject
+---@return integer status
+function CGameObjectArrayStatics.GetShare(id, out) end
+---@type CGameObjectArrayStatics
+CGameObjectArray = nil
+
+--- Size of a pointer in bytes.
+---@type integer
+EEex_PointerSize = nil

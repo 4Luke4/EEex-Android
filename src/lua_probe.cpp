@@ -379,11 +379,54 @@ out[#out + 1] = 'GetVisible=' .. (okArea and address(area) or ('error: ' .. tost
 return table.concat(out, ' ')
 )LUA";
 
+// Observation of the game-object functions (ADR-0017): EEex_PointerSize, the CGameObjectType table,
+// invalid ids (-1 and a huge one must give nil), then a SCAN of small ids 0..4095 reporting the
+// first objects the engine hands out with their class, and CGameArea::m_iPicked of the visible
+// area. It only READS; every call is protected. A scan hit is the only way, without an evidenced
+// party field, to see a real object: if none is found the positive path stays unverified.
+constexpr const char kObjectChunk[] = R"LUA(
+local out = {}
+out[#out + 1] = 'ptrSize=' .. tostring(EEex_PointerSize)
+out[#out + 1] = 'types=' .. tostring(CGameObjectType and CGameObjectType.SPRITE) .. '/' ..
+  tostring(CGameObjectType and CGameObjectType.GAME_AI)
+local function try(f, ...) local ok, v = pcall(f, ...) return ok, v end
+local okA, a = try(EEex_GameObject_Get, -1)
+local okB, b = try(EEex_GameObject_Get, 2147483647)
+out[#out + 1] = 'invalid=' .. tostring(okA) .. ':' .. tostring(a) .. ' ' .. tostring(okB) .. ':' .. tostring(b)
+local function classOf(o)
+  for _, name in ipairs({'CGameAIArea','CGameAIBase','CGameAIGame','CGameContainer','CGameDoor',
+    'CGameFireball3d','CGameSound','CGameSpawning','CGameSprite','CGameStatic','CGameTemporal',
+    'CGameTiledObject','CGameTrigger','CObjectMarker','CGameObject'}) do
+    if getmetatable(o) == _G[name] then return name end
+  end
+  return 'other'
+end
+local hits, found = {}, 0
+for id = 0, 4095 do
+  local ok, o = pcall(EEex_GameObject_Get, id)
+  if ok and o ~= nil then
+    found = found + 1
+    if #hits < 8 then hits[#hits + 1] = id .. ':' .. classOf(o) .. ':' .. tostring(o.m_objectType) end
+  end
+end
+out[#out + 1] = 'scanFound=' .. found .. ' [' .. table.concat(hits, ' ') .. ']'
+local okV, area = pcall(EEex_Area_GetVisible)
+if okV and area ~= nil then
+  out[#out + 1] = 'picked=' .. tostring(area.m_iPicked)
+  local okP, picked = pcall(EEex_GameObject_Get, area.m_iPicked)
+  out[#out + 1] = 'pickedObject=' .. tostring(okP) .. ':' .. (picked and classOf(picked) or 'nil')
+else
+  out[#out + 1] = 'picked=no visible area'
+end
+return 'game objects: ' .. table.concat(out, ' ')
+)LUA";
+
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
 void run_chunk(const char* when, void* L) {
     run_text(when, L, kChunk);
     run_text(when, L, kAreaChunk);
     run_text(when, L, kUdChunk);
+    run_text(when, L, kObjectChunk);
     run_list_probe(when, L);
 }
 
@@ -468,6 +511,8 @@ void lua_init_replacement() {
     }
 }
 
+std::atomic<int> g_watch_ticks{0};  // area-watch ticks seen, to thin out the object scan
+
 /// Replacement for CChitin::Update(): delegate, count the frame, observe at frame 150 and then
 /// watch the area chain every kAreaWatchEveryUpdates frames.
 std::uintptr_t update_replacement(void* self) {
@@ -478,6 +523,8 @@ std::uintptr_t update_replacement(void* self) {
     } else if (frame > kObserveAfterUpdates && frame % kAreaWatchEveryUpdates == 0 &&
                *g_state_slot != nullptr) {
         run_text("area watch", *g_state_slot, kAreaChunk);
+        // The id scan is heavier and its line longer: only every 3rd watch tick (ADR-0017).
+        if (++g_watch_ticks % 3 == 1) run_text("object watch", *g_state_slot, kObjectChunk);
     }
     return result;
 }

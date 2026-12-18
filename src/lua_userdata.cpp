@@ -18,6 +18,7 @@
 #include "lua_userdata.h"
 
 #include <climits>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -576,7 +577,99 @@ int register_all_types(lua_State* L) {
     return 0;
 }
 
+// ---- CGameObjectArray.GetShare and CGameObjectType (ADR-0017) --------------------------------
+
+GetShareFn g_get_share = nullptr;
+
+/// `CGameObjectArray.GetShare(objectID, pointer)`: the engine function, called with an integer id
+/// and the address a `Pointer<CGameObject>` userdata holds; returns its status code as a number.
+///
+/// WHAT UPSTREAM'S BINDING DOES (read from its code, ADR-0017 fact 1): argument 1 must be a
+/// number or a boolean (anything else, or a missing argument, is a Lua error) and a number must
+/// fit a 32-bit int; argument 2 is read as "whatever pointer the userdata holds", and a
+/// non-userdata silently becomes NULL, which the engine then writes through (a crash). We keep the
+/// first rule and replace the second by an error, so a script mistake cannot take the game down
+/// (named difference): argument 2 must be a box EEex or the engine made, holding a non-null
+/// address.
+int game_object_array_get_share(lua_State* L) {
+    if (g_api->gettop(L) < 1) {
+        return g_api->error(L,
+                            "integer argument #1 missing in function 'GetShare'; 'number' or "
+                            "'boolean' expected.");
+    }
+    std::int32_t id = 0;
+    const int type = g_api->type(L, 1);
+    if (type == kTypeBoolean) {
+        id = g_api->toboolean(L, 1) != 0 ? 1 : 0;
+    } else if (type == kTypeNumber) {
+        const double number = g_api->tonumberx(L, 1, nullptr);
+        // lua_tointeger truncates toward zero; the range test is on the truncated value.
+        if (!(number > -2147483649.0 && number < 2147483648.0)) {
+            // Upstream names the value (truncated to an integer); `%f` is Lua's number format.
+            return g_api->error(L,
+                                "invalid integer '%f' for integer argument #1 in function "
+                                "'GetShare'; '[-2147483648-2147483647]' expected.",
+                                std::trunc(number));
+        }
+        id = static_cast<std::int32_t>(number);
+    } else {
+        return g_api->error(L,
+                            "invalid type '%s' for integer argument #1 in function 'GetShare'; "
+                            "'number' or 'boolean' expected.",
+                            g_api->typename_of(L, type));
+    }
+    void** box = g_api->gettop(L) >= 2 ? to_box(L, 2) : nullptr;
+    if (box == nullptr || *box == nullptr) {
+        return g_api->error(L,
+                            "bad argument #2 to 'GetShare' (a non-null pointer userdata "
+                            "expected)");
+    }
+    g_api->pushnumber(L, static_cast<double>(g_get_share(id, static_cast<void**>(*box))));
+    return 1;
+}
+
+/// Runs INSIDE lua_pcallk (see register_game_objects).
+int register_game_objects_body(lua_State* L) {
+    g_api->createtable(L, 0, 1);
+    g_api->pushcclosure(L, &game_object_array_get_share, 0);
+    g_api->setfield(L, -2, "GetShare");
+    g_api->setglobal(L, "CGameObjectArray");
+    g_api->createtable(L, 0,
+                       static_cast<int>(sizeof kGameObjectTypes / sizeof kGameObjectTypes[0]));
+    for (const GameObjectTypeConstant& constant : kGameObjectTypes) {
+        g_api->pushnumber(L, static_cast<double>(constant.value));
+        g_api->setfield(L, -2, constant.name);
+    }
+    g_api->setglobal(L, "CGameObjectType");
+    return 0;
+}
+
 }  // namespace
+
+lua::RegisterResult register_game_objects(const lua::Api& api, lua_State* L,
+                                          GetShareFn get_share) noexcept {
+    lua::RegisterResult result;
+    if (!api.complete() || L == nullptr || g_tags == nullptr || get_share == nullptr) {
+        result.status = -1;
+        std::strncpy(result.message, "incomplete Lua API table, null state/function or unbound",
+                     sizeof result.message - 1);
+        return result;
+    }
+    g_api = &api;
+    g_get_share = get_share;
+    const int top_before = api.gettop(L);
+    api.pushcclosure(L, &register_game_objects_body, 0);
+    result.status = api.pcallk(L, 0, 0, 0, 0, nullptr);
+    result.ok = result.status == 0;
+    result.count = result.ok ? 2 : 0;
+    if (!result.ok) {
+        const char* text = api.tolstring(L, -1, nullptr);
+        if (text != nullptr) std::strncpy(result.message, text, sizeof result.message - 1);
+    }
+    api.settop(L, top_before);
+    result.stack_restored = api.gettop(L) == top_before;
+    return result;
+}
 
 void bind(const lua::Api& api, ptr::TagTable& tags) noexcept {
     g_api = &api;
