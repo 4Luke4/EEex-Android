@@ -493,6 +493,22 @@ void test_alias(const eeex::layout::Build& build, ChainOffsets offsets) {
         run(f.L, "EEex_EngineGlobal_CBaldurChitin.m_nosuch = 1 return 'ok'");
     const std::string direct = run(f.L, "EngineGlobals.g_pBaldurChitin.m_nosuch = 1 return 'ok'");
     CHECK(via_alias == direct);
+    // A forwarded write to a REAL field lands in the engine object: point m_pObjectGame at a second
+    // game object through the alias and read it back through both paths.
+    world.connect();
+    static unsigned char other_game[0xb000] = {};
+    double other_ptr = 0;
+    CHECK(eeex::lua::pointer_to_number(other_game, other_ptr));
+    char write[192];
+    std::snprintf(
+        write, sizeof write,
+        "EEex_EngineGlobal_CBaldurChitin.m_pObjectGame = EEex_PtrToUD(%.0f, 'EEex_CInfGame') "
+        "return tostring(EEex_UDToPtr(EngineGlobals.g_pBaldurChitin.m_pObjectGame) == %.0f)",
+        other_ptr, other_ptr);
+    CHECK(run(f.L, write) == "true");
+    void* stored = nullptr;
+    std::memcpy(&stored, world.chitin + offsets.chitin_game, sizeof stored);
+    CHECK(stored == other_game);
     CHECK(lua_gettop(f.L) == top);
 }
 

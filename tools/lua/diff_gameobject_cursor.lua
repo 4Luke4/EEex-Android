@@ -11,6 +11,9 @@
 -- Scenarios: a picked object, nothing picked (-1), a negative id, an empty visible slot, a missing
 -- game object, a missing alias, and mods that replace `EEex_GameObject_Get` or the ID function.
 --
+-- Each scenario also states its EXPECTED outcome ("ok" or "error") and both sides must match it,
+-- so equality of two silently-passing runs cannot hide a scenario that tests nothing.
+--
 -- ERROR TEXTS differ only in the NAME of a local variable ("local 'curArea'" vs "local 'area'"):
 -- for an error both sides must fail, and the trace up to the failure must be equal.
 --
@@ -31,10 +34,13 @@ dummy = setmetatable({}, { __index = function() return dummy end, __call = funct
 
 --- Builds the stub engine of one scenario; every read is appended to `log`.
 local function engine(scenario, log)
-	local area = scenario.slot == "empty" and nil or setmetatable({}, { __index = function(_, k)
-		log[#log + 1] = "area." .. k
-		if k == "m_iPicked" then return scenario.picked end
-	end })
+	local area = nil  -- `x and nil or y` would always give y: use an explicit branch
+	if scenario.slot ~= "empty" then
+		area = setmetatable({}, { __index = function(_, k)
+			log[#log + 1] = "area." .. k
+			if k == "m_iPicked" then return scenario.picked end
+		end })
+	end
 	local areas = { get = function(_, i) log[#log + 1] = "areas:get(" .. tostring(i) .. ")" return area end }
 	local game = setmetatable({}, { __index = function(_, k)
 		log[#log + 1] = "game." .. k
@@ -43,13 +49,21 @@ local function engine(scenario, log)
 	end })
 	return setmetatable({}, { __index = function(_, k)
 		log[#log + 1] = "chitin." .. k
-		if k == "m_pObjectGame" then return (scenario.noGame and nil) or game end
+		if k == "m_pObjectGame" then
+			if scenario.noGame then return nil end
+			return game
+		end
 	end })
 end
 
 local function trace(path, scenario)
 	local log = {}
-	local env = setmetatable({}, { __index = function() return dummy end })
+	-- Unknown names are permissive dummies (upstream's file touches many engine names at load
+	-- time), EXCEPT the alias: a missing alias must really be nil.
+	local env = setmetatable({}, { __index = function(_, k)
+		if k == "EEex_EngineGlobal_CBaldurChitin" then return nil end
+		return dummy
+	end })
 	for _, name in ipairs({ "xpcall", "debug", "tostring", "type", "select", "pairs", "ipairs", "error" }) do
 		rawset(env, name, _G[name])
 	end
@@ -63,7 +77,7 @@ local function trace(path, scenario)
 	end
 	local ok, result = pcall(env[scenario.fn])
 	if not ok then result = "<error>" end
-	return table.concat(log, " | ") .. " => " .. tostring(ok) .. ":" .. tostring(result)
+	return table.concat(log, " | ") .. " => " .. tostring(ok) .. ":" .. tostring(result), ok
 end
 
 local scenarios = {}
@@ -71,18 +85,20 @@ for _, fn in ipairs({ "EEex_GameObject_GetUnderCursor", "EEex_GameObject_GetUnde
 	for _, picked in ipairs({ 134940682, 0, -1, -2 }) do
 		scenarios[#scenarios + 1] = { name = fn .. " picked " .. picked, fn = fn, picked = picked }
 	end
-	scenarios[#scenarios + 1] = { name = fn .. " empty slot", fn = fn, slot = "empty" }
-	scenarios[#scenarios + 1] = { name = fn .. " no game object", fn = fn, noGame = true }
-	scenarios[#scenarios + 1] = { name = fn .. " no alias", fn = fn, noAlias = true }
+	scenarios[#scenarios + 1] = { name = fn .. " empty slot", fn = fn, slot = "empty", expect = "error" }
+	scenarios[#scenarios + 1] = { name = fn .. " no game object", fn = fn, noGame = true, expect = "error" }
+	scenarios[#scenarios + 1] = { name = fn .. " no alias", fn = fn, noAlias = true, expect = "error" }
 	-- The ID function is replaced: upstream's GetUnderCursor walks the chain itself.
 	scenarios[#scenarios + 1] = { name = fn .. " replaced ID function", fn = fn, picked = 9, replaceId = true }
 end
 
 local runs, mismatches = 0, 0
 for _, scenario in ipairs(scenarios) do
-	local theirs, ours = trace(upstreamPath, scenario), trace(oursPath, scenario)
+	local theirs, theirOk = trace(upstreamPath, scenario)
+	local ours, ourOk = trace(oursPath, scenario)
 	runs = runs + 1
-	if theirs ~= ours then
+	local expected = (scenario.expect or "ok") == "ok"
+	if theirs ~= ours or theirOk ~= expected or ourOk ~= expected then
 		mismatches = mismatches + 1
 		print("MISMATCH " .. scenario.name)
 		print("  upstream: " .. theirs)
