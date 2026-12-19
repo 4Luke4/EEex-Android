@@ -86,6 +86,16 @@ if(EEEX_BUILD_TESTS)
         EEEX_GAMEOBJECT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_GameObject.lua"
         EEEX_USERDATA_GLOBALS_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_UserDataGlobals.lua")
     add_test(NAME lua_gameobject COMMAND test_lua_gameobject)
+    add_executable(test_lua_sprite tests/test_lua_sprite.cpp)
+    target_include_directories(test_lua_sprite PRIVATE "${EEEX_LUA_INCLUDE}")
+    target_link_libraries(test_lua_sprite PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
+    target_compile_options(test_lua_sprite PRIVATE -Wall -Wextra -Werror)
+    target_compile_definitions(test_lua_sprite PRIVATE
+        EEEX_SUPPORT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Support.lua"
+        EEEX_GAMEOBJECT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_GameObject.lua"
+        EEEX_USERDATA_GLOBALS_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_UserDataGlobals.lua"
+        EEEX_SPRITE_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Sprite.lua")
+    add_test(NAME lua_sprite COMMAND test_lua_sprite)
     add_executable(test_build_id tests/test_build_id.cpp)
     target_link_libraries(test_build_id PRIVATE eeex_core)
     target_compile_options(test_build_id PRIVATE -Wall -Wextra -Werror)
