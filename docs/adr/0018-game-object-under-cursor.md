@@ -1,6 +1,6 @@
 # ADR-0018: `EEex_GameObject_GetUnderCursor`, `EEex_GameObject_GetUnderCursorID` and the `EEex_EngineGlobal_CBaldurChitin` alias
 
-- **Status:** Accepted for the design and the host-tested behaviour. **Not run on a device** (no device was available for this change): every device claim below is the evidence of an earlier ADR for the chain underneath, not for these functions.
+- **Status:** Accepted. Host-tested, and run on one device (OnePlus Pad 3, Android 16, arm64) with IWD:EE 2.7.3.2 and PST:EE 3.2.2.0: see "Verified on a device".
 - **Date:** 2026-12-18
 - **Deciders:** project maintainer (scope: cursor functions and the alias only, `IsSprite`/`IsSpriteID` deferred; alias as a lazy proxy; both 2026-12-18); the other decisions follow from the facts. The forwarding of writes (decision 3) is the implementer's choice and open to the maintainer's veto.
 - **Relates to:** [ADR-0007](0007-lua-bridge.md) (fact 4: when chunks run), [ADR-0013](0013-engine-structures.md), [ADR-0014](0014-engine-userdata-bridge.md), [ADR-0015](0015-area-get-visible.md) (fact 7), [ADR-0017](0017-game-object-get.md) (A3, D7); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
@@ -40,11 +40,21 @@ Mods ask "which object is the pointer over?" with `EEex_GameObject_GetUnderCurso
 - `tools/lua/diff_gameobject_cursor.lua`: **0 mismatches in 16 runs** against upstream's file over stubbed engine objects that log every field read in order (picked, -1, negative, replaced ID function; and empty slot, no game object, no alias, which must **fail on both sides**: each scenario states its expected outcome and both sides are checked against it, not only against each other). Mutations that the run catches: `GetUnderCursor` calling the ID global (1 mismatch), and returning -1 for an empty slot (2 mismatches).
 - Build for all four ABIs with `-fno-exceptions -fno-rtti -Werror`: no engine-facing native code changed; the opt-in probe chunk gained lines and the new Lua file is embedded into the library (build result in the PR).
 
-## Verified on a device
+## Verified on a device (2026-12-19)
 
-**Nothing yet for these functions.** The evidence under them: `m_iPicked` and `EEex_GameObject_Get` on PST:EE 3.2.2.0 and SoD 2.7.3.2 (ADR-0017 D4, D7) and the area chain (ADR-0015). The mandatory check on PST **and** a 2.7.3.2 game is **outstanding**: enable the opt-in probe (`setprop debug.eeex.lua_probe 1`, logcat tag `EEex`) and read the `game objects:` lines, which now contain `alias=`, `underCursorID=` and `underCursor=` (with the pointer over a sprite, `underCursor=true:CGameSprite`).
+One device: OnePlus Pad 3 (`OPD2415`), Android 16, arm64, adb over Wi-Fi. IWD:EE 2.7.3.2 and PST:EE 3.2.2.0, originally vanilla, were backed up (OBBs and `Android/data/<pkg>/files`, SHA-256 verified against the device), uninstalled, replaced by builds patched with a **new** throw-away test key (the earlier one no longer existed) and given their OBBs and saves back. The library was this branch's `libEEex.so` with the loader built from the pinned commit (`v0.1.0-alpha.4`). The opt-in probe (`debug.eeex.lua_probe 1`) was on and cleared afterwards. The player's own saves in `Documents/` were not touched.
+
+| # | Observed | Meaning |
+| --- | --- | --- |
+| D1 | both games: the build was recognised (IWD/BG/BG2/SoD `91ad1cbb...`, PST `d0339bb7...`); no swallowed `EEex_RunWithStack()` line and no `fatal`/`SIGSEGV` in either log | the new chunks load on the real engine |
+| D2 | both games, right after `bootstrapLua()`: `EEex_EngineGlobal_CBaldurChitin.m_pObjectGame` fails with the proxy's `attempt to index field 'g_pBaldurChitin' (a nil value)` (the application object does not exist yet); from `LuaInit` on it reads an object | the alias exists from load time and is live, as designed (fact A3); a fixed userdata could not have been built there |
+| D3 | both games, no game loaded: `GetUnderCursorID`/`GetUnderCursor` raise `attempt to index local 'area'` | no null checks, as upstream |
+| D4 | **IWD 2.7.3.2**, area loaded: `picked=134088701`, `GetUnderCursorID()` = `134088701`, `GetUnderCursor()` = a `CGameTrigger` (equal to the probe's own `EEex_GameObject_Get(m_iPicked)`) | the functions work on the 2.7.3.2 library |
+| D5 | **PST 3.2.2.0**, a saved game loaded, one watch tick: `picked=2555943`, `GetUnderCursorID()` = `2555943`, `GetUnderCursor()` = a `CGameTrigger`; the same tick's scan found `0:CGameAIGame:113` | the functions work on the PST library; first non-negative `m_iPicked` seen on PST (ADR-0017 D4 only saw -1) |
+
+**Not shown:** a sprite or door under the cursor (both positive observations were triggers), BG, BG2, SoD, other devices, 32-bit ABIs. The probe sampled at intervals; the pointer was not held over a chosen object. The probe printed `alias=false:object` for a failing alias read (it printed the error text as if it were an object); fixed in the same PR. Original APKs were not restored: the tablet keeps the patched builds.
 
 ## Pending
 
 - `EEex_GameObject_IsSprite`/`IsSpriteID` (decision 1) and `CGameObject.isSprite`.
-- Device run of this change; other fields of `CBaldurChitin` behind the alias.
+- Other fields of `CBaldurChitin` behind the alias; a device check with a sprite and a door under the cursor.
