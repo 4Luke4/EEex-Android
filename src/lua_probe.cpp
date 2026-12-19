@@ -420,11 +420,13 @@ else
 end
 -- ADR-0018: the cursor functions and the alias. Read-only; a failure is reported, never raised.
 local okAlias, game = pcall(function() return EEex_EngineGlobal_CBaldurChitin.m_pObjectGame end)
-out[#out + 1] = 'alias=' .. tostring(okAlias) .. ':' .. (game ~= nil and 'object' or tostring(game))
+out[#out + 1] = 'alias=' .. tostring(okAlias) .. ':' ..
+  (okAlias and (game ~= nil and 'object' or 'nil') or tostring(game))
 local okId, cursorId = pcall(EEex_GameObject_GetUnderCursorID)
 out[#out + 1] = 'underCursorID=' .. tostring(okId) .. ':' .. tostring(cursorId)
 local okObj, cursorObj = pcall(EEex_GameObject_GetUnderCursor)
-out[#out + 1] = 'underCursor=' .. tostring(okObj) .. ':' .. (cursorObj and classOf(cursorObj) or tostring(cursorObj))
+out[#out + 1] = 'underCursor=' .. tostring(okObj) .. ':' ..
+  (okObj and (cursorObj and classOf(cursorObj) or 'nil') or tostring(cursorObj))
 return 'game objects: ' .. table.concat(out, ' ')
 )LUA";
 
