@@ -149,7 +149,8 @@ class LuaSourceRegistryTests(unittest.TestCase):
 
     LUA_DIR = Path(__file__).resolve().parent.parent.parent / "lua"
     FUNCTION = re.compile(r"^function ([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)\)", re.M)
-    ALIAS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z_][A-Za-z0-9_]*)\s*$", re.M)
+    # `NAME = true|false|nil` assigns a literal, it is not an alias of another function.
+    ALIAS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*) = (?!(?:true|false|nil)\s*$)([A-Za-z_][A-Za-z0-9_]*)\s*$", re.M)
 
     def setUp(self):
         registry_data = json.loads(check_api.REGISTRY.read_text(encoding="utf-8"))
@@ -219,6 +220,22 @@ class LuaCatsStyleTests(unittest.TestCase):
         "EEex_Utility_Switch",
         "EEex_Sprite_IterateSelectedIDs",
         "EEex_Sprite_IterateSelected",
+        "EEex_GameState_SetGlobalInt",
+        "EEex_GameState_SetGlobalString",
+        "EEex_GameState_SetInputMode",
+        "EEex_GameState_TogglePause",
+        "EEex_GameState_AddBeforeIncludesListener",
+        "EEex_GameState_AddAfterIncludesListener",
+        "EEex_GameState_AddInitializedListener",
+        "EEex_GameState_AddDestroyedListener",
+        "EEex_GameState_AddShutdownListener",
+        "EEex_GameState_Hook_OnBeforeIncludes",
+        "EEex_GameState_Hook_OnAfterIncludes",
+        "EEex_GameState_LuaHook_OnInitialized",
+        "EEex_GameState_Hook_OnDestroyed",
+        "EEex_GameState_Hook_OnBeforeShutdown",
+        "EEex_Variable_SetInt",
+        "EEex_Variable_SetString",
     }
 
     def comment_block_above(self, lines, index):
@@ -251,7 +268,7 @@ class LuaCatsStyleTests(unittest.TestCase):
         self.assertGreater(checked, 10, "no public functions found: the Lua style changed")
 
     def test_aliases_have_a_description(self):
-        alias = re.compile(r"^[A-Za-z_][A-Za-z0-9_]* = [A-Za-z_][A-Za-z0-9_]*\s*$")
+        alias = re.compile(r"^[A-Za-z_][A-Za-z0-9_]* = (?!(?:true|false|nil)\s*$)[A-Za-z_][A-Za-z0-9_]*\s*$")
         for path in sorted((self.ROOT / "lua").glob("*.lua")):
             lines = path.read_text(encoding="utf-8").split("\n")
             for index, line in enumerate(lines):

@@ -120,6 +120,12 @@ struct Api {
     const char* (*typename_of)(lua_State* L, int tag) = nullptr;
     /// int lua_toboolean(L, index): 0 for nil and false, 1 for every other value.
     int (*toboolean)(lua_State* L, int index) = nullptr;
+    /// void lua_pushboolean(L, int b): pushes the boolean `b != 0` (ADR-0020: a function that
+    /// returns a truth value must push a REAL boolean, since `0` is true in Lua).
+    void (*pushboolean)(lua_State* L, int b) = nullptr;
+    /// void lua_getglobal(L, const char* name): pushes `_G[name]` (ADR-0020: the natives that add
+    /// methods to an already registered type table).
+    void (*getglobal)(lua_State* L, const char* name) = nullptr;
 
     /// True when every pointer is set.
     [[nodiscard]] bool complete() const noexcept {
@@ -131,7 +137,8 @@ struct Api {
                touserdata != nullptr && pushnil != nullptr && pushlightuserdata != nullptr &&
                pushvalue != nullptr && createtable != nullptr && setfield != nullptr &&
                rawget != nullptr && rawset != nullptr && rawgetp != nullptr && rawsetp != nullptr &&
-               getmetatable != nullptr && setmetatable != nullptr;
+               getmetatable != nullptr && setmetatable != nullptr && pushboolean != nullptr &&
+               getglobal != nullptr;
     }
 };
 

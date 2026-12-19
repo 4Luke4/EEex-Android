@@ -41,7 +41,7 @@ include(cmake/embed_lua.cmake)
 eeex_embed_lua("${CMAKE_CURRENT_SOURCE_DIR}/lua" "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 
 add_library(eeex_core STATIC src/tlk_paths.cpp src/input_mode.cpp src/lua_natives.cpp
-            src/lua_userdata.cpp src/build_id.cpp src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
+            src/lua_userdata.cpp src/lua_gamestate.cpp src/build_id.cpp src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 target_include_directories(eeex_core PUBLIC src)
 target_compile_options(eeex_core PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
 
@@ -96,6 +96,16 @@ if(EEEX_BUILD_TESTS)
         EEEX_USERDATA_GLOBALS_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_UserDataGlobals.lua"
         EEEX_SPRITE_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Sprite.lua")
     add_test(NAME lua_sprite COMMAND test_lua_sprite)
+    add_executable(test_lua_gamestate tests/test_lua_gamestate.cpp)
+    target_include_directories(test_lua_gamestate PRIVATE "${EEEX_LUA_INCLUDE}")
+    target_link_libraries(test_lua_gamestate PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
+    target_compile_options(test_lua_gamestate PRIVATE -Wall -Wextra -Werror)
+    target_compile_definitions(test_lua_gamestate PRIVATE
+        EEEX_UTILITY_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Utility.lua"
+        EEEX_SUPPORT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Support.lua"
+        EEEX_VARIABLE_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Variable.lua"
+        EEEX_GAMESTATE_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_GameState.lua")
+    add_test(NAME lua_gamestate COMMAND test_lua_gamestate)
     add_executable(test_build_id tests/test_build_id.cpp)
     target_link_libraries(test_build_id PRIVATE eeex_core)
     target_compile_options(test_build_id PRIVATE -Wall -Wextra -Werror)

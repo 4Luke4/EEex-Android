@@ -48,6 +48,8 @@ inline eeex::lua::Api real_lua_api() {
     api.setmetatable = &lua_setmetatable;
     api.typename_of = &lua_typename;
     api.toboolean = &lua_toboolean;
+    api.pushboolean = &lua_pushboolean;
+    api.getglobal = &lua_getglobal;
     return api;
 }
 

@@ -18,6 +18,11 @@
 //      `CLUAConsole::LuaInit()`, can already call them; the engine's three built-in chunks ran
 //      before this point);
 //   4. every `after` callback runs.
+//   5. later, when the engine's start-up code returns from `CLUAConsole::LuaInit()` (ADR-0020
+//      decision 4), the bridge calls the Lua function `EEex_GameState_LuaHook_OnInitialized` (the
+//      moment upstream's "initialized" listeners run) and then every `after_lua_init` callback.
+//      This second hook is best effort: when it cannot be installed the game goes on and the
+//      initialized listeners simply never run (logged).
 #pragma once
 
 #include <cstdint>
@@ -40,9 +45,12 @@ using BeforeFn = void (*)();
 /// state.
 using AfterFn = void (*)(lua_State* L);
 
-/// Registers observers. Only valid BEFORE install() (module init is single-threaded); either
+/// Called after `CLUAConsole::LuaInit()` returned and the bridge ran its own initialized hook.
+using AfterLuaInitFn = void (*)(lua_State* L);
+
+/// Registers observers. Only valid BEFORE install() (module init is single-threaded); any
 /// callback may be null. Returns false when the fixed-size table is full or install() already ran.
-bool subscribe(BeforeFn before, AfterFn after) noexcept;
+bool subscribe(BeforeFn before, AfterFn after, AfterLuaInitFn after_lua_init = nullptr) noexcept;
 
 /// Resolves everything first, then installs the hook; on any failure nothing is patched.
 InstallResult install(const il_host_info* host) noexcept;

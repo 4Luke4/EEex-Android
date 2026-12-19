@@ -25,6 +25,7 @@
 #include "build_id.h"
 #include "engine_layout.h"
 #include "lua_chunks.h"
+#include "lua_gamestate.h"
 #include "lua_natives.h"
 #include "lua_userdata.h"
 
@@ -38,6 +39,7 @@ constexpr std::size_t kMaxSubscribers = 4;
 struct Subscriber {
     BeforeFn before;
     AfterFn after;
+    AfterLuaInitFn after_lua_init;
 };
 // Written during module init only (single-threaded, before the hook exists); read afterwards.
 Subscriber g_subscribers[kMaxSubscribers] = {};
@@ -52,6 +54,17 @@ constexpr const char* kSymChitin = "g_pBaldurChitin";  // CBaldurChitin* (8-byte
 constexpr const char* kSymGlobalState = "g_lua";       // lua_State* g_lua (8-byte object)
 // `static byte CGameObjectArray::GetShare(int, CGameObject**)` (ADR-0013 fact 1/2, ADR-0017).
 constexpr const char* kSymGetShare = "_ZN16CGameObjectArray8GetShareEiPP11CGameObject";
+// `static void CLUAConsole::LuaInit()` (called once by SDL_main, ADR-0005 / ADR-0007 fact 4).
+constexpr const char* kSymLuaInit = "_ZN11CLUAConsole7LuaInitEv";
+// The engine functions behind the GameState/Variable natives (ADR-0020 fact A9).
+constexpr const char* kSymCStringCtor = "_ZN7CStringC1EPKc";
+constexpr const char* kSymCStringDtor = "_ZN7CStringD1Ev";
+constexpr const char* kSymFindKey = "_ZN13CVariableHash7FindKeyE7CString";
+constexpr const char* kSymAddKey = "_ZN13CVariableHash6AddKeyER9CVariable";
+constexpr const char* kSymSetInputMode = "_ZN9CGameSave12SetInputModeEj";
+constexpr const char* kSymTogglePause = "_ZN12CScreenWorld15TogglePauseGameEhhihh";
+constexpr const char* kSymPopupActive = "_Z11popupActivev";
+constexpr int kTypeFunction = 6;  // lua.h LUA_TFUNCTION
 
 using BootstrapFn = void (*)();
 BootstrapFn g_original = nullptr;
@@ -65,6 +78,11 @@ const layout::Build* g_build = nullptr;
 void** g_chitin_slot = nullptr;
 // The engine's `CGameObjectArray::GetShare`; null when it could not be resolved (ADR-0017).
 userdata::GetShareFn g_get_share = nullptr;
+// The engine functions of the GameState natives; filled in install() (all or nothing).
+gamestate::Engine g_engine;
+bool g_engine_ready = false;
+using LuaInitFn = void (*)();
+LuaInitFn g_original_lua_init = nullptr;
 // Static variables handed to the userdata layer; `slot` is filled in install().
 userdata::Global g_globals[] = {
     {"EngineGlobals", "g_pBaldurChitin", nullptr, "EEex_CBaldurChitin",
@@ -135,6 +153,20 @@ void bootstrap_lua_replacement() {
                 objects.message);
         }
     }
+    // The GameState/Variable natives need a known build (they add methods to build-dependent
+    // types) and every engine function they call (ADR-0020).
+    if (g_build != nullptr && g_engine_ready) {
+        const lua::RegisterResult state = gamestate::register_gamestate(g_api, L, g_engine);
+        if (state.ok) {
+            __android_log_print(ANDROID_LOG_INFO, kTag,
+                                "Lua bridge: registered %zu game-state native(s)", state.count);
+        } else {
+            __android_log_print(
+                ANDROID_LOG_ERROR, kTag,
+                "Lua bridge: game-state registration failed (status %d, stack %s): %s",
+                state.status, state.stack_restored ? "restored" : "NOT restored", state.message);
+        }
+    }
     // The natives exist; now run the embedded Lua sources (EEex_Utility.lua, ...), which may call
     // them. A failing chunk is logged with its name and Lua's message; the game goes on.
     const lua::RunResult chunks = lua::run_embedded_chunks(g_api, L);
@@ -153,13 +185,50 @@ void bootstrap_lua_replacement() {
     }
 }
 
+/// Calls the global Lua function `EEex_GameState_LuaHook_OnInitialized` in a protected call: the
+/// "engine is initialised" moment of upstream. A missing function or a failing call is logged and
+/// never reaches the game.
+void call_initialized_hook(lua_State* L) {
+    const int top = g_api.gettop(L);
+    g_api.getglobal(L, "EEex_GameState_LuaHook_OnInitialized");
+    if (g_api.type(L, -1) != kTypeFunction) {
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "Lua bridge: EEex_GameState_LuaHook_OnInitialized is not defined");
+        g_api.settop(L, top);
+        return;
+    }
+    const int status = g_api.pcallk(L, 0, 0, 0, 0, nullptr);
+    if (status != 0) {
+        const char* text = g_api.tolstring(L, -1, nullptr);
+        __android_log_print(
+            ANDROID_LOG_ERROR, kTag,
+            "Lua bridge: EEex_GameState_LuaHook_OnInitialized failed (status %d): %s", status,
+            text != nullptr ? text : "(no message)");
+    } else {
+        __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: initialized listeners ran");
+    }
+    g_api.settop(L, top);
+}
+
+/// Replacement for CLUAConsole::LuaInit(): let the engine finish its Lua set-up, then tell the
+/// listeners (ADR-0020 decision 4).
+void lua_init_replacement() {
+    g_original_lua_init();
+    auto* L = static_cast<lua_State*>(*g_state_slot);
+    if (L == nullptr) return;
+    call_initialized_hook(L);
+    for (std::size_t i = 0; i < g_subscriber_count; ++i) {
+        if (g_subscribers[i].after_lua_init != nullptr) g_subscribers[i].after_lua_init(L);
+    }
+}
+
 #endif  // __aarch64__
 
 }  // namespace
 
-bool subscribe(BeforeFn before, AfterFn after) noexcept {
+bool subscribe(BeforeFn before, AfterFn after, AfterLuaInitFn after_lua_init) noexcept {
     if (g_installed || g_subscriber_count == kMaxSubscribers) return false;
-    g_subscribers[g_subscriber_count++] = {before, after};
+    g_subscribers[g_subscriber_count++] = {before, after, after_lua_init};
     return true;
 }
 
@@ -215,13 +284,15 @@ InstallResult install(const il_host_info* host) noexcept {
     Wanted setmetatable{"lua_setmetatable", nullptr, 0};
     Wanted typename_of{"lua_typename", nullptr, 0};
     Wanted toboolean{"lua_toboolean", nullptr, 0};
+    Wanted pushboolean{"lua_pushboolean", nullptr, 0};
+    Wanted getglobal{"lua_getglobal", nullptr, 0};
     Wanted* all[] = {&bootstrap,   &state,       &pushcclosure, &setglobal,    &pushnumber,
                      &loadbufferx, &pcallk,      &tolstring,    &gettop,       &settop,
                      &tonumberx,   &pushstring,  &type,         &rawgeti,      &checkstack,
                      &lerror,      &newuserdata, &touserdata,   &pushnil,      &pushlightuserdata,
                      &pushvalue,   &createtable, &setfield,     &rawget,       &rawset,
                      &rawgetp,     &rawsetp,     &getmetatable, &setmetatable, &typename_of,
-                     &toboolean};
+                     &toboolean,   &pushboolean, &getglobal};
     for (Wanted* w : all) {
         const int32_t rc = api->resolve_symbol(kEngineLib, w->name, &w->address, &w->size);
         if (rc != 0) {
@@ -263,6 +334,8 @@ InstallResult install(const il_host_info* host) noexcept {
     g_api.setmetatable = reinterpret_cast<decltype(g_api.setmetatable)>(setmetatable.address);
     g_api.typename_of = reinterpret_cast<decltype(g_api.typename_of)>(typename_of.address);
     g_api.toboolean = reinterpret_cast<decltype(g_api.toboolean)>(toboolean.address);
+    g_api.pushboolean = reinterpret_cast<decltype(g_api.pushboolean)>(pushboolean.address);
+    g_api.getglobal = reinterpret_cast<decltype(g_api.getglobal)>(getglobal.address);
 
     // Which build is this? Read the library's build id (a few memory reads) and look it up in the
     // layout table. The result only decides which types get registered; an unknown build is
@@ -304,6 +377,54 @@ InstallResult install(const il_host_info* host) noexcept {
         __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: cannot resolve %s", kSymGetShare);
     }
 
+    // The engine functions behind the GameState natives: all or none (ADR-0020).
+    {
+        struct Fn {
+            const char* name;
+            void** slot;
+        };
+        void* ctor = nullptr;
+        void* dtor = nullptr;
+        void* find_key = nullptr;
+        void* add_key = nullptr;
+        void* set_mode = nullptr;
+        void* toggle = nullptr;
+        void* popup = nullptr;
+        const Fn fns[] = {{kSymCStringCtor, &ctor},      {kSymCStringDtor, &dtor},
+                          {kSymFindKey, &find_key},      {kSymAddKey, &add_key},
+                          {kSymSetInputMode, &set_mode}, {kSymTogglePause, &toggle},
+                          {kSymPopupActive, &popup}};
+        bool all_found = true;
+        for (const Fn& fn : fns) {
+            std::size_t size = 0;
+            if (api->resolve_symbol(kEngineLib, fn.name, fn.slot, &size) != 0) {
+                __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: cannot resolve %s",
+                                    fn.name);
+                all_found = false;
+            }
+        }
+        if (all_found) {
+            g_engine.cstring_construct =
+                reinterpret_cast<decltype(g_engine.cstring_construct)>(ctor);
+            g_engine.cstring_destruct = reinterpret_cast<decltype(g_engine.cstring_destruct)>(dtor);
+            g_engine.find_key = reinterpret_cast<decltype(g_engine.find_key)>(find_key);
+            g_engine.add_key = reinterpret_cast<decltype(g_engine.add_key)>(add_key);
+            g_engine.set_input_mode = reinterpret_cast<decltype(g_engine.set_input_mode)>(set_mode);
+            g_engine.toggle_pause = reinterpret_cast<decltype(g_engine.toggle_pause)>(toggle);
+            g_engine.popup_active = reinterpret_cast<decltype(g_engine.popup_active)>(popup);
+            g_engine_ready = g_engine.complete();
+        }
+    }
+
+    // The LuaInit observation point (best effort, resolved BEFORE any code is changed).
+    void* lua_init_address = nullptr;
+    std::size_t lua_init_size = 0;
+    const bool have_lua_init =
+        api->resolve_symbol(kEngineLib, kSymLuaInit, &lua_init_address, &lua_init_size) == 0;
+    if (!have_lua_init) {
+        __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: cannot resolve %s", kSymLuaInit);
+    }
+
     // If the state already exists, bootstrapLua() ran before this module and the hook below would
     // never fire: say so loudly instead of pretending the bridge is active.
     if (*g_state_slot != nullptr) {
@@ -323,6 +444,19 @@ InstallResult install(const il_host_info* host) noexcept {
         return InstallResult::Failed;
     }
     g_installed = true;
+    if (have_lua_init) {
+        uint32_t init_handle = 0;
+        const int32_t init_rc =
+            api->install_hook("CLUAConsole::LuaInit", lua_init_address, lua_init_size,
+                              reinterpret_cast<void*>(&lua_init_replacement),
+                              reinterpret_cast<void**>(&g_original_lua_init), &init_handle);
+        if (init_rc != 0) {
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "Lua bridge: LuaInit hook failed (status %d); initialized "
+                                "listeners will not run",
+                                init_rc);
+        }
+    }
     __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge installed (hook %u, %zu subscriber(s))",
                         handle, g_subscriber_count);
     return InstallResult::Installed;

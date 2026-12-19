@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
 --
--- EEex_Support.lua - two small public helpers that upstream keeps in its x86 assembly file but
--- that are plain Lua: EEex_ErrorMessageHandler and EEex_Split.
+-- EEex_Support.lua - small public helpers that upstream keeps in its x86 assembly file but that
+-- are plain Lua: EEex_ErrorMessageHandler, EEex_Split and EEex_Flags (ADR-0020).
 --
 -- WHY THEY LIVE HERE: EEex_Utility.lua calls both through their GLOBAL names (TryCatch, Eval and
 -- Split), so they are part of the contract. The rest of upstream's assembly file is x86-specific
@@ -94,4 +94,17 @@ function EEex_RunWithStack(size, func)
 	if not ok then
 		EEex_Print("[!] EEex_RunWithStack() - " .. tostring(err))
 	end
+end
+
+--- Merges a list of bit masks into one with bitwise OR. The list is read from index 1 up to its
+--- first hole; an empty list gives 0. Every merge calls the global `EEex_BOr`, so a replacement of
+--- it is honoured.
+---@param flags number[] The masks to merge.
+---@return number merged
+function EEex_Flags(flags)
+	local merged = 0
+	for _, mask in ipairs(flags) do
+		merged = EEex_BOr(merged, mask)
+	end
+	return merged
 end

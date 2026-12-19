@@ -107,6 +107,32 @@ inline constexpr Field kPrimitiveInt16Fields[] = {
 // `Array<int,6>`: six consecutive 32-bit integers, 24 bytes (ADR-0019 fact A4).
 inline constexpr userdata::ArrayInfo kInt6Array = {6, nullptr, "Primitive<int>", true};
 
+// ---- Variables, the input mode and the world screen (ADR-0020) -------------------------------
+//
+// `CVariable` is the engine's global/local/area variable record. Its layout is the same in IWD
+// and PST (ADR-0020 facts A1-A3, read from the engine's own `CVariableHash::CVariableHash(int)`,
+// `AddKey` and `CGameAIBase::SetGlobal()`): 0x54 bytes = a 32-byte name at +0x0, an integer at
+// +0x28 and a 32-byte string value at +0x34. The name and the string value are fixed 32-byte
+// character arrays, which upstream exposes as the type `LCharString<32>` with the methods `get`
+// and `set` (registered natively by lua_gamestate.cpp, not as fields).
+inline constexpr Field kCVariableFields[] = {
+    {"m_name", 0x00, Kind::Embedded, "LCharString<32>", nullptr},
+    {"m_intValue", 0x28, Kind::Int32, "Primitive<int>", "Primitive<int>"},
+    {"m_stringValue", 0x34, Kind::Embedded, "LCharString<32>", nullptr},
+};
+// `CGameSave::m_inputMode`: an UNSIGNED 32-bit value at +0x0 of the embedded CGameSave (ADR-0020
+// fact A5: `CGameSave::SetInputMode` compares `[this]` with the cut-scene mode; the offset of the
+// CGameSave inside CInfGame is per build).
+inline constexpr Field kCGameSaveFields[] = {
+    {"m_inputMode", 0x00, Kind::Uint32, "Primitive<unsigned int>", "Primitive<unsigned int>"},
+};
+inline constexpr Field kPrimitiveUintFields[] = {
+    {"value", 0x00, Kind::Uint32, "Primitive<unsigned int>", nullptr},
+};
+inline constexpr Field kPointerScreenWorldFields[] = {
+    {"reference", 0x00, Kind::Pointer, "EEex_CScreenWorld", nullptr},
+};
+
 // `CPlex` (the block list of CPtrList) and `UnmappedUserType` (what upstream calls any pointer
 // whose type has no binding) have no fields here: they are opaque handles that can be passed
 // around and converted with EEex_UDToPtr.
@@ -128,6 +154,14 @@ inline constexpr Type kArm64Types[] = {
     {"Primitive<long>", 8, kPrimitiveLongFields, 1},
     {"Primitive<__int16>", 2, kPrimitiveInt16Fields, 1},
     {"Array<int,6>", 24, nullptr, 0, &kInt6Array},
+    // ADR-0020. The sizes of CVariableHash, CGameSave and CScreenWorld are NOT established (0).
+    {"LCharString<32>", 32, nullptr, 0},
+    {"CVariable", 0x54, kCVariableFields, sizeof kCVariableFields / sizeof kCVariableFields[0]},
+    {"CVariableHash", 0, nullptr, 0},
+    {"CGameSave", 0, kCGameSaveFields, sizeof kCGameSaveFields / sizeof kCGameSaveFields[0]},
+    {"Primitive<unsigned int>", 4, kPrimitiveUintFields, 1},
+    {"EEex_CScreenWorld", 0, nullptr, 0},
+    {"Pointer<EEex_CScreenWorld>", 8, kPointerScreenWorldFields, 1},
 };
 
 /// The types shared by every arm64 build (the CPtrList layouts are identical in IWD and PST); the
@@ -147,11 +181,16 @@ inline constexpr userdata::TypeSet kArm64 = {kArm64Types,
 // The Lua-visible names are upstream's (`EEex_CBaldurChitin`, `EEex_CInfGame`).
 
 // CBaldurChitin::m_pObjectGame (a CInfGame*): +0x10d8 IWD, +0x10f8 PST (ADR-0013 fact 6).
+// CBaldurChitin::m_pEngineWorld (a CScreenWorld*): +0x1158 IWD, +0x1178 PST (ADR-0020 fact A6:
+// `CGameSave::SetInputMode` passes it as `this` to `CScreenWorld::HideInterface()` /
+// `UnhideInterface()`).
 inline constexpr Field kChitinFieldsIwd[] = {
     {"m_pObjectGame", 0x10d8, Kind::Pointer, "EEex_CInfGame", "Pointer<EEex_CInfGame>"},
+    {"m_pEngineWorld", 0x1158, Kind::Pointer, "EEex_CScreenWorld", "Pointer<EEex_CScreenWorld>"},
 };
 inline constexpr Field kChitinFieldsPst[] = {
     {"m_pObjectGame", 0x10f8, Kind::Pointer, "EEex_CInfGame", "Pointer<EEex_CInfGame>"},
+    {"m_pEngineWorld", 0x1178, Kind::Pointer, "EEex_CScreenWorld", "Pointer<EEex_CScreenWorld>"},
 };
 
 // CInfGame::m_visibleArea (1 byte): +0x6590 IWD, +0xa178 PST (fact 4); CInfGame::m_gameAreas
@@ -167,6 +206,9 @@ inline constexpr Field kInfGameFieldsIwd[] = {
     {"m_charactersPortrait", 0x6618, Kind::Embedded, "Array<int,6>", nullptr},
     {"m_nCharacters", 0x6630, Kind::Int16, "Primitive<__int16>", "Primitive<__int16>"},
     {"m_group", 0x66b0, Kind::Embedded, "CAIGroup", nullptr},
+    // ADR-0020 facts A4, A5: the GLOBAL variable table and the embedded CGameSave.
+    {"m_variables", 0x9248, Kind::Embedded, "CVariableHash", nullptr},
+    {"m_gameSave", 0x7978, Kind::Embedded, "CGameSave", nullptr},
 };
 inline constexpr Field kInfGameFieldsPst[] = {
     {"m_visibleArea", 0xa178, Kind::Uint8, "Primitive<__int8>", "Primitive<__int8>"},
@@ -174,6 +216,8 @@ inline constexpr Field kInfGameFieldsPst[] = {
     {"m_charactersPortrait", 0xa200, Kind::Embedded, "Array<int,6>", nullptr},
     {"m_nCharacters", 0xa218, Kind::Int16, "Primitive<__int16>", "Primitive<__int16>"},
     {"m_group", 0xa290, Kind::Embedded, "CAIGroup", nullptr},
+    {"m_variables", 0xcb20, Kind::Embedded, "CVariableHash", nullptr},
+    {"m_gameSave", 0xb558, Kind::Embedded, "CGameSave", nullptr},
 };
 
 // Wrappers and opaque types reachable from the chain (upstream's wrapper types). `setValue`
@@ -231,13 +275,13 @@ inline constexpr std::size_t kCommonTypeCount = sizeof kArm64Types / sizeof kArm
 inline constexpr std::size_t kBuildTypeCount = kCommonTypeCount + 8 + kGameObjectClassCount + 2;
 
 /// Builds the full type list of one game build: the shared types, then the build-specific ones.
-template <std::size_t N>
-constexpr std::array<Type, kBuildTypeCount> make_types(const Field* chitin,
+template <std::size_t M, std::size_t N>
+constexpr std::array<Type, kBuildTypeCount> make_types(const Field (&chitin)[M],
                                                        const Field (&inf_game)[N]) {
     std::array<Type, kBuildTypeCount> all{};
     for (std::size_t i = 0; i < kCommonTypeCount; ++i) all[i] = kArm64Types[i];
     std::size_t n = kCommonTypeCount;
-    all[n++] = {"EEex_CBaldurChitin", 0, chitin, 1};
+    all[n++] = {"EEex_CBaldurChitin", 0, chitin, M};
     all[n++] = {"EEex_CInfGame", 0, inf_game, N};
     all[n++] = {"CGameArea", 0, kGameAreaFields, 1};
     all[n++] = {"Pointer<EEex_CBaldurChitin>", 8, kPointerChitinFields, 1};
