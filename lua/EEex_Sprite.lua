@@ -46,7 +46,8 @@ end
 ---@return CGameSprite|nil sprite The leader.
 function EEex_Sprite_GetSelected()
 	local id = EEex_Sprite_GetSelectedID()
-	return EEex_GameObject_Get(id)
+	-- `Get` casts the object to its true class; the editor only knows the base class here.
+	return EEex_GameObject_Get(id) --[[@as CGameSprite|nil]]
 end
 
 --- Calls `func` with the object id of each selected sprite, in list order; stops when `func`
@@ -67,7 +68,7 @@ end
 function EEex_Sprite_IterateSelected(func)
 	EEex_Sprite_IterateSelectedIDs(function(id)
 		-- The stop request is passed on as the literal `true`, whatever true value `func` gave.
-		if func(EEex_GameObject_Get(id)) then
+		if func(EEex_GameObject_Get(id) --[[@as CGameSprite|nil]]) then
 			return true
 		end
 	end)
@@ -104,7 +105,7 @@ end
 ---@return CGameSprite|nil sprite The sprite in that slot.
 function EEex_Sprite_GetInPortrait(portraitIndex)
 	local id = EEex_EngineGlobal_CBaldurChitin.m_pObjectGame.m_charactersPortrait:get(portraitIndex)
-	return EEex_GameObject_Get(id)
+	return EEex_GameObject_Get(id) --[[@as CGameSprite|nil]]
 end
 
 --- Returns the object id in portrait slot `portraitIndex` (0-5).
