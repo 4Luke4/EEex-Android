@@ -109,12 +109,12 @@ userdata::Global g_globals[] = {
      "Pointer<EEex_CBaldurChitin>"},
 };
 
-// The thread that created the Lua state, and whether the first SDL event was already logged. The
-// key hook calls Lua from whichever thread polls SDL; ADR-0022 could not establish statically that
-// this is the thread that owns the state, so the first event logs both thread ids (diagnostics
-// only, nothing depends on them).
+// The thread that created the Lua state, and how many SDL events the key hook has seen. The key
+// hook calls Lua from whichever thread polls SDL; ADR-0022 could not establish statically that this
+// is the thread that owns the state, so the first and the 100th event log both thread ids
+// (diagnostics only, nothing depends on them).
 std::atomic<long> g_bootstrap_thread{0};
-std::atomic<bool> g_first_poll_logged{false};
+std::atomic<unsigned> g_poll_events{0};
 
 /// Replacement for bootstrapLua(): same signature (no arguments).
 void bootstrap_lua_replacement() {
@@ -321,11 +321,14 @@ constexpr unsigned kPollLogEvery = 1000;
 int poll_event_replacement(void* event) {
     const int result = g_original_poll_event(event);
     if (result == 0) return 0;  // the end of the frame's queue: nothing to offer, no Lua call
-    if (!g_first_poll_logged.exchange(true)) {
+    // Logged at the first event and again at the 100th: the tested devices drop log lines over a
+    // per-process quota at start-up, so the first line may never reach logcat.
+    const unsigned event_number = g_poll_events.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (event_number == 1 || event_number == 100) {
         __android_log_print(
             ANDROID_LOG_INFO, kTag,
-            "Lua bridge: first SDL event on thread %ld (bootstrapLua ran on thread %ld)",
-            static_cast<long>(syscall(SYS_gettid)),
+            "Lua bridge: SDL event #%u on thread %ld (bootstrapLua ran on thread %ld)",
+            event_number, static_cast<long>(syscall(SYS_gettid)),
             g_bootstrap_thread.load(std::memory_order_relaxed));
     }
     const key::PollOutcome outcome =
