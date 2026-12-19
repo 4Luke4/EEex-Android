@@ -204,6 +204,12 @@ void push_field(lua_State* L, const Field& field, void* base) {
             g_api->pushnumber(L, static_cast<double>(value));
             return;
         }
+        case Kind::Uint32: {
+            std::uint32_t value;
+            std::memcpy(&value, at, sizeof value);
+            g_api->pushnumber(L, static_cast<double>(value));
+            return;
+        }
         case Kind::Int64: {
             // A C `long` on this ABI. Lua numbers are doubles: exact up to 2^53, which holds
             // every object id (a 32-bit value sign-extended, ADR-0019 fact A2).
@@ -358,6 +364,13 @@ int newindex_event(lua_State* L) {
                     std::memcpy(at, &narrow, sizeof narrow);
                     return 0;
                 }
+                case Kind::Uint32:
+                    // Loud stub (ADR-0020 decision 6): the only unsigned 32-bit field is the input
+                    // mode, which must be changed through the engine's SetInputMode (it also hides
+                    // the interface and updates the cursor), never by a raw store.
+                    g_api->error(L, "writing the unsigned 32-bit field '%s' is not implemented",
+                                 key);
+                    return 0;
                 case Kind::Int64:
                     // Loud stub (ADR-0019 decision 2): the range-check message for 64-bit
                     // values has not been derived from upstream, and nothing needs the write.
@@ -710,6 +723,15 @@ lua::RegisterResult register_game_objects(const lua::Api& api, lua_State* L,
     api.settop(L, top_before);
     result.stack_restored = api.gettop(L) == top_before;
     return result;
+}
+
+void push_typed(lua_State* L, const char* type_name, void* address) {
+    push_object_named(L, type_name, address);
+}
+
+void* box_address(lua_State* L, int index) {
+    void** box = to_box(L, index);
+    return box != nullptr ? *box : nullptr;
 }
 
 void bind(const lua::Api& api, ptr::TagTable& tags) noexcept {

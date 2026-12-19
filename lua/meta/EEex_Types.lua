@@ -129,3 +129,68 @@ CGameObjectArray = nil
 --- Size of a pointer in bytes.
 ---@type integer
 EEex_PointerSize = nil
+
+-- Variables, the input mode and the world screen (ADR-0020).
+--- A fixed 32-byte character array (the name and the text value of a variable).
+---@class LCharString32
+local LCharString32 = {}
+--- The text up to the first NUL, at most 32 characters.
+---@return string text
+function LCharString32:get() end
+--- Stores `text` (cut to 32 characters, zero-padded).
+---@param text string
+function LCharString32:set(text) end
+
+---@class CVariable
+---@field m_name LCharString32 The variable's name, normalised by the engine (upper case, no spaces).
+---@field m_intValue integer The integer value (32-bit, writable).
+---@field m_stringValue LCharString32 The text value.
+
+---@class CVariableHash
+local CVariableHash = {}
+--- Finds a variable (the engine ignores case and spaces); nil when absent.
+---@param name string
+---@return CVariable|nil variable
+function CVariableHash:find(name) end
+--- The integer value, or 0 when the variable does not exist.
+---@param name string
+---@return integer value
+function CVariableHash:getInt(name) end
+--- The text value, or "" when the variable does not exist.
+---@param name string
+---@return string value
+function CVariableHash:getString(name) end
+--- The variable, added empty when it does not exist.
+---@param name string
+---@return CVariable|nil variable
+function CVariableHash:getOrCreate(name) end
+--- Sets the integer value, creating the variable.
+---@param name string
+---@param value integer
+function CVariableHash:setInt(name, value) end
+--- Sets the text value (at most 32 characters), creating the variable.
+---@param name string
+---@param value string
+function CVariableHash:setString(name, value) end
+
+---@class CGameSave
+---@field m_inputMode integer The input mode (unsigned 32-bit; read-only here: use SetInputMode).
+local CGameSave = {}
+--- Changes the input mode through the engine.
+---@param mode integer
+function CGameSave:SetInputMode(mode) end
+
+---@class EEex_CScreenWorld
+local EEex_CScreenWorld = {}
+--- Toggles the pause (the engine's argument order). Returns nothing here.
+---@param visualPause integer
+---@param sendMessage integer
+---@param idPlayerPause integer
+---@param logPause integer
+---@param requireHostUnpause integer
+function EEex_CScreenWorld:TogglePauseGame(visualPause, sendMessage, idPlayerPause, logPause, requireHostUnpause) end
+
+---@class EngineGlobalsFunctions
+--- True while a modal popup is open.
+---@return boolean
+function EngineGlobals.popupActive() end

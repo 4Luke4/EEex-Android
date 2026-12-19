@@ -47,6 +47,9 @@ enum class Kind : std::uint8_t {
     Uint8,     ///< an 8-bit unsigned integer (`unsigned __int8`), seen by Lua as a number
     Int16,     ///< a 16-bit signed integer (`__int16`), seen by Lua as a number (ADR-0019)
     Int32,     ///< a 32-bit signed integer, seen by Lua as a number
+    Uint32,    ///< a 32-bit UNSIGNED integer, seen by Lua as a non-negative number (0xFFFFFFFF
+               ///< reads as 4294967295, as upstream's `lua_pushinteger((lua_Integer)value)` does);
+               ///< READ-ONLY for now: a write raises "not implemented" (ADR-0020 decision 6)
     Int64,     ///< a 64-bit signed integer (a C `long` on this ABI), seen by Lua as a number;
                ///< READ-ONLY for now: a write raises "not implemented" (ADR-0019 decision 2)
     Pointer,   ///< a 64-bit pointer, seen by Lua as a userdata of type `target` (nil when null)
@@ -147,6 +150,18 @@ int free_ud(lua_State* L);
 /// nil for a NULL light userdata or a non-userdata. A full userdata raises a Lua error, and so
 /// does an address whose tag was never learned (ADR-0016 decision 4).
 int light_ud_to_ptr(lua_State* L);
+
+// ---- Helpers for modules that add engine-backed natives (ADR-0020)
+// ---------------------------------
+
+/// Pushes a userdata of the registered type `type_name` holding `address`; raises a Lua error when
+/// the type is not registered (a layout that is still pending), exactly as a field read does.
+void push_typed(lua_State* L, const char* type_name, void* address);
+
+/// The object address stored in the box at the ABSOLUTE stack index `index`, when that userdata is
+/// one EEex created or one of the engine's own tolua objects (the rule of `EEex_CastUD`,
+/// ADR-0016); nullptr for anything else (a non-userdata, a foreign userdata) and for a null box.
+void* box_address(lua_State* L, int index);
 
 // ---- Game objects (ADR-0017) -----------------------------------------------------------------
 

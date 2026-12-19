@@ -80,10 +80,8 @@ constexpr const char* kRootEnv = "CUCUMBER_TEST_ROOT";
 constexpr const char* kEngineLib = "libBaldursGate.so";
 
 // Exact exported names, read with `tools/analyze_lib.py symbols --mangled` (InfinityLoader-Android
-// ADR-0008). (`bootstrapLua()` is hooked by lua_hooks.cpp.)
+// ADR-0008). (`bootstrapLua()` and `CLUAConsole::LuaInit()` are hooked by lua_hooks.cpp.)
 constexpr const char* kSymUpdate = "_ZN7CChitin6UpdateEv";  // CChitin::Update(): once per frame
-constexpr const char* kSymLuaInit =
-    "_ZN11CLUAConsole7LuaInitEv";                 // static, no arguments (SDL_main passes none)
 constexpr const char* kSymGlobalState = "g_lua";  // lua_State* g_lua (8-byte object in .bss)
 constexpr const char* kSymLoadString = "luaL_loadstring";
 constexpr const char* kSymPcallk = "lua_pcallk";
@@ -103,13 +101,11 @@ using PcallkFn = int (*)(void* L, int nargs, int nresults, int errfunc, int ctx,
 using ToLStringFn = const char* (*)(void* L, int idx, std::size_t* len);
 using GetTopFn = int (*)(void* L);
 using SetTopFn = void (*)(void* L, int idx);
-using LuaInitFn = void (*)();
 using ListCtorFn = void (*)(void* self, int block_size);
 using ListAddTailFn = void* (*)(void* self, void* data);
 using ListRemoveAllFn = void (*)(void* self);
 
 // Filled once during install (loader init phase) and then only read.
-LuaInitFn g_original_lua_init = nullptr;  // void()
 // CChitin::Update(this). Treated as returning a full register so that whatever the original leaves
 // in x0 is handed back unchanged (correct for a void or an int/bool result alike).
 using UpdateFn = std::uintptr_t (*)(void* self);
@@ -467,6 +463,66 @@ out[#out + 1] = 'portrait0=' .. (okP and classOf(p0) or ('error: ' .. tostring(p
 return 'party: ' .. table.concat(out, ' ')
 )LUA";
 
+// GameState probe (ADR-0020). The READ-ONLY part runs at every observation point: the input mode,
+// whether the world screen would take key input, whether a popup is open, a read of a global that
+// cannot exist, and how often the initialized listener (registered by kRegisterChunk below, BEFORE
+// LuaInit ran) was called (expected: exactly 1 once LuaInit returned).
+constexpr const char kGameStateChunk[] = R"LUA(
+local out = {}
+local function try(f, ...)
+  local ok, v = pcall(f, ...)
+  return ok and tostring(v) or ('error: ' .. tostring(v))
+end
+out[#out + 1] = 'initListenerCalls=' .. tostring(EEEX_PROBE_INIT)
+out[#out + 1] = 'alreadyInitialized=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
+out[#out + 1] = 'inputMode=' .. try(EEex_GameState_GetInputMode)
+out[#out + 1] = 'wouldProcess=' .. try(EEex_GameState_WouldWorldScreenProcessInput)
+out[#out + 1] = 'popupActive=' .. try(EngineGlobals.popupActive)
+out[#out + 1] = 'missingGlobal=' .. try(EEex_GameState_GetGlobalInt, 'EEEXANDROIDNOSUCHVARIABLE')
+out[#out + 1] = 'probeVar=' .. try(EEex_GameState_GetGlobalInt, 'EEEXANDROIDPROBE')
+return 'gamestate: ' .. table.concat(out, ' ')
+)LUA";
+
+// Registers the initialized listener at bootstrap time (before LuaInit), to test the REAL firing.
+constexpr const char kRegisterChunk[] = R"LUA(
+EEEX_PROBE_INIT = 0
+EEex_GameState_AddInitializedListener(function() EEEX_PROBE_INIT = EEEX_PROBE_INIT + 1 end)
+return 'initialized listener registered; already=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
+)LUA";
+
+// The WRITE part, run exactly ONCE per process (maintainer-approved protocol, ADR-0020): one
+// uniquely named global, set, read back (also through a differently written name: the engine
+// ignores case and spaces), then reset to 0 / "". Then the pause is toggled and toggled back at
+// once. The game is not saved by the probe.
+constexpr const char kGameStateWriteChunk[] = R"LUA(
+if EEEX_PROBE_WRITTEN then return 'gamestate write: already done' end
+local okArea, area = pcall(EEex_Area_GetVisible)
+if not okArea or area == nil then return 'gamestate write: skipped (no area loaded yet)' end
+EEEX_PROBE_WRITTEN = true
+local out = {}
+local NAME = 'EEEXANDROIDPROBE'
+local function try(f, ...)
+  local ok, v = pcall(f, ...)
+  return ok and tostring(v) or ('error: ' .. tostring(v))
+end
+out[#out + 1] = 'before=' .. try(EEex_GameState_GetGlobalInt, NAME)
+out[#out + 1] = 'setInt=' .. try(EEex_GameState_SetGlobalInt, NAME, 7357)
+out[#out + 1] = 'readInt=' .. try(EEex_GameState_GetGlobalInt, NAME)
+out[#out + 1] = 'readIntOtherCase=' .. try(EEex_GameState_GetGlobalInt, 'eeex android probe')
+out[#out + 1] = 'setString=' .. try(EEex_GameState_SetGlobalString, NAME, 'probe-ok')
+out[#out + 1] = 'readString=' .. try(EEex_GameState_GetGlobalString, NAME)
+out[#out + 1] = 'intAfterString=' .. try(EEex_GameState_GetGlobalInt, NAME)
+out[#out + 1] = 'setLong=' .. try(EEex_GameState_SetGlobalString, NAME, string.rep('x', 40))
+out[#out + 1] = 'readLongLength=' .. try(function() return #EEex_GameState_GetGlobalString(NAME) end)
+out[#out + 1] = 'resetInt=' .. try(EEex_GameState_SetGlobalInt, NAME, 0)
+out[#out + 1] = 'resetString=' .. try(EEex_GameState_SetGlobalString, NAME, '')
+out[#out + 1] = 'afterResetInt=' .. try(EEex_GameState_GetGlobalInt, NAME)
+out[#out + 1] = 'afterResetString=[' .. try(EEex_GameState_GetGlobalString, NAME) .. ']'
+out[#out + 1] = 'pause1=' .. try(EEex_GameState_TogglePause)
+out[#out + 1] = 'pause2=' .. try(EEex_GameState_TogglePause)
+return 'gamestate write: ' .. table.concat(out, ' ')
+)LUA";
+
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
 void run_chunk(const char* when, void* L) {
     run_text(when, L, kChunk);
@@ -474,6 +530,7 @@ void run_chunk(const char* when, void* L) {
     run_text(when, L, kUdChunk);
     run_text(when, L, kObjectChunk);
     run_text(when, L, kSpriteChunk);
+    run_text(when, L, kGameStateChunk);
     run_list_probe(when, L);
 }
 
@@ -543,14 +600,15 @@ void after_bootstrap(lua_State* state) {
                         "lua probe: bootstrapLua() returned; g_lua after = %p", *g_state_slot);
     log_pointer_facts();
     if (L != nullptr) {
+        run_text("register listener", L, kRegisterChunk);
         run_chunk("after bootstrapLua", L);
     }
 }
 
-/// Replacement for CLUAConsole::LuaInit(): delegate, then look at the state again.
-void lua_init_replacement() {
-    g_original_lua_init();
-    void* L = *g_state_slot;
+/// Runs after CLUAConsole::LuaInit() returned (the bridge owns that hook since ADR-0020: the loader
+/// allows ONE hook per function, so the probe subscribes instead of hooking it a second time).
+void after_lua_init(lua_State* state) {
+    void* L = state;
     __android_log_print(ANDROID_LOG_INFO, kTag,
                         "lua probe: CLUAConsole::LuaInit() returned; g_lua = %p", L);
     if (L != nullptr) {
@@ -570,7 +628,11 @@ std::uintptr_t update_replacement(void* self) {
     } else if (frame > kObserveAfterUpdates && frame % kAreaWatchEveryUpdates == 0 &&
                *g_state_slot != nullptr) {
         run_text("area watch", *g_state_slot, kAreaChunk);
-        run_text("party watch", *g_state_slot, kSpriteChunk);  // ADR-0019: cheap, every tick
+        run_text("party watch", *g_state_slot, kSpriteChunk);         // ADR-0019: cheap, every tick
+        run_text("gamestate watch", *g_state_slot, kGameStateChunk);  // ADR-0020: read-only
+        // The write protocol runs ONCE, as soon as an area is loaded (the chunk checks that itself
+        // and remembers it has run).
+        run_text("gamestate write", *g_state_slot, kGameStateWriteChunk);
         // The id scan is heavier and its line longer: only every 3rd watch tick (ADR-0017).
         if (++g_watch_ticks % 3 == 1) run_text("object watch", *g_state_slot, kObjectChunk);
     }
@@ -618,7 +680,6 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
         void* address;
         std::size_t size;
     };
-    Wanted lua_init{kSymLuaInit, nullptr, 0};
     Wanted update{kSymUpdate, nullptr, 0};  // optional: only the late observation point needs it
     Wanted state{kSymGlobalState, nullptr, 0};
     Wanted load_string{kSymLoadString, nullptr, 0};
@@ -626,7 +687,7 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
     Wanted to_lstring{kSymToLString, nullptr, 0};
     Wanted get_top{kSymGetTop, nullptr, 0};
     Wanted set_top{kSymSetTop, nullptr, 0};
-    Wanted* all[] = {&lua_init, &state, &load_string, &pcallk, &to_lstring, &get_top, &set_top};
+    Wanted* all[] = {&state, &load_string, &pcallk, &to_lstring, &get_top, &set_top};
     for (Wanted* w : all) {
         const int32_t rc = api->resolve_symbol(kEngineLib, w->name, &w->address, &w->size);
         if (rc != 0) {
@@ -668,23 +729,10 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
     // Observe bootstrapLua() through the shared hook. The subscription only takes effect if
     // lua_hooks::install() runs afterwards (eeex_module.cpp does that), and it is refused when
     // that already happened or the subscriber table is full.
-    if (!luahooks::subscribe(&before_bootstrap, &after_bootstrap)) {
+    if (!luahooks::subscribe(&before_bootstrap, &after_bootstrap, &after_lua_init)) {
         __android_log_print(ANDROID_LOG_ERROR, kTag,
                             "lua probe: cannot subscribe to bootstrapLua()");
         return InstallResult::Failed;
-    }
-    // The LuaInit observation point is best effort: the bootstrapLua subscription alone already
-    // answers the order question, so a failure here is logged and does not undo it.
-    uint32_t init_handle = 0;
-    const int32_t init_rc =
-        api->install_hook("CLUAConsole::LuaInit", lua_init.address, lua_init.size,
-                          reinterpret_cast<void*>(&lua_init_replacement),
-                          reinterpret_cast<void**>(&g_original_lua_init), &init_handle);
-    if (init_rc != 0) {
-        __android_log_print(ANDROID_LOG_WARN, kTag,
-                            "lua probe: LuaInit hook failed (status %d); only the first "
-                            "observation point is active",
-                            init_rc);
     }
     // The third observation point (frame 150) is best effort in the same way.
     uint32_t update_handle = 0;
@@ -702,9 +750,10 @@ InstallResult install_lua_probe(const il_host_info* host) noexcept {
         __android_log_print(ANDROID_LOG_WARN, kTag,
                             "lua probe: cannot resolve %s; no late observation point", kSymUpdate);
     }
-    __android_log_print(ANDROID_LOG_INFO, kTag,
-                        "lua probe installed (bootstrapLua subscription, hooks %u, %u)",
-                        init_handle, update_handle);
+    __android_log_print(
+        ANDROID_LOG_INFO, kTag,
+        "lua probe installed (bootstrapLua and LuaInit subscriptions, update hook %u)",
+        update_handle);
     return InstallResult::Installed;
 #endif
 }
