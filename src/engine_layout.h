@@ -140,7 +140,7 @@ inline constexpr Field kPointerScreenWorldFields[] = {
 // fixed offsets (ADR-0022 A3, identical in IWD and PST): the event type (a 32-bit value) at +0x0,
 // the key code at +0x14, the mouse button (a byte) at +0x10. Those are the fields EEex's key hook
 // needs, plus `repeat` at +0xd, which the engine never reads: it comes from the public SDL 2.0.4
-// header layout and is CONFIRMED ONLY BY THE DEVICE RUN (ADR-0022 "Pending"). Every other field of
+// header layout and is confirmed by the device run (ADR-0022 D3). Every other field of
 // the SDL structures is left out (evidenced fields only, ADR-0015); sizes are not established (0).
 //
 // `SDL_Event` is a union: `key` and `button` are the same bytes seen as two different structures,

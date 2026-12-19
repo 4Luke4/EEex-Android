@@ -23,7 +23,7 @@
 -- Globals kept on purpose (state that scripts written for EEex read or replace; ADR-0022
 -- decision 6): EEex_Key_IsDownMap, EEex_Key_PressedListeners, EEex_Key_ReleasedListeners,
 -- EEex_Key_Private_CaptureFunc, EEex_Key_Private_PressedStack, EEex_Key_Private_PressedStackSize
--- and the table SDL_EventType.
+-- and the table SDL_EventType (decision 5).
 --
 -- Behaviour: docs/adr/0022-key-input.md; pinned by tests/test_lua_key.cpp.
 
@@ -58,9 +58,8 @@ EEex_Key_Private_PressedStackSize = 0
 -- Names
 -- ---------------------------------------------------------------------------------------------
 
---- Returns the SDL key code (`SDL_Keycode`) for a key name. Names are the ones SDL knows
---- ("Return", "Escape", "Space", "F1" ... "F12", a single character such as "a" or "$", ...); an
---- unknown name gives 0.
+--- Returns the SDL key code (`SDL_Keycode`) that SDL's own name lookup gives for `name`, or 0 when
+--- SDL does not recognise the name.
 ---@param name string The name of the key.
 ---@return integer key The SDL key code, or 0 when the name is not known.
 function EEex_Key_GetFromName(name)
@@ -108,16 +107,14 @@ end
 ---@param func fun(key: integer, bRepeat: boolean): any Called with the key code and whether this is an auto-repeat.
 ---@param bHandlesRepeats boolean|nil Pass true to also be called for auto-repeats (otherwise only for the first press).
 function EEex_Key_AddPressedListener(func, bHandlesRepeats)
-	local list = EEex_Key_PressedListeners
-	list[#list + 1] = { func, bHandlesRepeats }
+	table.insert(EEex_Key_PressedListeners, { func, bHandlesRepeats })
 end
 
 --- Registers a function that runs when a key goes up. Same rules as for pressed listeners: the
 --- first one that returns a true value swallows the event, errors are ignored.
 ---@param func fun(key: integer): any Called with the key code.
 function EEex_Key_AddReleasedListener(func)
-	local list = EEex_Key_ReleasedListeners
-	list[#list + 1] = func
+	table.insert(EEex_Key_ReleasedListeners, func)
 end
 
 --- Starts capture mode: until `EEex_Key_ExitCaptureMode` is called, every key press is given to
@@ -179,8 +176,8 @@ end
 ---@param key integer The SDL key code.
 ---@return boolean|nil swallow
 function EEex_Key_Private_OnReleased(key)
-	-- The bookkeeping happens even in capture mode, so a key that went down before the capture
-	-- started cannot stay "down" forever.
+	-- Capture mode only decides what becomes of the EVENT (ADR-0022 U4): the records of held keys
+	-- are updated on every release, whatever the mode.
 	EEex_Key_IsDownMap[key] = false
 	EEex_Key_Private_RemoveFromPressedStack(key)
 	if EEex_Key_Private_CaptureFunc ~= nil then
