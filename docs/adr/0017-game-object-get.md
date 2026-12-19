@@ -58,7 +58,7 @@ One device: Xiaomi 2107113SG, Android 14, arm64, adb over Wi-Fi (the link droppe
 
 A **second SoD cycle** was cut short when the session ended (same three observation points, `scanFound=0`, nothing new). A **third SoD cycle** (the game loaded by the maintainer by hand; the log was dumped from the device's buffer after the link dropped, 105 lines, 0 swallowed errors) gave the positive result of D7. SoD was then restored and the installed APK's SHA-256 `bc79eeef...` verified; the link was offline right after, and a later re-connection confirmed both: the installed SoD APK is `bc79eeef...` and `debug.eeex.lua_probe` is empty.
 
-**Not shown:** any class other than `CGameAIGame` (PST, id 0) and `CGameSprite` (SoD, picked id) through the real engine; a non-negative `m_iPicked` on PST; BG, BG2 and IWD (they share SoD's library but were not run); other devices; 32-bit ABIs. The party's ids still have no evidenced source (valid ids need not be small: `GetShare` checks a key, ADR-0013 fact 2).
+**Not shown:** any class other than `CGameAIGame` (PST, id 0) and `CGameSprite` (SoD, picked id) through the real engine; a non-negative `m_iPicked` on PST (seen later: [ADR-0018](0018-game-object-under-cursor.md) D5); BG, BG2 and IWD (they share SoD's library but were not run); other devices; 32-bit ABIs. The party's ids still have no evidenced source (valid ids need not be small: `GetShare` checks a key, ADR-0013 fact 2).
 
 ## Pending
 
