@@ -58,7 +58,7 @@ function EEex_GameState_GetGlobalInt(variableName)
 	return currentGame().m_variables:getInt(variableName)
 end
 
---- Reads a GLOBAL-scope text variable. The game's own scripts cannot see text variables.
+--- Reads a GLOBAL-scope text variable.
 ---@param variableName string The name of the variable.
 ---@return string value The stored text (at most 32 characters), or "" when no such variable exists.
 function EEex_GameState_GetGlobalString(variableName)
