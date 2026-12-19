@@ -474,6 +474,14 @@ local function try(f, ...)
   return ok and tostring(v) or ('error: ' .. tostring(v))
 end
 out[#out + 1] = 'initListenerCalls=' .. tostring(EEEX_PROBE_INIT)
+do
+  local counts = {}
+  for _, kind in ipairs({'before-includes', 'after-includes', 'initialized', 'destroyed', 'shutdown'}) do
+    counts[#counts + 1] = kind .. '=' .. tostring((EEEX_PROBE_COUNTS or {})[kind] or 0)
+  end
+  out[#out + 1] = 'listenerCounts{' .. table.concat(counts, ' ') .. '}'
+  out[#out + 1] = 'firstFirings=' .. table.concat(EEEX_PROBE_ORDER or {}, '>')
+end
 out[#out + 1] = 'alreadyInitialized=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
 out[#out + 1] = 'inputMode=' .. try(EEex_GameState_GetInputMode)
 out[#out + 1] = 'wouldProcess=' .. try(EEex_GameState_WouldWorldScreenProcessInput)
@@ -490,8 +498,14 @@ return 'gamestate: ' .. table.concat(out, ' ')
 constexpr const char kRegisterChunk[] = R"LUA(
 EEEX_PROBE_INIT = 0
 EEEX_PROBE_SEQ = 0
+-- The counters are repeated in the periodic `gamestate` line: the device drops log lines over a
+-- per-process quota at start-up, so a single early line is not proof that a listener did not run.
+EEEX_PROBE_COUNTS = {}
+EEEX_PROBE_ORDER = {}
 local function note(kind)
   EEEX_PROBE_SEQ = EEEX_PROBE_SEQ + 1
+  EEEX_PROBE_COUNTS[kind] = (EEEX_PROBE_COUNTS[kind] or 0) + 1
+  if #EEEX_PROBE_ORDER < 8 then EEEX_PROBE_ORDER[#EEEX_PROBE_ORDER + 1] = kind end
   EEex_Print('lua probe listener ' .. kind .. ' seq=' .. EEEX_PROBE_SEQ)
 end
 EEex_GameState_AddInitializedListener(function()
