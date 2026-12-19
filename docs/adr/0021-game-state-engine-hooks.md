@@ -1,0 +1,64 @@
+# ADR-0021: engine hooks that fire the destroyed, shutdown and includes listeners
+
+- **Status:** Proposed. Host-tested; the device run is **pending** (see "Verified on a device").
+- **Date:** 2026-12-19
+- **Deciders:** project maintainer (chose this step on 2026-12-19: close the gap left by ADR-0020, where the destroyed, shutdown, before-includes and after-includes listeners could be registered but nothing fired them). The implementer's choices are marked "named difference".
+- **Relates to:** [ADR-0020](0020-game-state.md) (decision 3 and decision 4: the listener functions and the shared `LuaInit` hook), [ADR-0007](0007-lua-bridge.md), InfinityLoader-Android ADR-0010 fact 6 (one hook per function); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
+
+## Context
+
+ADR-0020 added `EEex_GameState_Add{Destroyed,Shutdown,BeforeIncludes,AfterIncludes}Listener` and the Lua functions that run those listeners (`EEex_GameState_Hook_OnDestroyed`, `..._OnBeforeShutdown`, `..._OnBeforeIncludes`, `..._OnAfterIncludes`). Nothing called them, so a mod that registered such a listener silently never ran. This ADR records the engine call points that fix that, the evidence for them in both Android libraries, and the decisions.
+
+## What upstream does (read from its code, not its documentation)
+
+| # | Fact | Where it was read |
+| --- | --- | --- |
+| U1 | `EEex_GameState_Hook_OnDestroyed` is called by a hook placed **after the last call** of `CInfGame::DestroyGame()`. | `EEex_GameState_Patch.lua` |
+| U2 | `EEex_GameState_Hook_OnBeforeIncludes` and `..._OnAfterIncludes` are called by one hook placed **before and after** the call of `uiDoFile()` inside `dimmInit()` (the call that runs the engine's `includes` script). | `EEex_GameState_Patch.lua` |
+| U3 | `EEex_GameState_Hook_OnBeforeShutdown` is called by a hook on the **first instruction** of `CChitin::ShutDown()`. | `EEex_GameState_Patch.lua` |
+| U4 | Each `Hook_*` function runs its listeners one by one through `EEex_Utility_TryIgnore`; a failing listener does not stop the others. (Already implemented, ADR-0020.) | `EEex_GameState.lua` |
+
+Out of scope (not part of these listeners): upstream's fourth hook in the same file, `GameState_Hook_OnAfterGlobalVariablesUnmarshalled`, which is a native reader of a save-game variable.
+
+## What the Android libraries show (arm64-v8a, `tools/analyze_lib.py` of InfinityLoader-Android; IWD 2.7.3.2 and PST 3.2.2.0)
+
+Addresses are IWD / PST. The four 2.7.3.2 games share one library per ABI (ROADMAP), so IWD stands for all of them.
+
+| # | Fact | Evidence |
+| --- | --- | --- |
+| A1 | The three targets are **exported**, so no byte pattern is needed: `_ZN8CInfGame11DestroyGameEhh` (`0x777554`, 2880 bytes / `0x867dfc`, 2928), `_Z8uiDoFilePKc` (`0x910e08`, 476 / `0xa1f274`, 568), `_ZN7CChitin8ShutDownEiPKcS1_` (`0x93360c`, 276 / `0xa55e38`, 276). All are far above the 16-byte minimum of a plain hook. | `symbols --mangled` on both libraries |
+| A2 | `CInfGame::DestroyGame` has **exactly one `ret`** in both builds (`0x778050` / `0x868928`), after the last call (`dimmReleaseResObject`, conditional). So "after the function returned" is the same moment as upstream's "after the last call"; there is no early-return path that one of them would skip. Its callers include `~CInfGame`, `LoadGame`, `NewGame`, `CScreenLoad::LoadGame`, `CScreenOptions::QuitGame`, `CScreenSave::SaveGame`, the death screens: 27 call sites (IWD), 26 (PST). `this` is `x0`, the two `unsigned char` arguments `w1`, `w2`. | `disasm --symbol`, `callers` |
+| A3 | `uiDoFile` has three call sites in IWD (`0x900738`, `0x902ea8`, `0x92e5f8`) and four in PST (`0xa0b41c`, `0xa0b428`, `0xa0de74`, `0xa50b44`). IWD: `0x92e5f8` is inside `dimmInit()` (+0x1510) and passes the string literal `"includes"` (`0x383051`; `adrp`/`add` at `0x92e5f0`); `0x900738` passes the result of `va()`; **`0x902ea8` is the body of the Lua function `Infinity_DoFile`**, which passes the first Lua argument (`lua_tolstring`) to `uiDoFile` (`uiLoadFunctions()+0xe54` registers it; the name string is at `0x38f72d`). PST: the `dimmInit()` call is `0xa50b44` (+0x134c), literal `"includes"` at `0x3fa790`; its other three call sites were **not examined**. | `callers`, `xrefs --string includes`, `disasm` |
+| A4 | The string `"includes"` has **one** code reference in each library (IWD `dimmInit()+0x150c`, PST `dimmInit()+0x1348`). | `xrefs --string includes` |
+| A5 | **Start-up order** in `SDL_main` (IWD / PST): `bootstrapLua()` (`0x5c15e0` / `0x66a770`) -> `CBaldurChitin::Init()` (`0x5c1624` / `0x66a7b4`) -> `CLUAConsole::LuaInit()` (`0x5c1654` / `0x66a7e4`). `dimmInit()` has one caller, a tail branch in `CChitin::InitResources()` (`0x932b5c` / `0xa552d8`), whose one caller is `CBaldurChitin::Init()+0x2c`. So the `includes` script runs **after `bootstrapLua()` (our embedded Lua exists) and before `LuaInit()` returns**: the before/after-includes listeners run before the initialized listeners. This **contradicts the wording of ADR-0020 A10** ("`LuaInit()` returns before the engine's first Lua `includes`"); the device run below settles it, and A10 is corrected in this change if the log confirms this order. | `callers` on all three, `disasm --symbol SDL_main` |
+| A6 | In `dimmInit()` the call `uiLoadFunctions()` (IWD `0x92e5ec`, PST `0xa50b38`) comes immediately before `uiDoFile("includes")`, and `uiLoadFunctions` is what registers `Infinity_DoFile` (A3). So **no script can call `Infinity_DoFile` before the first `uiDoFile("includes")`**; the first call with that name in a process is the engine's own. | `disasm` |
+| A7 | `CChitin::ShutDown` takes `this` (`x0`), an `int` (`w1`) and two `char const*` (`x2`, `x3`); its only caller is the **tail call** `b` at the end of `CBaldurChitin::ShutDown` (`0x5c30e4` / `0x66bee4`). It ends in `exit(0)` (`0x933704` / `0xa55f30`): **it never returns normally**, so a hook before the original is the only place to run listeners. | `disasm`, `callers` |
+| A8 | The engine's Lua state is **never closed**: `g_lua` is stored once, in `bootstrapLua()` (`+0x14`), `lua_close` has **no caller**, and `CLUAConsole::LuaUninit()` (`0x6ccc18` / `0x789b2c`) only loads and runs a script with `lua_pcallk`. So the state stays valid for `~CInfGame()` (a `DestroyGame` caller that runs after `LuaUninit`) and for `ShutDown`. | `gotrefs --symbol g_lua`, `callers --symbol lua_close`, `disasm` |
+| A9 | The return value of `DestroyGame` and `uiDoFile` is **not established** (neither epilogue sets `x0` on the normal path). The replacements therefore return what the original returned, as a 64-bit value, so both a `void` and a value-returning function behave exactly as before. | `disasm` of both epilogues |
+| A10 | None of the three functions is hooked elsewhere in this repository (existing hooks: `bootstrapLua`, `CLUAConsole::LuaInit`, `CChitin::Update`, `CChitin::IsTouchUI`, `SDL_ShowCursor`, `BGGetPrivateProfileInt`, `onNativeMouse`, `CTlkTable::AddTlkFile`), so the loader's one-hook-per-function rule is not violated. | `grep install_hook src/` |
+
+## Decisions
+
+1. **Hook the whole functions, observe at the call boundary.** `DestroyGame` is hooked and the destroyed listeners run after the original returned (A2: the same moment as upstream). `CChitin::ShutDown` is hooked and the shutdown listeners run before the original (A7: the same moment as upstream's first instruction). Arguments and the return value pass through unchanged (A9).
+2. **Includes: hook `uiDoFile`, fire only for the engine's own `includes` call.** The replacement fires before/after only when the argument is the text `includes` **and** no earlier call fired (a one-shot latch). By A3/A6 the first call with that text is the engine's call from `dimmInit`; the latch stops a later `Infinity_DoFile("includes")` from a script from firing the listeners again. The literal is not an address, so it is not tied to a build.
+3. **Every Lua call is protected and never reaches the game.** A missing function, an error or a null state is logged and the engine goes on (the pattern of ADR-0020's initialized hook, now one shared helper). The stack height is restored in every case.
+4. **Best effort per hook.** All symbols are resolved before any code is changed (as before). A hook that cannot be resolved or installed is logged and the other listeners still work; the bridge itself does not depend on them.
+5. **The probe** (opt-in `debug.eeex.lua_probe`) registers one listener of each kind that logs one line, so a device run shows each firing without a mod.
+
+### Named differences from upstream
+
+- **N1:** upstream fires the includes listeners every time its hooked call runs; ours fires once per process (decision 2). The engine runs that call once, so the observable behaviour is the same unless a script calls `Infinity_DoFile("includes")` itself, which upstream's listeners would also see.
+- **N2:** the destroyed listeners run after the function returned, not inside it before the epilogue (A2). Not observable to Lua.
+
+## Clean-room note
+
+Upstream's `EEex_GameState_Patch.lua` was read for **where** its four hooks sit (U1-U3), nothing else; it contains x86 assembly that has no use here. The native code is written from A1-A10 with our own names, and the Lua functions it calls are unchanged from ADR-0020 (written then, with the comparison recorded there).
+
+## Verified on a device
+
+**Pending.** To fill in after the run (OnePlus Pad 3, PST 3.2.2.0 and IWD 2.7.3.2, probe on): that each probe listener fires, in which order relative to `initialized listeners ran` (A5), how often the destroyed listeners fire for a load and for a return to the main menu, and whether the shutdown listeners fire when the player quits.
+
+## Consequences
+
+- The listener registrations of ADR-0020 now do what upstream's do; the registry status of the four `Add*Listener` names is unchanged (`implemented`, never `verified`).
+- Not covered: `EEex_Key_*`, `EEex_Keybinds_*`, `EEex_Options_*` and the options notification after the initialized listeners (ADR-0020 decision 5), and 32-bit ABIs (no hook backend yet).
