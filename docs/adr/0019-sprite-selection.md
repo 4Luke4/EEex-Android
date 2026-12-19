@@ -2,7 +2,7 @@
 
 - **Status:** Accepted. Host-tested and run on one device (OnePlus Pad 3, Android 16, arm64) with PST:EE 3.2.2.0 and IWD:EE 2.7.3.2: see "Verified on a device" for what was and was not observed.
 - **Date:** 2026-12-19
-- **Deciders:** project maintainer (scope: the nine `EEex_Sprite_*` fetching functions plus the five deprecated `EEex_GameObject_*Selected*` aliases, 2026-12-19); the other decisions follow from the facts.
+- **Deciders:** project maintainer (scope: the nine `EEex_Sprite_*` fetching functions plus the five deprecated `EEex_GameObject_*Selected*` aliases, 2026-12-19). The implementer's choices, open to the maintainer's veto: the loud "not implemented" stubs for 64-bit writes and for `set` on an integer array (decision 2), and registering `CAIGroup`, `CTypedPtrList<CPtrList,long>` and `Array<int,6>` among the shared arm64 types (decision 3), so they exist on an unknown build too, as `CPtrList` does (their layouts were derived from two libraries only: the IWD/BG/BG2/SoD one and PST's). The other decisions follow from the facts.
 - **Relates to:** [ADR-0013](0013-engine-structures.md) (fact 3: `CPtrList`), [ADR-0014](0014-engine-userdata-bridge.md), [ADR-0015](0015-area-get-visible.md), [ADR-0017](0017-game-object-get.md), [ADR-0018](0018-game-object-under-cursor.md); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
 
 ## Context
