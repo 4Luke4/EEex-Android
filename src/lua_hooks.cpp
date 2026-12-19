@@ -20,6 +20,7 @@
 #include <android/log.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 
 #include "build_id.h"
@@ -57,6 +58,12 @@ constexpr const char* kSymGlobalState = "g_lua";       // lua_State* g_lua (8-by
 constexpr const char* kSymGetShare = "_ZN16CGameObjectArray8GetShareEiPP11CGameObject";
 // `static void CLUAConsole::LuaInit()` (called once by SDL_main, ADR-0005 / ADR-0007 fact 4).
 constexpr const char* kSymLuaInit = "_ZN11CLUAConsole7LuaInitEv";
+// The three engine functions whose calls fire the destroyed, shutdown and includes listeners
+// (ADR-0021 A1): `CInfGame::DestroyGame(unsigned char, unsigned char)`,
+// `CChitin::ShutDown(int, char const*, char const*)` and `uiDoFile(char const*)`.
+constexpr const char* kSymDestroyGame = "_ZN8CInfGame11DestroyGameEhh";
+constexpr const char* kSymShutDown = "_ZN7CChitin8ShutDownEiPKcS1_";
+constexpr const char* kSymUiDoFile = "_Z8uiDoFilePKc";
 // The engine functions behind the GameState/Variable natives (ADR-0020 fact A9).
 constexpr const char* kSymCStringCtor = "_ZN7CStringC1EPKc";
 constexpr const char* kSymCStringDtor = "_ZN7CStringD1Ev";
@@ -220,6 +227,67 @@ void lua_init_replacement() {
         if (g_subscribers[i].after_lua_init != nullptr) g_subscribers[i].after_lua_init(L);
     }
 }
+
+// ---- The listener hooks (ADR-0021) ------------------------------------------------------------
+// Each replacement hands its arguments to the original UNCHANGED and returns what the original
+// returned, as a 64-bit value: ADR-0021 A9 could not establish whether DestroyGame/uiDoFile return
+// anything, and forwarding x0 is correct for both a void and a value-returning function.
+
+using DestroyGameFn = std::uintptr_t (*)(void* self, unsigned char a, unsigned char b);
+using ShutDownFn = std::uintptr_t (*)(void* self, int code, const char* a, const char* b);
+using UiDoFileFn = std::uintptr_t (*)(const char* script);
+DestroyGameFn g_original_destroy_game = nullptr;
+ShutDownFn g_original_shut_down = nullptr;
+UiDoFileFn g_original_ui_do_file = nullptr;
+enginehooks::IncludesGate g_includes_gate;
+
+/// Replacement for CInfGame::DestroyGame(): the destroyed listeners run AFTER it returned (it has
+/// one exit, ADR-0021 A2). It is called from many places, so this fires every time a game session
+/// is discarded (loading, a new game, leaving to the main menu, and the destructor at exit).
+std::uintptr_t destroy_game_replacement(void* self, unsigned char a, unsigned char b) {
+    const std::uintptr_t result = g_original_destroy_game(self, a, b);
+    run_lua_hook("EEex_GameState_Hook_OnDestroyed", "destroyed");
+    return result;
+}
+
+/// Replacement for CChitin::ShutDown(): the shutdown listeners run BEFORE it, because it ends in
+/// `exit(0)` and never returns (ADR-0021 A7).
+std::uintptr_t shut_down_replacement(void* self, int code, const char* a, const char* b) {
+    run_lua_hook("EEex_GameState_Hook_OnBeforeShutdown", "shutdown");
+    return g_original_shut_down(self, code, a, b);
+}
+
+/// Replacement for uiDoFile(): only the engine's own load of the script `includes` is surrounded
+/// by the before/after-includes listeners; every other call is passed straight through
+/// (ADR-0021 decision 2).
+std::uintptr_t ui_do_file_replacement(const char* script) {
+    if (!g_includes_gate.enter(script)) return g_original_ui_do_file(script);
+    run_lua_hook("EEex_GameState_Hook_OnBeforeIncludes", "before-includes");
+    const std::uintptr_t result = g_original_ui_do_file(script);
+    run_lua_hook("EEex_GameState_Hook_OnAfterIncludes", "after-includes");
+    return result;
+}
+
+/// One optional listener hook: a target resolved before anything was patched, and the pieces
+/// needed to install it.
+struct ListenerHook {
+    const char* symbol;  // the engine's mangled name
+    const char* label;   // what the log and the loader call it
+    void* address;       // filled by resolve
+    std::size_t size;    // filled by resolve
+    void* replacement;   // our function
+    void** original;     // where the loader stores the trampoline to the original
+    bool resolved;
+};
+ListenerHook g_listener_hooks[] = {
+    {kSymDestroyGame, "CInfGame::DestroyGame", nullptr, 0,
+     reinterpret_cast<void*>(&destroy_game_replacement),
+     reinterpret_cast<void**>(&g_original_destroy_game), false},
+    {kSymShutDown, "CChitin::ShutDown", nullptr, 0, reinterpret_cast<void*>(&shut_down_replacement),
+     reinterpret_cast<void**>(&g_original_shut_down), false},
+    {kSymUiDoFile, "uiDoFile", nullptr, 0, reinterpret_cast<void*>(&ui_do_file_replacement),
+     reinterpret_cast<void**>(&g_original_ui_do_file), false},
+};
 
 #endif  // __aarch64__
 
@@ -424,6 +492,18 @@ InstallResult install(const il_host_info* host) noexcept {
         __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: cannot resolve %s", kSymLuaInit);
     }
 
+    // The listener hooks (ADR-0021): resolved now, installed after the bridge's own hooks. Each is
+    // optional, so a name that is missing only disables its own listeners.
+    for (ListenerHook& hook : g_listener_hooks) {
+        hook.resolved =
+            api->resolve_symbol(kEngineLib, hook.symbol, &hook.address, &hook.size) == 0;
+        if (!hook.resolved) {
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "Lua bridge: cannot resolve %s; its listeners will not run",
+                                hook.symbol);
+        }
+    }
+
     // If the state already exists, bootstrapLua() ran before this module and the hook below would
     // never fire: say so loudly instead of pretending the bridge is active.
     if (*g_state_slot != nullptr) {
@@ -454,6 +534,19 @@ InstallResult install(const il_host_info* host) noexcept {
                                 "Lua bridge: LuaInit hook failed (status %d); initialized "
                                 "listeners will not run",
                                 init_rc);
+        }
+    }
+    // The listener hooks, one by one: a failure is logged and the others still go in.
+    for (ListenerHook& hook : g_listener_hooks) {
+        if (!hook.resolved) continue;
+        uint32_t listener_handle = 0;
+        const int32_t listener_rc = api->install_hook(
+            hook.label, hook.address, hook.size, hook.replacement, hook.original, &listener_handle);
+        if (listener_rc != 0) {
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "Lua bridge: hook on %s failed (status %d); its listeners will "
+                                "not run",
+                                hook.label, listener_rc);
         }
     }
     __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge installed (hook %u, %zu subscriber(s))",

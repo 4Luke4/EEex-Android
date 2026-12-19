@@ -24,9 +24,9 @@ extern "C" {
 #include "lua_natives.h"
 #include "real_api.h"
 
+using eeex::enginehooks::call_lua_global;
 using eeex::enginehooks::CallStatus;
 using eeex::enginehooks::IncludesGate;
-using eeex::enginehooks::call_lua_global;
 
 namespace {
 

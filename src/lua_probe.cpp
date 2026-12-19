@@ -483,11 +483,26 @@ out[#out + 1] = 'probeVar=' .. try(EEex_GameState_GetGlobalInt, 'EEEXANDROIDPROB
 return 'gamestate: ' .. table.concat(out, ' ')
 )LUA";
 
-// Registers the initialized listener at bootstrap time (before LuaInit), to test the REAL firing.
+// Registers the listeners at bootstrap time (before LuaInit), to test the REAL firing.
+// ADR-0021: it also registers one listener of every other kind. Each logs one `lua probe listener`
+// line with a running sequence number, so the order in which the engine fires them (before/after
+// includes, initialized, destroyed, shutdown) can be read from the log without any mod.
 constexpr const char kRegisterChunk[] = R"LUA(
 EEEX_PROBE_INIT = 0
-EEex_GameState_AddInitializedListener(function() EEEX_PROBE_INIT = EEEX_PROBE_INIT + 1 end)
-return 'initialized listener registered; already=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
+EEEX_PROBE_SEQ = 0
+local function note(kind)
+  EEEX_PROBE_SEQ = EEEX_PROBE_SEQ + 1
+  EEex_Print('lua probe listener ' .. kind .. ' seq=' .. EEEX_PROBE_SEQ)
+end
+EEex_GameState_AddInitializedListener(function()
+  EEEX_PROBE_INIT = EEEX_PROBE_INIT + 1
+  note('initialized')
+end)
+EEex_GameState_AddBeforeIncludesListener(function() note('before-includes') end)
+EEex_GameState_AddAfterIncludesListener(function() note('after-includes') end)
+EEex_GameState_AddDestroyedListener(function() note('destroyed') end)
+EEex_GameState_AddShutdownListener(function() note('shutdown') end)
+return 'listeners registered; already=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
 )LUA";
 
 // The WRITE part, run exactly ONCE per process (maintainer-approved protocol, ADR-0020): one
