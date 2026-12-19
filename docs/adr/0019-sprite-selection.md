@@ -1,6 +1,6 @@
 # ADR-0019: the `EEex_Sprite` selection and portrait functions
 
-- **Status:** Proposed (facts and decisions); "Verified here" and "Verified on a device" are filled in by the implementing commits.
+- **Status:** Accepted. Host-tested and run on one device (OnePlus Pad 3, Android 16, arm64) with PST:EE 3.2.2.0 and IWD:EE 2.7.3.2: see "Verified on a device" for what was and was not observed.
 - **Date:** 2026-12-19
 - **Deciders:** project maintainer (scope: the nine `EEex_Sprite_*` fetching functions plus the five deprecated `EEex_GameObject_*Selected*` aliases, 2026-12-19); the other decisions follow from the facts.
 - **Relates to:** [ADR-0013](0013-engine-structures.md) (fact 3: `CPtrList`), [ADR-0014](0014-engine-userdata-bridge.md), [ADR-0015](0015-area-get-visible.md), [ADR-0017](0017-game-object-get.md), [ADR-0018](0018-game-object-under-cursor.md); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
@@ -33,7 +33,7 @@ Mods ask which creatures the player controls (`EEex_Sprite_GetSelected*`, `Itera
 | A3 | `CInfGame::m_group` is at **+0x66b0 (IWD)** and **+0xa290 (PST)**: `CInfButtonArray::GetSelectedModalMode()` (IWD `0x76a12c`, PST `0x859bec`) loads the `CInfGame` from `[chitin + 0x10d8 / 0x10f8]` (ADR-0013 fact 6) and calls `GetGroupLeader` on `game + 0x66b0 / 0xa290`; `CGameSprite::Select()` calls `CAIGroup::Add(CGameSprite*)` on the same offset. | `disasm --symbol` of both functions |
 | A4 | `CInfGame::m_charactersPortrait` is six consecutive 32-bit ids at **+0x6618 (IWD)** / **+0xa200 (PST)**: `CInfGame::GetCharacterPortraitNum(int)` (IWD `0x77bbb0`, PST `0x86c66c`) compares its argument with `[base + 0x0..0x14]` in turn and returns the matching index 0-5, `0xffff` for id `-1`, `-1` otherwise. | `disasm --symbol 'CInfGame::GetCharacterPortraitNum(int)'` |
 | A5 | `CInfGame::m_nCharacters` is a **signed 16-bit** integer at **+0x6630 (IWD)** / **+0xa218 (PST)**: `CInfGame::SetupPortraits()` (IWD `0x79945c`, PST `0x88c5c8`) loops `ldrsh w8,[game + 0x6630 / 0xa218]` times. | `disasm --symbol 'CInfGame::SetupPortraits()'` |
-| A6 | An empty portrait slot holds `-1` (`CInfGame::ClearCharacterSlot(int)` stores `-1` into the sibling array `m_characters`, IWD `+0x6600`, with `mov w9,#-1; str w9,[x8]`, and `SetCharacterSlot` only fills a slot that holds `-1`). The same is **not** shown for `m_charactersPortrait` itself. | `disasm --symbol 'CInfGame::ClearCharacterSlot(int)'`, `'CInfGame::SetCharacterSlot(int, int)'` |
+| A6 | An empty portrait slot holds `-1` (`CInfGame::ClearCharacterSlot(int)` stores `-1` into the sibling array `m_characters`, IWD `+0x6600`, with `mov w9,#-1; str w9,[x8]`, and `SetCharacterSlot` only fills a slot that holds `-1`). For `m_charactersPortrait` itself the statically derived reading was only confirmed on a device (D2). | `disasm --symbol 'CInfGame::ClearCharacterSlot(int)'`, `'CInfGame::SetCharacterSlot(int, int)'` |
 
 The two builds differ only in the three `CInfGame` offsets; the `CAIGroup` and node layouts are equal.
 
@@ -49,14 +49,24 @@ The two builds differ only in the three `CInfGame` offsets; the `CAIGroup` and n
 
 ## Verified here (host)
 
-_Filled in by the test commit._
+- `tests/test_lua_sprite.cpp` (real Lua 5.2.4; a fake engine at the **literal** offsets of facts A1-A5, both builds): empty, one and several members; negative ids (the 64-bit payload is read sign-extended); early stop with `true`, `1`, `'x'` and `{}` (and `false` does not stop); the call graph through the global names (`GetSelectedID`, `EEex_GameObject_Get`, `IterateSelectedIDs`, `IterateSelected`, `table.insert`); the load-time deprecated names, including that replacing the new name leaves the old one untouched while a global the old function calls is still honoured; `m_nCharacters` as a signed 16-bit value; the six portrait ids; `0` for an out-of-range index (6, 7, 255, -1, -6, 1e10), truncation of 1.9, booleans, and the three argument-error messages; `GetNumCharacters` working without the alias while the others fail; missing game object and chitin; the userdata surface (`.offsetof`, `usertype_*`, sizes, the list and node fields, `reference_data`, 64-bit write stub, 16-bit write and its range check, `getReference`, `set` stub). Mutating the PST `m_group` offset crashes the test, and mutating the `IterateSelected` stop value is caught by the differential test.
+- `tools/lua/diff_sprite_selection.lua` against upstream's `EEex_Sprite.lua` as a read-only oracle: **0 mismatches in 131 runs** (every function over four list shapes, four stop values, seven portrait indexes, a replaced global per call edge, the deprecated names after replacing the new ones, missing game object / alias / `EngineGlobals`). Three mutations of our file (a live alias instead of a load-time one, `GetNumCharacters` through the alias, a stop test `== true`) give 1, 5 and 2 mismatches.
+- The build for all four ABIs with `-fno-exceptions -fno-rtti -Werror` (`tools/build_android.sh`); the opt-in probe gained a `party` line (selection, count, the engine's own list count, six portrait ids) at every observation point.
 
 ## Verified on a device
 
-_Filled in after the device run._
+One device: OnePlus Pad 3 (`OPD2415`), Android 16, arm64, adb over Wi-Fi. The patched PST:EE 3.2.2.0 and IWD:EE 2.7.3.2 already installed (signed with the throw-away test key, signer hash `f312b7a6`) were updated **in place** with a build of this branch (`adb install -r`; saves and OBBs untouched) and afterwards **restored**: the installed `base.apk` of each game was pulled first, reinstalled at the end, and its SHA-256 compared equal (PST `657b27ea...`, IWD `914868ef...`); `debug.eeex.lua_probe` was cleared. Test APK hashes: PST `dc4283db...`, IWD `2865ba6a...`. The build was recognised in both (IWD/BG/BG2/SoD `91ad1cbb...`, PST `d0339bb7...`); neither log contains `fatal` or `SIG`. The user loaded a saved game and changed the selection by hand; the probe sampled at intervals (about 10 s).
+
+| # | Observed | Meaning |
+| --- | --- | --- |
+| D1 | both games, right after `bootstrapLua()`: every function fails with `attempt to index field 'g_pBaldurChitin' (a nil value)`; from `LuaInit` on they read the game object | the proxy and `EngineGlobals` behave as in ADR-0018 D2 |
+| D2 | both games, no game loaded: `numCharacters=0`, `selectedID=-1`, no selected ids, `selected=nil`, the engine's own list count 0, portrait slots 0-5 all `-1`, **slot 6 `0`**, `GetInPortrait(0)=nil` | the empty state and the `0` out-of-range result (fact 10) on the real engine; an empty portrait slot holds `-1` (resolves the portrait half of A6) |
+| D3 | **PST**, party of 2: both selected: `selectedID=8781958`, `allSelectedIDs=8781958,8847495`, `allSelected=2`, list count 2; only the second portrait: `8847495` (list count 1); only the first: `8781958`; `numCharacters=2`; portraits `[0:8781958 1:8847495 2:-1 ...]`; `selected` and `portrait0` are `CGameSprite` | the offsets of `m_group`, `m_memberList`, the node payload, `m_charactersPortrait` and `m_nCharacters` are right on PST; ids come in list order; the leader is the first element |
+| D4 | **IWD 2.7.3.2**, party of 6: `numCharacters=6`; portraits `[0:137627699 1:137693236 2:137758773 3:137824310 4:137889847 5:137955384]`; with only the 3rd portrait selected `selectedID=137758773`, with the 6th `137955384`, with the 4th `137824310`, each with one selected id and list count 1; `selected=CGameSprite` | the same on the 2.7.3.2 library, 6-slot portrait array fully populated |
+
+**Not shown:** a party that is loaded while **nothing** is selected (the list was empty only with no game loaded); more than one selected member on IWD (only PST showed two); the leader rule under a different selection order (what the engine does is "first in the list", which is all this ADR asserts); BG, BG2, SoD, other devices, 32-bit ABIs; `GetInPortrait` for a slot other than 0; any write.
 
 ## Pending
 
-- A sprite actually selected on screen versus the list contents (needs a person at the device).
-- Whether an empty portrait slot reads `-1` (A6 shows it for `m_characters` only).
+- The device checks listed under "Not shown" above (nothing selected with a party loaded, a multi-selection on a v2.7 game, the other games).
 - `m_group`'s other fields, the writers (`set`, `Int64` writes) and 32-bit ABIs (arm64 only, as everywhere).
