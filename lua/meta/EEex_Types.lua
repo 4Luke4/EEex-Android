@@ -32,9 +32,43 @@ function GameAreaArray:getReference(index) end
 ---@param area CGameArea|nil
 function GameAreaArray:set(index, area) end
 
+-- The party group (ADR-0019): only the member list is exposed.
+---@class CTypedPtrList_long_CNode
+---@field pNext CTypedPtrList_long_CNode|nil Next node, or nil at the end.
+---@field pPrev CTypedPtrList_long_CNode|nil Previous node, or nil at the start.
+---@field data integer The payload: an object id (a 64-bit signed integer; read-only).
+
+---@class CTypedPtrList_long
+---@field m_pNodeHead CTypedPtrList_long_CNode|nil First node, or nil for an empty list.
+---@field m_pNodeTail CTypedPtrList_long_CNode|nil Last node, or nil for an empty list.
+---@field m_nCount integer Number of nodes.
+
+---@class CAIGroup
+---@field m_memberList CTypedPtrList_long The member ids, in order (read-only field).
+
+-- Upstream's `Array<int,6>`: six 32-bit integers. An index outside 0-5 gives 0 from `get`, nil
+-- from `getReference`, and `set` is not implemented (ADR-0019 decision 2).
+---@class IntArray6
+---@field size integer Number of slots (6).
+---@field lastIndex integer Index of the last slot (5).
+local IntArray6 = {}
+
+--- Returns the integer in slot `index`, or `0` for an index outside 0-5.
+---@param index integer
+---@return integer value
+function IntArray6:get(index) end
+
+--- Returns a userdata located AT slot `index`, or `nil` outside 0-5.
+---@param index integer
+---@return userdata|nil reference
+function IntArray6:getReference(index) end
+
 ---@class EEex_CInfGame
 ---@field m_visibleArea integer Slot of the visible area in `m_gameAreas` (an unsigned byte).
 ---@field m_gameAreas GameAreaArray The 12 area slots (read-only).
+---@field m_group CAIGroup The party group (read-only field).
+---@field m_charactersPortrait IntArray6 The object id in each portrait slot (read-only field).
+---@field m_nCharacters integer Number of party members (a signed 16-bit integer).
 
 ---@class EEex_CBaldurChitin
 ---@field m_pObjectGame EEex_CInfGame|nil The game object; nil until the engine creates it.

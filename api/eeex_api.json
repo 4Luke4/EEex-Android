@@ -2245,7 +2245,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Sprite_GetAllSelectedIDs",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GameObject_GetClass",
@@ -2267,7 +2267,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Sprite_GetSelected",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GameObject_GetSelectedID",
@@ -2277,7 +2277,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Sprite_GetSelectedID",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GameObject_GetUnderCursor",
@@ -2347,7 +2347,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Sprite_IterateSelected",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GameObject_IterateSelectedIDs",
@@ -2359,7 +2359,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Sprite_IterateSelectedIDs",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_GameState_AddAfterIncludesListener",
@@ -10210,7 +10210,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_GetAllSelectedIDs",
@@ -10220,7 +10220,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_GetCastTimer",
@@ -10331,7 +10331,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_GetInPortraitID",
@@ -10343,7 +10343,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_GetKnownInnateSpellsIterator",
@@ -10612,7 +10612,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_GetPersonalSpace",
@@ -10646,7 +10646,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_GetSelectedID",
@@ -10656,7 +10656,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_GetSpellButtonDataIteratorFrom2DA",
@@ -11075,7 +11075,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_IterateSelectedIDs",
@@ -11087,7 +11087,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Sprite_LoadedWithUUIDCallback",
