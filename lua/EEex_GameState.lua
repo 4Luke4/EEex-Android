@@ -12,11 +12,13 @@
 -- `m_pObjectGame` is the game and `m_pEngineWorld` the world screen. Nothing is null-checked:
 -- before a game exists those are nil and the call raises a Lua error.
 --
--- LISTENERS (maintainer decision, ADR-0020 decision 3)
---   Only the INITIALIZED listeners run in this build (the bridge calls LuaHook_OnInitialized when
---   the engine's `CLUAConsole::LuaInit()` returns). The destroyed, shutdown, before-includes and
---   after-includes listeners can be registered, but no engine hook calls their Hook_* functions
---   yet: those hook points are not established on Android.
+-- LISTENERS (ADR-0020 decision 3, ADR-0021)
+--   The bridge calls the Hook_* functions below from engine hooks: LuaHook_OnInitialized when
+--   `CLUAConsole::LuaInit()` returns, Hook_OnBeforeIncludes / Hook_OnAfterIncludes around the
+--   engine's load of its `includes` script, Hook_OnDestroyed after `CInfGame::DestroyGame()`
+--   returns (it discards a game session) and Hook_OnBeforeShutdown before
+--   `CChitin::ShutDown()`. A hook that could not be installed on a given build is logged, and its
+--   listeners simply never run.
 --
 -- Globals kept on purpose (they are state or data that scripts written for EEex read or replace;
 -- listed in ADR-0020 decision 9): EEex_GameState_InputMode, the listener tables and the
@@ -137,13 +139,13 @@ EEex_GameState_Private_InitializedListeners = {}
 EEex_GameState_DestroyedListeners = {}
 EEex_GameState_ShutdownListeners = {}
 
---- Registers a function to call before the engine runs its Lua includes. NOT CALLED yet in this build.
+--- Registers a function to call before the engine runs its Lua includes.
 ---@param listener function The function to register.
 function EEex_GameState_AddBeforeIncludesListener(listener)
 	table.insert(EEex_GameState_Private_BeforeIncludesListeners, listener)
 end
 
---- Registers a function to call after the engine ran its Lua includes. NOT CALLED yet in this build.
+--- Registers a function to call after the engine ran its Lua includes.
 ---@param listener function The function to register.
 function EEex_GameState_AddAfterIncludesListener(listener)
 	table.insert(EEex_GameState_Private_AfterIncludesListeners, listener)
@@ -160,14 +162,15 @@ function EEex_GameState_AddInitializedListener(listener)
 	listener()
 end
 
---- Registers a function to call after the engine discarded a game session. NOT CALLED yet in
---- this build: the engine hook point is not established.
+--- Registers a function to call after the engine's `CInfGame::DestroyGame()` returned, which
+--- discards a game session. Seen on a device when a loaded game was left for the main menu; loading
+--- a game did not call it (ADR-0021 D2).
 ---@param listener function The function to register.
 function EEex_GameState_AddDestroyedListener(listener)
 	table.insert(EEex_GameState_DestroyedListeners, listener)
 end
 
---- Registers a function to call before the engine shuts down. NOT CALLED yet in this build.
+--- Registers a function to call before the engine shuts down.
 ---@param listener function The function to register.
 function EEex_GameState_AddShutdownListener(listener)
 	table.insert(EEex_GameState_ShutdownListeners, listener)
@@ -183,12 +186,12 @@ local function callAll(listeners)
 	end
 end
 
---- Calls the before-includes listeners (for an engine hook).
+--- Calls the before-includes listeners (the bridge calls it before the engine loads `includes`).
 function EEex_GameState_Hook_OnBeforeIncludes()
 	callAll(EEex_GameState_Private_BeforeIncludesListeners)
 end
 
---- Calls the after-includes listeners (for an engine hook).
+--- Calls the after-includes listeners (the bridge calls it after the engine loaded `includes`).
 function EEex_GameState_Hook_OnAfterIncludes()
 	callAll(EEex_GameState_Private_AfterIncludesListeners)
 end
@@ -202,12 +205,12 @@ function EEex_GameState_LuaHook_OnInitialized()
 	EEex_GameState_Private_InitializedListeners = {}
 end
 
---- Calls the destroyed listeners (for an engine hook).
+--- Calls the destroyed listeners (the bridge calls it after a game session was discarded).
 function EEex_GameState_Hook_OnDestroyed()
 	callAll(EEex_GameState_DestroyedListeners)
 end
 
---- Calls the shutdown listeners (for an engine hook).
+--- Calls the shutdown listeners (the bridge calls it before the engine shuts down).
 function EEex_GameState_Hook_OnBeforeShutdown()
 	callAll(EEex_GameState_ShutdownListeners)
 end

@@ -474,6 +474,14 @@ local function try(f, ...)
   return ok and tostring(v) or ('error: ' .. tostring(v))
 end
 out[#out + 1] = 'initListenerCalls=' .. tostring(EEEX_PROBE_INIT)
+do
+  local counts = {}
+  for _, kind in ipairs({'before-includes', 'after-includes', 'initialized', 'destroyed', 'shutdown'}) do
+    counts[#counts + 1] = kind .. '=' .. tostring((EEEX_PROBE_COUNTS or {})[kind] or 0)
+  end
+  out[#out + 1] = 'listenerCounts{' .. table.concat(counts, ' ') .. '}'
+  out[#out + 1] = 'firstFirings=' .. table.concat(EEEX_PROBE_ORDER or {}, '>')
+end
 out[#out + 1] = 'alreadyInitialized=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
 out[#out + 1] = 'inputMode=' .. try(EEex_GameState_GetInputMode)
 out[#out + 1] = 'wouldProcess=' .. try(EEex_GameState_WouldWorldScreenProcessInput)
@@ -483,11 +491,32 @@ out[#out + 1] = 'probeVar=' .. try(EEex_GameState_GetGlobalInt, 'EEEXANDROIDPROB
 return 'gamestate: ' .. table.concat(out, ' ')
 )LUA";
 
-// Registers the initialized listener at bootstrap time (before LuaInit), to test the REAL firing.
+// Registers the listeners at bootstrap time (before LuaInit), to test the REAL firing.
+// ADR-0021: it also registers one listener of every other kind. Each logs one `lua probe listener`
+// line with a running sequence number, so the order in which the engine fires them (before/after
+// includes, initialized, destroyed, shutdown) can be read from the log without any mod.
 constexpr const char kRegisterChunk[] = R"LUA(
 EEEX_PROBE_INIT = 0
-EEex_GameState_AddInitializedListener(function() EEEX_PROBE_INIT = EEEX_PROBE_INIT + 1 end)
-return 'initialized listener registered; already=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
+EEEX_PROBE_SEQ = 0
+-- The counters are repeated in the periodic `gamestate` line: the device drops log lines over a
+-- per-process quota at start-up, so a single early line is not proof that a listener did not run.
+EEEX_PROBE_COUNTS = {}
+EEEX_PROBE_ORDER = {}
+local function note(kind)
+  EEEX_PROBE_SEQ = EEEX_PROBE_SEQ + 1
+  EEEX_PROBE_COUNTS[kind] = (EEEX_PROBE_COUNTS[kind] or 0) + 1
+  if #EEEX_PROBE_ORDER < 8 then EEEX_PROBE_ORDER[#EEEX_PROBE_ORDER + 1] = kind end
+  EEex_Print('lua probe listener ' .. kind .. ' seq=' .. EEEX_PROBE_SEQ)
+end
+EEex_GameState_AddInitializedListener(function()
+  EEEX_PROBE_INIT = EEEX_PROBE_INIT + 1
+  note('initialized')
+end)
+EEex_GameState_AddBeforeIncludesListener(function() note('before-includes') end)
+EEex_GameState_AddAfterIncludesListener(function() note('after-includes') end)
+EEex_GameState_AddDestroyedListener(function() note('destroyed') end)
+EEex_GameState_AddShutdownListener(function() note('shutdown') end)
+return 'listeners registered; already=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
 )LUA";
 
 // The WRITE part, run exactly ONCE per process (maintainer-approved protocol, ADR-0020): one
