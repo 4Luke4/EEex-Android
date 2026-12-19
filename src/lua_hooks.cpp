@@ -25,6 +25,7 @@
 #include "build_id.h"
 #include "engine_layout.h"
 #include "lua_chunks.h"
+#include "lua_engine_hooks.h"
 #include "lua_gamestate.h"
 #include "lua_natives.h"
 #include "lua_userdata.h"
@@ -64,7 +65,6 @@ constexpr const char* kSymAddKey = "_ZN13CVariableHash6AddKeyER9CVariable";
 constexpr const char* kSymSetInputMode = "_ZN9CGameSave12SetInputModeEj";
 constexpr const char* kSymTogglePause = "_ZN12CScreenWorld15TogglePauseGameEhhihh";
 constexpr const char* kSymPopupActive = "_Z11popupActivev";
-constexpr int kTypeFunction = 6;  // lua.h LUA_TFUNCTION
 
 using BootstrapFn = void (*)();
 BootstrapFn g_original = nullptr;
@@ -185,29 +185,28 @@ void bootstrap_lua_replacement() {
     }
 }
 
-/// Calls the global Lua function `EEex_GameState_LuaHook_OnInitialized` in a protected call: the
-/// "engine is initialised" moment of upstream. A missing function or a failing call is logged and
-/// never reaches the game.
-void call_initialized_hook(lua_State* L) {
-    const int top = g_api.gettop(L);
-    g_api.getglobal(L, "EEex_GameState_LuaHook_OnInitialized");
-    if (g_api.type(L, -1) != kTypeFunction) {
-        __android_log_print(ANDROID_LOG_WARN, kTag,
-                            "Lua bridge: EEex_GameState_LuaHook_OnInitialized is not defined");
-        g_api.settop(L, top);
-        return;
+/// Calls the global Lua function `name` through the shared protected call (lua_engine_hooks.h) and
+/// logs the outcome; `what` names the listeners for the log ("initialized", "destroyed", ...). A
+/// missing function, an error or a null state is logged and never reaches the game.
+void run_lua_hook(const char* name, const char* what) {
+    const enginehooks::CallOutcome outcome =
+        enginehooks::call_lua_global(g_api, static_cast<lua_State*>(*g_state_slot), name);
+    switch (outcome.status) {
+        case enginehooks::CallStatus::Called:
+            __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: %s listeners ran", what);
+            break;
+        case enginehooks::CallStatus::NoState:
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "Lua bridge: %s listeners not run: no Lua state", what);
+            break;
+        case enginehooks::CallStatus::Missing:
+            __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: %s is not defined", name);
+            break;
+        case enginehooks::CallStatus::Failed:
+            __android_log_print(ANDROID_LOG_ERROR, kTag, "Lua bridge: %s failed (status %d): %s",
+                                name, outcome.lua_status, outcome.message);
+            break;
     }
-    const int status = g_api.pcallk(L, 0, 0, 0, 0, nullptr);
-    if (status != 0) {
-        const char* text = g_api.tolstring(L, -1, nullptr);
-        __android_log_print(
-            ANDROID_LOG_ERROR, kTag,
-            "Lua bridge: EEex_GameState_LuaHook_OnInitialized failed (status %d): %s", status,
-            text != nullptr ? text : "(no message)");
-    } else {
-        __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: initialized listeners ran");
-    }
-    g_api.settop(L, top);
 }
 
 /// Replacement for CLUAConsole::LuaInit(): let the engine finish its Lua set-up, then tell the
@@ -216,7 +215,7 @@ void lua_init_replacement() {
     g_original_lua_init();
     auto* L = static_cast<lua_State*>(*g_state_slot);
     if (L == nullptr) return;
-    call_initialized_hook(L);
+    run_lua_hook("EEex_GameState_LuaHook_OnInitialized", "initialized");
     for (std::size_t i = 0; i < g_subscriber_count; ++i) {
         if (g_subscribers[i].after_lua_init != nullptr) g_subscribers[i].after_lua_init(L);
     }
