@@ -1,6 +1,6 @@
 # ADR-0021: engine hooks that fire the destroyed, shutdown and includes listeners
 
-- **Status:** Proposed. Host-tested; the device run is **pending** (see "Verified on a device").
+- **Status:** Accepted. Host-tested, and run on one device (OnePlus Pad 3, Android 16, arm64) with PST:EE 3.2.2.0 and IWD:EE 2.7.3.2: see "Verified on a device".
 - **Date:** 2026-12-19
 - **Deciders:** project maintainer (chose this step on 2026-12-19: close the gap left by ADR-0020, where the destroyed, shutdown, before-includes and after-includes listeners could be registered but nothing fired them). The implementer's choices are marked "named difference".
 - **Relates to:** [ADR-0020](0020-game-state.md) (decision 3 and decision 4: the listener functions and the shared `LuaInit` hook), [ADR-0007](0007-lua-bridge.md), InfinityLoader-Android ADR-0010 fact 6 (one hook per function); ROADMAP Milestone 2 item 9; CONTRIBUTING §1.
@@ -56,7 +56,15 @@ Upstream's `EEex_GameState_Patch.lua` was read for **where** its four hooks sit 
 
 ## Verified on a device
 
-**Pending.** To fill in after the run (OnePlus Pad 3, PST 3.2.2.0 and IWD 2.7.3.2, probe on): that each probe listener fires, in which order relative to `initialized listeners ran` (A5), how often the destroyed listeners fire for a load and for a return to the main menu, and whether the shutdown listeners fire when the player quits.
+OnePlus Pad 3 (`OPD2415`, Android 16, arm64), PST:EE 3.2.2.0 and IWD:EE 2.7.3.2, both patched with the test key and updated **in place** with the branch build and the probe on (`debug.eeex.lua_probe=1`), then **restored** from the base APK pulled before (SHA-256 equal: PST `657b27ea...`, IWD `914868ef...`); the property was cleared. The player did, by hand: load a saved game, return to the main menu, quit with the game's own button. The probe's listeners print `lua probe listener <kind> seq=<n>` (the sequence number counts every firing of every kind). Logcats: `eeex-test/logs/tablet/{pst,iwd}/logcat-2026-12-19-listeners.txt`.
+
+| # | Result | What it shows |
+| --- | --- | --- |
+| D1 | **PST**: `before-includes` seq 1 at 19:40:27.917, `after-includes` seq 2 at 19:40:27.924 (7 ms later), `initialized` seq 3 at 19:40:27.972. **IWD** (the final build): `before-includes`, `after-includes`, `initialized` once each, in that order (`listenerCounts{before-includes=1 after-includes=1 initialized=1 ...} firstFirings=before-includes>after-includes>initialized`; the first two lines are in the log, the third only through the counters). | The `includes` hooks fire once, **before the initialized listeners**: A5's order is right and the sentence of ADR-0020 A10 that said the opposite is corrected. |
+| D2 | **PST** and **IWD**: after the player loaded a game and returned to the menu, **one** `destroyed` line per process (PST seq 4 at 19:41:48.782; IWD seq 4 at 19:44:39.441), followed by `shutdown` (seq 5) when the player quit (PST 19:41:55.325, IWD 19:44:43.445), after which the process ended (`pidof` empty). The sequence numbers are consecutive, so no firing was lost to the log quota. IWD was launched a second time and behaved the same way (`destroyed` seq 4, `shutdown` seq 5). | `DestroyGame` fires the destroyed listeners and `ShutDown` the shutdown listeners on both games; the shutdown listeners run before the process exits (A7). No `destroyed` line follows the `shutdown` one. |
+| D3 | No bridge error line (`failed`, `not defined`, `cannot resolve`, `hook on ... failed`) in either run; both games reached their menu and played normally. | The three hooks install on both builds and the game goes on. |
+
+**Pending / not shown:** which of the two actions (the load, the return to the menu) produced the single `destroyed` firing (the actions were not timed separately, and one firing per process was seen for both together); a second discard in one process; the other 2.7.3.2 games (BG, BG2, SoD share IWD's library, ADR-0015, but were not run); other devices; 32-bit ABIs. The PST run used the build of commit `45e92b7`; the later commit only added the probe's counters (the hook code is identical); IWD ran the final build.
 
 ## Consequences
 
