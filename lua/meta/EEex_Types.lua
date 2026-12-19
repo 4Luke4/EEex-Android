@@ -194,3 +194,42 @@ function EEex_CScreenWorld:TogglePauseGame(visualPause, sendMessage, idPlayerPau
 --- True while a modal popup is open.
 ---@return boolean
 function EngineGlobals.popupActive() end
+
+-- ---- SDL events and key helpers (ADR-0022) ----
+---@class SDL_Keysym
+---@field sym integer The SDL key code (`SDL_Keycode`, signed 32-bit).
+
+---@class SDL_KeyboardEvent
+---@field type integer The event type (unsigned 32-bit).
+---@field repeat integer Non-zero for an auto-repeat (unsigned byte).
+---@field keysym SDL_Keysym The key (a sub-object at the same address, never nil).
+
+---@class SDL_MouseButtonEvent
+---@field type integer The event type (unsigned 32-bit).
+---@field button integer The button: 1 left, 2 middle, 3 right (unsigned byte).
+
+--- The event buffer SDL filled. `key` and `button` are the same bytes seen as two structures; read
+--- the one that matches `type`. Valid only during the call it was passed to.
+---@class SDL_Event
+---@field type integer The event type (unsigned 32-bit): compare with `SDL_EventType`.
+---@field key SDL_KeyboardEvent The event as a key event.
+---@field button SDL_MouseButtonEvent The event as a mouse-button event.
+
+--- The event types EEex's key hook looks at (SDL 2.0.4 values).
+---@class SDL_EventTypeTable
+---@field SDL_KEYDOWN integer
+---@field SDL_KEYUP integer
+---@field SDL_MOUSEBUTTONDOWN integer
+---@field SDL_MOUSEBUTTONUP integer
+---@type SDL_EventTypeTable
+SDL_EventType = {}
+
+--- SDL's `SDL_GetKeyFromName`: the key code for a name, 0 when unknown.
+---@param name string
+---@return integer key
+function EngineGlobals.SDL_GetKeyFromName(name) end
+
+--- SDL's `SDL_GetKeyName`: the name of a key code, "" when unknown.
+---@param key integer
+---@return string name
+function EngineGlobals.SDL_GetKeyName(key) end

@@ -3662,7 +3662,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_AddReleasedListener",
@@ -3674,7 +3674,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_EnterCaptureMode",
@@ -3686,7 +3686,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_ExitCaptureMode",
@@ -3696,7 +3696,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_GetFromName",
@@ -3708,7 +3708,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_GetName",
@@ -3720,7 +3720,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_GetPressedCount",
@@ -3730,7 +3730,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_GetPressedStack",
@@ -3740,7 +3740,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_Hook_AfterEventsPoll",
@@ -3752,7 +3752,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_IsDown",
@@ -3764,7 +3764,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_Private_OnPressed",
@@ -3777,7 +3777,7 @@
    "visibility": "private",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_Private_OnReleased",
@@ -3789,7 +3789,7 @@
    "visibility": "private",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Key_Private_RemoveFromPressedStack",
@@ -3801,7 +3801,7 @@
    "visibility": "private",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Keybinds_Cast",

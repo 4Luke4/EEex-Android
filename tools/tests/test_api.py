@@ -236,6 +236,11 @@ class LuaCatsStyleTests(unittest.TestCase):
         "EEex_GameState_Hook_OnBeforeShutdown",
         "EEex_Variable_SetInt",
         "EEex_Variable_SetString",
+        "EEex_Key_AddPressedListener",
+        "EEex_Key_AddReleasedListener",
+        "EEex_Key_EnterCaptureMode",
+        "EEex_Key_ExitCaptureMode",
+        "EEex_Key_Private_RemoveFromPressedStack",
     }
 
     def comment_block_above(self, lines, index):

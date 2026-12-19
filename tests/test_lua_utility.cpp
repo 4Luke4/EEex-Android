@@ -91,7 +91,12 @@ void count_globals(lua_State* L, int* all, int* eeex_named) {
         ++*all;
         // Only look at string keys: lua_tostring would convert a number key in place and confuse
         // next().
-        if (lua_type(L, -1) == LUA_TSTRING && std::strncmp(lua_tostring(L, -1), "EEex_", 5) == 0) {
+        // `SDL_EventType` is the one deliberate exception: the enumeration table that scripts
+        // written for EEex compare `event.type` with (ADR-0022 decision 6); the engine's SDL
+        // binding owns that name upstream.
+        if (lua_type(L, -1) == LUA_TSTRING &&
+            (std::strncmp(lua_tostring(L, -1), "EEex_", 5) == 0 ||
+             std::strcmp(lua_tostring(L, -1), "SDL_EventType") == 0)) {
             ++*eeex_named;
         }
     }
