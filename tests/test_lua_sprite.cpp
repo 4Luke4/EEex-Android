@@ -220,7 +220,8 @@ void test_selection_empty_and_filled(const Offsets& o) {
               "local seen = {} EEex_Sprite_IterateSelectedIDs(function(id) "
               "seen[#seen + 1] = id end) return table.concat(seen, ',')") == "10,20,30");
 
-    // An id the engine does not know gives a nil sprite but still counts in the collection call.
+    // An id the engine does not know gives a nil sprite, and `table.insert(t, nil)` adds nothing
+    // visible: the collected table keeps length 1.
     w.set_members({10, 99});
     CHECK(run(f.L, "local t = EEex_Sprite_GetAllSelected() return #t .. ':' .. tostring(t[2])") ==
           "1:nil");  // table.insert(t, nil) appends nothing visible: length stays 1
