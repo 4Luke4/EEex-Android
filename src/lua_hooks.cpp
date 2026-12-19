@@ -231,7 +231,8 @@ void lua_init_replacement() {
 // ---- The listener hooks (ADR-0021) ------------------------------------------------------------
 // Each replacement hands its arguments to the original UNCHANGED and returns what the original
 // returned, as a 64-bit value: ADR-0021 A9 could not establish whether DestroyGame/uiDoFile return
-// anything, and forwarding x0 is correct for both a void and a value-returning function.
+// anything, and forwarding x0 is correct for a void, an integer or a pointer result (a floating-
+// point or multi-register result is not covered; A9's evidence makes it unlikely).
 
 using DestroyGameFn = std::uintptr_t (*)(void* self, unsigned char a, unsigned char b);
 using ShutDownFn = std::uintptr_t (*)(void* self, int code, const char* a, const char* b);
@@ -242,8 +243,8 @@ UiDoFileFn g_original_ui_do_file = nullptr;
 enginehooks::IncludesGate g_includes_gate;
 
 /// Replacement for CInfGame::DestroyGame(): the destroyed listeners run AFTER it returned (it has
-/// one exit, ADR-0021 A2). It is called from many places, so this fires every time a game session
-/// is discarded (loading, a new game, leaving to the main menu, and the destructor at exit).
+/// one exit, ADR-0021 A2). It has many callers, so it fires for each of them; which user actions
+/// reach it was checked on a device only for leaving a loaded game for the main menu (ADR-0021 D2).
 std::uintptr_t destroy_game_replacement(void* self, unsigned char a, unsigned char b) {
     const std::uintptr_t result = g_original_destroy_game(self, a, b);
     run_lua_hook("EEex_GameState_Hook_OnDestroyed", "destroyed");

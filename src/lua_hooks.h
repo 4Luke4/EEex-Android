@@ -24,8 +24,7 @@
 //      This second hook is best effort: when it cannot be installed the game goes on and the
 //      initialized listeners simply never run (logged).
 //   6. three more best-effort hooks fire the other GameState listeners (ADR-0021), each by calling
-//   a
-//      Lua function of lua/EEex_GameState.lua: `uiDoFile("includes")` is surrounded by
+//      a Lua function of lua/EEex_GameState.lua: `uiDoFile("includes")` is surrounded by
 //      `..._Hook_OnBeforeIncludes` / `..._Hook_OnAfterIncludes` (the engine's own load of the
 //      script, once), `CInfGame::DestroyGame()` is followed by `..._Hook_OnDestroyed` and
 //      `CChitin::ShutDown()` is preceded by `..._Hook_OnBeforeShutdown`.

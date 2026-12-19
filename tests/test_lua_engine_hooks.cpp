@@ -122,6 +122,27 @@ void test_error_is_contained_and_reported() {
     lua_close(L);
 }
 
+int refuse_stack_growth(lua_State*, int) {
+    return 0;
+}
+
+void test_stack_that_cannot_grow_is_a_failure_that_touches_nothing() {
+    // lua_checkstack returns 0 when the stack cannot grow. The call must then give up BEFORE it
+    // pushes anything: a failure with its own message, the function never called.
+    lua_State* L = new_state();
+    CHECK(luaL_dostring(L, "called = false; function Hook() called = true end") == 0);
+    eeex::lua::Api api = g_api;
+    api.checkstack = &refuse_stack_growth;
+    const int top = lua_gettop(L);
+    const auto outcome = call_lua_global(api, L, "Hook");
+    CHECK(outcome.status == CallStatus::Failed);
+    CHECK(outcome.lua_status == 0);  // not a Lua status: the message says what happened
+    CHECK(std::string(outcome.message).find("cannot grow") != std::string::npos);
+    CHECK(lua_gettop(L) == top);
+    CHECK(run(L, "return tostring(called)") == "false");
+    lua_close(L);
+}
+
 void test_long_error_message_is_cut_not_overflowed() {
     lua_State* L = new_state();
     CHECK(luaL_dostring(L, "function Long() error(string.rep('x', 5000), 0) end") == 0);
@@ -218,6 +239,7 @@ int main() {
     test_missing_and_non_function_globals();
     test_called_runs_the_current_global();
     test_error_is_contained_and_reported();
+    test_stack_that_cannot_grow_is_a_failure_that_touches_nothing();
     test_long_error_message_is_cut_not_overflowed();
     test_game_state_hooks_run_their_listeners();
     test_hook_functions_missing_before_the_lua_is_loaded();

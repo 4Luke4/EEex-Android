@@ -16,7 +16,7 @@
 --   The bridge calls the Hook_* functions below from engine hooks: LuaHook_OnInitialized when
 --   `CLUAConsole::LuaInit()` returns, Hook_OnBeforeIncludes / Hook_OnAfterIncludes around the
 --   engine's load of its `includes` script, Hook_OnDestroyed after `CInfGame::DestroyGame()`
---   returns (every time a game session is discarded) and Hook_OnBeforeShutdown before
+--   returns (it discards a game session) and Hook_OnBeforeShutdown before
 --   `CChitin::ShutDown()`. A hook that could not be installed on a given build is logged, and its
 --   listeners simply never run.
 --
@@ -162,8 +162,9 @@ function EEex_GameState_AddInitializedListener(listener)
 	listener()
 end
 
---- Registers a function to call after the engine discarded a game session (called every time
---- one is discarded: loading a game, a new game, leaving to the main menu, quitting).
+--- Registers a function to call after the engine's `CInfGame::DestroyGame()` returned, which
+--- discards a game session. Seen on a device when a loaded game was left for the main menu; loading
+--- a game did not call it (ADR-0021 D2).
 ---@param listener function The function to register.
 function EEex_GameState_AddDestroyedListener(listener)
 	table.insert(EEex_GameState_DestroyedListeners, listener)
