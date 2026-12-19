@@ -66,6 +66,47 @@ inline constexpr Field kPrimitiveIntFields[] = {
     {"value", 0x00, Kind::Int32, "Primitive<int>", nullptr},
 };
 
+// ---- The party group's member list (ADR-0019) -----------------------------------------------
+//
+// `CInfGame::m_group` is a `CAIGroup`; its `m_memberList` (a `CTypedPtrList<CPtrList,long>`: a
+// CPtrList whose payloads are object ids) is embedded at +0x8 of the group, the same in both
+// builds (ADR-0019 fact A1: `CAIGroup::GetGroupLeader()` reads the head at group +0x10 and the
+// count at group +0x20, i.e. list +0x8 and +0x18). The list has exactly the CPtrList fields (fact 3
+// above) but its nodes carry a 64-bit signed `data` (ADR-0019 fact A2: the id is stored
+// sign-extended by `CPtrList::AddTail(void*)`). Only `m_memberList` of the group is evidenced.
+inline constexpr Field kCAIGroupFields[] = {
+    {"m_memberList", 0x08, Kind::Embedded, "CTypedPtrList<CPtrList,long>", nullptr},
+};
+inline constexpr Field kLongListFields[] = {
+    {"m_pNodeHead", 0x08, Kind::Pointer, "CTypedPtrList<CPtrList,long>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,long>::CNode>"},
+    {"m_pNodeTail", 0x10, Kind::Pointer, "CTypedPtrList<CPtrList,long>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,long>::CNode>"},
+    {"m_nCount", 0x18, Kind::Int32, "Primitive<int>", "Primitive<int>"},
+    {"m_pNodeFree", 0x20, Kind::Pointer, "CTypedPtrList<CPtrList,long>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,long>::CNode>"},
+    {"m_pBlocks", 0x28, Kind::Pointer, "CPlex", "Pointer<CPlex>"},
+    {"m_nBlockSize", 0x30, Kind::Int32, "Primitive<int>", "Primitive<int>"},
+};
+inline constexpr Field kLongNodeFields[] = {
+    {"pNext", 0x00, Kind::Pointer, "CTypedPtrList<CPtrList,long>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,long>::CNode>"},
+    {"pPrev", 0x08, Kind::Pointer, "CTypedPtrList<CPtrList,long>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,long>::CNode>"},
+    {"data", 0x10, Kind::Int64, "Primitive<long>", "Primitive<long>"},
+};
+inline constexpr Field kPointerLongNodeFields[] = {
+    {"reference", 0x00, Kind::Pointer, "CTypedPtrList<CPtrList,long>::CNode", nullptr},
+};
+inline constexpr Field kPrimitiveLongFields[] = {
+    {"value", 0x00, Kind::Int64, "Primitive<long>", nullptr},
+};
+inline constexpr Field kPrimitiveInt16Fields[] = {
+    {"value", 0x00, Kind::Int16, "Primitive<__int16>", nullptr},
+};
+// `Array<int,6>`: six consecutive 32-bit integers, 24 bytes (ADR-0019 fact A4).
+inline constexpr userdata::ArrayInfo kInt6Array = {6, nullptr, "Primitive<int>", true};
+
 // `CPlex` (the block list of CPtrList) and `UnmappedUserType` (what upstream calls any pointer
 // whose type has no binding) have no fields here: they are opaque handles that can be passed
 // around and converted with EEex_UDToPtr.
@@ -78,6 +119,15 @@ inline constexpr Type kArm64Types[] = {
     {"Primitive<int>", 4, kPrimitiveIntFields, 1},
     {"CPlex", 0, nullptr, 0},
     {"UnmappedUserType", 0, nullptr, 0},
+    {"CAIGroup", 0, kCAIGroupFields, sizeof kCAIGroupFields / sizeof kCAIGroupFields[0]},
+    {"CTypedPtrList<CPtrList,long>", 0, kLongListFields,
+     sizeof kLongListFields / sizeof kLongListFields[0]},
+    {"CTypedPtrList<CPtrList,long>::CNode", 0x18, kLongNodeFields,
+     sizeof kLongNodeFields / sizeof kLongNodeFields[0]},
+    {"Pointer<CTypedPtrList<CPtrList,long>::CNode>", 8, kPointerLongNodeFields, 1},
+    {"Primitive<long>", 8, kPrimitiveLongFields, 1},
+    {"Primitive<__int16>", 2, kPrimitiveInt16Fields, 1},
+    {"Array<int,6>", 24, nullptr, 0, &kInt6Array},
 };
 
 /// The types shared by every arm64 build (the CPtrList layouts are identical in IWD and PST); the
@@ -107,13 +157,23 @@ inline constexpr Field kChitinFieldsPst[] = {
 // CInfGame::m_visibleArea (1 byte): +0x6590 IWD, +0xa178 PST (fact 4); CInfGame::m_gameAreas
 // (12 `CGameArea*`, embedded, so it is a sub-object at the field's address): +0x6598 IWD,
 // +0xa180 PST (fact 5).
+//
+// ADR-0019 adds the party fields (facts A3-A5): `m_group` (an embedded CAIGroup) IWD +0x66b0 /
+// PST +0xa290, `m_charactersPortrait` (an embedded `Array<int,6>`) +0x6618 / +0xa200 and
+// `m_nCharacters` (signed 16-bit) +0x6630 / +0xa218.
 inline constexpr Field kInfGameFieldsIwd[] = {
     {"m_visibleArea", 0x6590, Kind::Uint8, "Primitive<__int8>", "Primitive<__int8>"},
     {"m_gameAreas", 0x6598, Kind::Embedded, "Array<CGameArea*,12>", nullptr},
+    {"m_charactersPortrait", 0x6618, Kind::Embedded, "Array<int,6>", nullptr},
+    {"m_nCharacters", 0x6630, Kind::Int16, "Primitive<__int16>", "Primitive<__int16>"},
+    {"m_group", 0x66b0, Kind::Embedded, "CAIGroup", nullptr},
 };
 inline constexpr Field kInfGameFieldsPst[] = {
     {"m_visibleArea", 0xa178, Kind::Uint8, "Primitive<__int8>", "Primitive<__int8>"},
     {"m_gameAreas", 0xa180, Kind::Embedded, "Array<CGameArea*,12>", nullptr},
+    {"m_charactersPortrait", 0xa200, Kind::Embedded, "Array<int,6>", nullptr},
+    {"m_nCharacters", 0xa218, Kind::Int16, "Primitive<__int16>", "Primitive<__int16>"},
+    {"m_group", 0xa290, Kind::Embedded, "CAIGroup", nullptr},
 };
 
 // Wrappers and opaque types reachable from the chain (upstream's wrapper types). `setValue`
@@ -171,12 +231,14 @@ inline constexpr std::size_t kCommonTypeCount = sizeof kArm64Types / sizeof kArm
 inline constexpr std::size_t kBuildTypeCount = kCommonTypeCount + 8 + kGameObjectClassCount + 2;
 
 /// Builds the full type list of one game build: the shared types, then the build-specific ones.
-constexpr std::array<Type, kBuildTypeCount> make_types(const Field* chitin, const Field* inf_game) {
+template <std::size_t N>
+constexpr std::array<Type, kBuildTypeCount> make_types(const Field* chitin,
+                                                       const Field (&inf_game)[N]) {
     std::array<Type, kBuildTypeCount> all{};
     for (std::size_t i = 0; i < kCommonTypeCount; ++i) all[i] = kArm64Types[i];
     std::size_t n = kCommonTypeCount;
     all[n++] = {"EEex_CBaldurChitin", 0, chitin, 1};
-    all[n++] = {"EEex_CInfGame", 0, inf_game, 2};
+    all[n++] = {"EEex_CInfGame", 0, inf_game, N};
     all[n++] = {"CGameArea", 0, kGameAreaFields, 1};
     all[n++] = {"Pointer<EEex_CBaldurChitin>", 8, kPointerChitinFields, 1};
     all[n++] = {"Pointer<EEex_CInfGame>", 8, kPointerInfGameFields, 1};

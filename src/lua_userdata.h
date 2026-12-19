@@ -45,7 +45,10 @@ namespace eeex::userdata {
 enum class Kind : std::uint8_t {
     Int8,      ///< an 8-bit signed integer (`__int8`), seen by Lua as a number
     Uint8,     ///< an 8-bit unsigned integer (`unsigned __int8`), seen by Lua as a number
+    Int16,     ///< a 16-bit signed integer (`__int16`), seen by Lua as a number (ADR-0019)
     Int32,     ///< a 32-bit signed integer, seen by Lua as a number
+    Int64,     ///< a 64-bit signed integer (a C `long` on this ABI), seen by Lua as a number;
+               ///< READ-ONLY for now: a write raises "not implemented" (ADR-0019 decision 2)
     Pointer,   ///< a 64-bit pointer, seen by Lua as a userdata of type `target` (nil when null)
     Embedded,  ///< a sub-object stored IN the structure: seen as a userdata of type `target` at
                ///< the field's address (never nil); read-only, as upstream's `tolua_variable`
@@ -64,13 +67,17 @@ struct Field {
     const char* reference_type;
 };
 
-/// What makes a type a fixed-length ARRAY OF POINTERS (upstream's `Array<T*,N>` wrapper): the
-/// methods `get(i)`, `getReference(i)` and `set(i, v)` and the constants `size` and `lastIndex`.
-/// The elements are 8-byte pointers laid out one after the other from the object's address.
+/// What makes a type a fixed-length ARRAY (upstream's `Array<T,N>` wrapper): the methods
+/// `get(i)`, `getReference(i)` and `set(i, v)` and the constants `size` and `lastIndex`. The
+/// elements are laid out one after the other from the object's address, and are either 8-byte
+/// pointers (the default; `get` of a null one and every out-of-range `get` give nil) or 32-bit
+/// integers (`Array<int,N>`: `get` gives a number, **0** out of range, ADR-0019 fact 10; `set` is
+/// not implemented yet and raises).
 struct ArrayInfo {
-    std::uint32_t length;        ///< N
-    const char* element_target;  ///< type name of what `get` pushes (nil for a null element)
-    const char* reference_type;  ///< type name of what `getReference` pushes (at the element)
+    std::uint32_t length;         ///< N
+    const char* element_target;   ///< type name of what `get` pushes (pointer arrays only)
+    const char* reference_type;   ///< type name of what `getReference` pushes (at the element)
+    bool int32_elements = false;  ///< true: the elements are 32-bit integers, not pointers
 };
 
 /// One engine type.

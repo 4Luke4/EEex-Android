@@ -192,8 +192,22 @@ void push_field(lua_State* L, const Field& field, void* base) {
         case Kind::Uint8:
             g_api->pushnumber(L, static_cast<double>(*at));
             return;
+        case Kind::Int16: {
+            std::int16_t value;
+            std::memcpy(&value, at, sizeof value);
+            g_api->pushnumber(L, static_cast<double>(value));
+            return;
+        }
         case Kind::Int32: {
             std::int32_t value;
+            std::memcpy(&value, at, sizeof value);
+            g_api->pushnumber(L, static_cast<double>(value));
+            return;
+        }
+        case Kind::Int64: {
+            // A C `long` on this ABI. Lua numbers are doubles: exact up to 2^53, which holds
+            // every object id (a 32-bit value sign-extended, ADR-0019 fact A2).
+            std::int64_t value;
             std::memcpy(&value, at, sizeof value);
             g_api->pushnumber(L, static_cast<double>(value));
             return;
@@ -332,12 +346,23 @@ int newindex_event(lua_State* L) {
                     if (!integer_argument(L, key, 0, 255, true, value)) return 0;
                     *at = static_cast<unsigned char>(value);
                     return 0;
+                case Kind::Int16: {
+                    if (!integer_argument(L, key, SHRT_MIN, SHRT_MAX, false, value)) return 0;
+                    const auto narrow = static_cast<std::int16_t>(value);
+                    std::memcpy(at, &narrow, sizeof narrow);
+                    return 0;
+                }
                 case Kind::Int32: {
                     if (!integer_argument(L, key, INT_MIN, INT_MAX, false, value)) return 0;
                     const auto narrow = static_cast<std::int32_t>(value);
                     std::memcpy(at, &narrow, sizeof narrow);
                     return 0;
                 }
+                case Kind::Int64:
+                    // Loud stub (ADR-0019 decision 2): the range-check message for 64-bit
+                    // values has not been derived from upstream, and nothing needs the write.
+                    g_api->error(L, "writing the 64-bit field '%s' is not implemented", key);
+                    return 0;
                 case Kind::Pointer:
                     (void)store_pointer(L, 3, key, at);
                     return 0;
@@ -403,7 +428,17 @@ int array_get(lua_State* L) {
     std::uint64_t index = 0;
     if (!index_argument(L, "get", index)) return 0;
     if (index >= type->array->length) {
-        g_api->pushnil(L);
+        if (type->array->int32_elements) {
+            g_api->pushnumber(L, 0);  // upstream returns `(T)NULL`, i.e. 0 for an int array
+        } else {
+            g_api->pushnil(L);
+        }
+        return 1;
+    }
+    if (type->array->int32_elements) {
+        std::int32_t number;
+        std::memcpy(&number, self + index * sizeof number, sizeof number);
+        g_api->pushnumber(L, static_cast<double>(number));
         return 1;
     }
     void* element = nullptr;
@@ -426,7 +461,8 @@ int array_get_reference(lua_State* L) {
         g_api->pushnil(L);
         return 1;
     }
-    push_object_named(L, type->array->reference_type, self + index * sizeof(void*));
+    const std::size_t stride = type->array->int32_elements ? sizeof(std::int32_t) : sizeof(void*);
+    push_object_named(L, type->array->reference_type, self + index * stride);
     return 1;
 }
 
@@ -437,6 +473,11 @@ int array_set(lua_State* L) {
     std::uint64_t index = 0;
     if (!index_argument(L, "set", index)) return 0;
     if (index >= type->array->length) return 0;  // upstream: silently ignored
+    if (type->array->int32_elements) {
+        // Loud stub (ADR-0019 decision 2): the setter's error texts are not derived yet.
+        g_api->error(L, "set() on an integer array is not implemented");
+        return 0;
+    }
     (void)store_pointer(L, 3, "set", self + index * sizeof(void*));
     return 0;
 }

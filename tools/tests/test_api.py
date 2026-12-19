@@ -217,6 +217,8 @@ class LuaCatsStyleTests(unittest.TestCase):
         "EEex_Utility_IterateCPtrList",
         "EEex_Utility_IterateMapAsSorted",
         "EEex_Utility_Switch",
+        "EEex_Sprite_IterateSelectedIDs",
+        "EEex_Sprite_IterateSelected",
     }
 
     def comment_block_above(self, lines, index):

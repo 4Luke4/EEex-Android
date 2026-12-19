@@ -430,12 +430,50 @@ out[#out + 1] = 'underCursor=' .. tostring(okObj) .. ':' ..
 return 'game objects: ' .. table.concat(out, ' ')
 )LUA";
 
+// Observation of the party functions (ADR-0019): the selection (leader, all ids, the engine's own
+// list count), the party size, the six portrait ids and the sprite class behind the first slot. It
+// only READS; every call is protected, a failure is printed as the real error, never raised. Run at
+// every observation point: the selection changes while the tester taps portraits, so the periodic
+// ticks are the useful ones.
+constexpr const char kSpriteChunk[] = R"LUA(
+local out = {}
+local function try(f, ...)
+  local ok, v = pcall(f, ...)
+  return ok and tostring(v) or ('error: ' .. tostring(v))
+end
+local function classOf(o)
+  if o == nil then return 'nil' end
+  for _, name in ipairs({'CGameSprite','CGameAIBase','CGameObject'}) do
+    if getmetatable(o) == _G[name] then return name end
+  end
+  return 'other'
+end
+out[#out + 1] = 'numCharacters=' .. try(EEex_Sprite_GetNumCharacters)
+out[#out + 1] = 'selectedID=' .. try(EEex_Sprite_GetSelectedID)
+local okIds, ids = pcall(EEex_Sprite_GetAllSelectedIDs)
+out[#out + 1] = 'allSelectedIDs=' .. (okIds and table.concat(ids, ',') or ('error: ' .. tostring(ids)))
+local okSel, sel = pcall(EEex_Sprite_GetSelected)
+out[#out + 1] = 'selected=' .. (okSel and classOf(sel) or ('error: ' .. tostring(sel)))
+local okAll, all = pcall(EEex_Sprite_GetAllSelected)
+out[#out + 1] = 'allSelected=' .. (okAll and #all or ('error: ' .. tostring(all)))
+local okCount, count = pcall(function()
+  return EEex_EngineGlobal_CBaldurChitin.m_pObjectGame.m_group.m_memberList.m_nCount end)
+out[#out + 1] = 'listCount=' .. (okCount and tostring(count) or ('error: ' .. tostring(count)))
+local portraits = {}
+for i = 0, 6 do portraits[#portraits + 1] = i .. ':' .. try(EEex_Sprite_GetInPortraitID, i) end
+out[#out + 1] = 'portraitIDs=[' .. table.concat(portraits, ' ') .. ']'
+local okP, p0 = pcall(EEex_Sprite_GetInPortrait, 0)
+out[#out + 1] = 'portrait0=' .. (okP and classOf(p0) or ('error: ' .. tostring(p0)))
+return 'party: ' .. table.concat(out, ' ')
+)LUA";
+
 /// Run kChunk on `L` and log its result. Leaves the Lua stack exactly as it found it.
 void run_chunk(const char* when, void* L) {
     run_text(when, L, kChunk);
     run_text(when, L, kAreaChunk);
     run_text(when, L, kUdChunk);
     run_text(when, L, kObjectChunk);
+    run_text(when, L, kSpriteChunk);
     run_list_probe(when, L);
 }
 
@@ -532,6 +570,7 @@ std::uintptr_t update_replacement(void* self) {
     } else if (frame > kObserveAfterUpdates && frame % kAreaWatchEveryUpdates == 0 &&
                *g_state_slot != nullptr) {
         run_text("area watch", *g_state_slot, kAreaChunk);
+        run_text("party watch", *g_state_slot, kSpriteChunk);  // ADR-0019: cheap, every tick
         // The id scan is heavier and its line longer: only every 3rd watch tick (ADR-0017).
         if (++g_watch_ticks % 3 == 1) run_text("object watch", *g_state_slot, kObjectChunk);
     }
