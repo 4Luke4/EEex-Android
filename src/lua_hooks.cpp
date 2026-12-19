@@ -18,7 +18,10 @@
 #include "lua_hooks.h"
 
 #include <android/log.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -28,6 +31,7 @@
 #include "lua_chunks.h"
 #include "lua_engine_hooks.h"
 #include "lua_gamestate.h"
+#include "lua_key.h"
 #include "lua_natives.h"
 #include "lua_userdata.h"
 
@@ -72,6 +76,12 @@ constexpr const char* kSymAddKey = "_ZN13CVariableHash6AddKeyER9CVariable";
 constexpr const char* kSymSetInputMode = "_ZN9CGameSave12SetInputModeEj";
 constexpr const char* kSymTogglePause = "_ZN12CScreenWorld15TogglePauseGameEhhihh";
 constexpr const char* kSymPopupActive = "_Z11popupActivev";
+// The SDL functions behind the EEex_Key functions (ADR-0022 A1, A4): `int
+// SDL_PollEvent(SDL_Event*)`, `SDL_Keycode SDL_GetKeyFromName(const char*)` and `const char*
+// SDL_GetKeyName(SDL_Keycode)`. SDL is plain C, so the names are not mangled.
+constexpr const char* kSymPollEvent = "SDL_PollEvent";
+constexpr const char* kSymGetKeyFromName = "SDL_GetKeyFromName";
+constexpr const char* kSymGetKeyName = "SDL_GetKeyName";
 
 using BootstrapFn = void (*)();
 BootstrapFn g_original = nullptr;
@@ -88,6 +98,9 @@ userdata::GetShareFn g_get_share = nullptr;
 // The engine functions of the GameState natives; filled in install() (all or nothing).
 gamestate::Engine g_engine;
 bool g_engine_ready = false;
+// The SDL functions of the key natives; filled in install() (both or none).
+key::Engine g_key_engine;
+bool g_key_ready = false;
 using LuaInitFn = void (*)();
 LuaInitFn g_original_lua_init = nullptr;
 // Static variables handed to the userdata layer; `slot` is filled in install().
@@ -96,8 +109,16 @@ userdata::Global g_globals[] = {
      "Pointer<EEex_CBaldurChitin>"},
 };
 
+// The thread that created the Lua state, and how many SDL events the key hook has seen. The key
+// hook calls Lua from whichever thread polls SDL; ADR-0022 could not establish statically that this
+// is the thread that owns the state, so the first and the 100th event log both thread ids
+// (diagnostics only, nothing depends on them).
+std::atomic<long> g_bootstrap_thread{0};
+std::atomic<unsigned> g_poll_events{0};
+
 /// Replacement for bootstrapLua(): same signature (no arguments).
 void bootstrap_lua_replacement() {
+    g_bootstrap_thread.store(syscall(SYS_gettid), std::memory_order_relaxed);
     for (std::size_t i = 0; i < g_subscriber_count; ++i) {
         if (g_subscribers[i].before != nullptr) g_subscribers[i].before();
     }
@@ -172,6 +193,20 @@ void bootstrap_lua_replacement() {
                 ANDROID_LOG_ERROR, kTag,
                 "Lua bridge: game-state registration failed (status %d, stack %s): %s",
                 state.status, state.stack_restored ? "restored" : "NOT restored", state.message);
+        }
+    }
+    // The two SDL helpers of EEex_Key (EngineGlobals.SDL_GetKeyName / SDL_GetKeyFromName). They
+    // need no game build: SDL's own functions, called by name (ADR-0022 A4).
+    if (g_key_ready) {
+        const lua::RegisterResult keys = key::register_key_natives(g_api, L, g_key_engine);
+        if (keys.ok) {
+            __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: registered %zu key native(s)",
+                                keys.count);
+        } else {
+            __android_log_print(
+                ANDROID_LOG_ERROR, kTag,
+                "Lua bridge: key native registration failed (status %d, stack %s): %s", keys.status,
+                keys.stack_restored ? "restored" : "NOT restored", keys.message);
         }
     }
     // The natives exist; now run the embedded Lua sources (EEex_Utility.lua, ...), which may call
@@ -269,6 +304,50 @@ std::uintptr_t ui_do_file_replacement(const char* script) {
     return result;
 }
 
+// ---- The key hook (ADR-0022) ------------------------------------------------------------------
+
+using PollEventFn = int (*)(void* event);
+PollEventFn g_original_poll_event = nullptr;
+// Failures of the Lua hook are logged, but an input hook that fails on every event must not flood
+// the log (nor slow the frame down with logging): the first few are logged, then every 1000th.
+std::atomic<unsigned> g_poll_failures{0};
+std::atomic<bool> g_poll_missing_logged{false};
+constexpr unsigned kPollLogFirst = 5;
+constexpr unsigned kPollLogEvery = 1000;
+
+/// Replacement for SDL_PollEvent(): the original fills the event buffer, then Lua may swallow the
+/// event (it is then reported as "no event"). The only callers are the two polls of
+/// `CChitin::ProcessEvents()` (ADR-0022 A1), so every event the engine sees passes through here.
+int poll_event_replacement(void* event) {
+    const int result = g_original_poll_event(event);
+    if (result == 0) return 0;  // the end of the frame's queue: nothing to offer, no Lua call
+    // Logged at the first event and again at the 100th: the tested devices drop log lines over a
+    // per-process quota at start-up, so the first line may never reach logcat.
+    const unsigned event_number = g_poll_events.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (event_number == 1 || event_number == 100) {
+        __android_log_print(
+            ANDROID_LOG_INFO, kTag,
+            "Lua bridge: SDL event #%u on thread %ld (bootstrapLua ran on thread %ld)",
+            event_number, static_cast<long>(syscall(SYS_gettid)),
+            g_bootstrap_thread.load(std::memory_order_relaxed));
+    }
+    const key::PollOutcome outcome =
+        key::after_poll(g_api, static_cast<lua_State*>(*g_state_slot), event, result);
+    if (outcome.status == key::PollStatus::Failed) {
+        const unsigned n = g_poll_failures.fetch_add(1, std::memory_order_relaxed);
+        if (n < kPollLogFirst || n % kPollLogEvery == 0) {
+            __android_log_print(ANDROID_LOG_ERROR, kTag,
+                                "Lua bridge: %s failed (status %d, failure #%u): %s",
+                                key::kHookName, outcome.lua_status, n + 1, outcome.message);
+        }
+    } else if (outcome.status == key::PollStatus::Missing &&
+               !g_poll_missing_logged.exchange(true)) {
+        __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: %s is not defined",
+                            key::kHookName);
+    }
+    return outcome.result;
+}
+
 /// One optional listener hook: a target resolved before anything was patched, and the pieces
 /// needed to install it.
 struct ListenerHook {
@@ -288,6 +367,9 @@ ListenerHook g_listener_hooks[] = {
      reinterpret_cast<void**>(&g_original_shut_down), false},
     {kSymUiDoFile, "uiDoFile", nullptr, 0, reinterpret_cast<void*>(&ui_do_file_replacement),
      reinterpret_cast<void**>(&g_original_ui_do_file), false},
+    // ADR-0022: the key hook is one more optional hook of the same kind.
+    {kSymPollEvent, "SDL_PollEvent", nullptr, 0, reinterpret_cast<void*>(&poll_event_replacement),
+     reinterpret_cast<void**>(&g_original_poll_event), false},
 };
 
 #endif  // __aarch64__
@@ -481,6 +563,25 @@ InstallResult install(const il_host_info* host) noexcept {
             g_engine.toggle_pause = reinterpret_cast<decltype(g_engine.toggle_pause)>(toggle);
             g_engine.popup_active = reinterpret_cast<decltype(g_engine.popup_active)>(popup);
             g_engine_ready = g_engine.complete();
+        }
+    }
+
+    // The SDL helpers of the key natives: both or none (ADR-0022).
+    {
+        void* from_name = nullptr;
+        void* key_name = nullptr;
+        std::size_t size = 0;
+        if (api->resolve_symbol(kEngineLib, kSymGetKeyFromName, &from_name, &size) == 0 &&
+            api->resolve_symbol(kEngineLib, kSymGetKeyName, &key_name, &size) == 0) {
+            g_key_engine.get_key_from_name =
+                reinterpret_cast<decltype(g_key_engine.get_key_from_name)>(from_name);
+            g_key_engine.get_key_name =
+                reinterpret_cast<decltype(g_key_engine.get_key_name)>(key_name);
+            g_key_ready = g_key_engine.complete();
+        } else {
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "Lua bridge: cannot resolve %s / %s; the key names are unavailable",
+                                kSymGetKeyFromName, kSymGetKeyName);
         }
     }
 

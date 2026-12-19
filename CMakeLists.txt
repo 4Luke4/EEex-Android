@@ -41,7 +41,7 @@ include(cmake/embed_lua.cmake)
 eeex_embed_lua("${CMAKE_CURRENT_SOURCE_DIR}/lua" "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 
 add_library(eeex_core STATIC src/tlk_paths.cpp src/input_mode.cpp src/lua_natives.cpp
-            src/lua_userdata.cpp src/lua_gamestate.cpp src/lua_engine_hooks.cpp src/build_id.cpp src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
+            src/lua_userdata.cpp src/lua_gamestate.cpp src/lua_engine_hooks.cpp src/lua_key.cpp src/build_id.cpp src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 target_include_directories(eeex_core PUBLIC src)
 target_compile_options(eeex_core PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
 
@@ -114,6 +114,15 @@ if(EEEX_BUILD_TESTS)
         EEEX_UTILITY_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Utility.lua"
         EEEX_GAMESTATE_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_GameState.lua")
     add_test(NAME lua_engine_hooks COMMAND test_lua_engine_hooks)
+    add_executable(test_lua_key tests/test_lua_key.cpp)
+    target_include_directories(test_lua_key PRIVATE "${EEEX_LUA_INCLUDE}")
+    target_link_libraries(test_lua_key PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
+    target_compile_options(test_lua_key PRIVATE -Wall -Wextra -Werror)
+    target_compile_definitions(test_lua_key PRIVATE
+        EEEX_UTILITY_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Utility.lua"
+        EEEX_SUPPORT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Support.lua"
+        EEEX_KEY_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Key.lua")
+    add_test(NAME lua_key COMMAND test_lua_key)
     add_executable(test_build_id tests/test_build_id.cpp)
     target_link_libraries(test_build_id PRIVATE eeex_core)
     target_compile_options(test_build_id PRIVATE -Wall -Wextra -Werror)

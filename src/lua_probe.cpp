@@ -73,6 +73,11 @@ constexpr const char* kProperty = "debug.eeex.lua_probe";
 // property is refused on this device), so the module sets it itself during init, i.e. before
 // SDL_main reads it.
 constexpr const char* kRootProperty = "debug.eeex.cucumber_root";
+// ADR-0022: `debug.eeex.key_swallow=<SDL key name>` (e.g. `Space`) makes the probe's pressed
+// listener swallow that one key, so a device run can show that the game no longer sees it. Only
+// letters and digits, at most 16: the value is put into a Lua string.
+// Only read by the AArch64 probe code; the other ABIs have no bridge to probe.
+[[maybe_unused]] constexpr const char* kSwallowProperty = "debug.eeex.key_swallow";
 constexpr const char* kRootEnv = "CUCUMBER_TEST_ROOT";
 
 #if defined(__aarch64__)
@@ -519,6 +524,69 @@ EEex_GameState_AddShutdownListener(function() note('shutdown') end)
 return 'listeners registered; already=' .. tostring(EEex_GameState_Private_AlreadyInitialized)
 )LUA";
 
+// Key probe (ADR-0022). The REGISTRATION part (run from kRegisterChunk's time, i.e. right after
+// bootstrapLua) counts and logs key events through the real EEex_Key functions and times every call
+// of the hook. The READ-ONLY part below repeats the counters in the periodic line, because the
+// tested devices drop log lines over a per-process quota.
+constexpr const char kKeyRegisterChunk[] = R"LUA(
+EEEX_PROBE_KEY = { down = 0, up = 0, repeats = 0, calls = 0, totalUs = 0, maxUs = 0, types = {},
+                   recent = {}, swallowed = 0 }
+local function remember(text)
+  local recent = EEEX_PROBE_KEY.recent
+  recent[#recent + 1] = text
+  if #recent > 6 then table.remove(recent, 1) end
+end
+local function describe(tag, key)
+  return tag .. ':' .. key .. '=' .. EEex_Key_GetName(key) .. ' down=' .. tostring(EEex_Key_IsDown(key)) ..
+         ' n=' .. EEex_Key_GetPressedCount() .. ' stack=' .. table.concat(EEex_Key_GetPressedStack(), ',')
+end
+EEex_Key_AddPressedListener(function(key, isRepeat)
+  local k = EEEX_PROBE_KEY
+  if isRepeat then k.repeats = k.repeats + 1 else k.down = k.down + 1 end
+  local text = describe(isRepeat and 'repeat' or 'down', key)
+  remember(text)
+  if k.down + k.repeats <= 40 then EEex_Print('lua probe key ' .. text) end
+  if EEEX_PROBE_SWALLOW ~= nil and key == EEex_Key_GetFromName(EEEX_PROBE_SWALLOW) then
+    k.swallowed = k.swallowed + 1
+    return true
+  end
+end, true)
+EEex_Key_AddReleasedListener(function(key)
+  local k = EEEX_PROBE_KEY
+  k.up = k.up + 1
+  local text = describe('up', key)
+  remember(text)
+  if k.up <= 40 then EEex_Print('lua probe key ' .. text) end
+end)
+-- Time the hook (opt-in probe only): wraps the global the native side calls.
+local realHook = EEex_Key_Hook_AfterEventsPoll
+EEex_Key_Hook_AfterEventsPoll = function(event)
+  local k = EEEX_PROBE_KEY
+  local start = EEex_Utility_GetMicroseconds()
+  local kind = event.type
+  k.types[kind] = (k.types[kind] or 0) + 1
+  local result = realHook(event)
+  local elapsed = EEex_Utility_GetMicroseconds() - start
+  k.calls = k.calls + 1
+  k.totalUs = k.totalUs + elapsed
+  if elapsed > k.maxUs then k.maxUs = elapsed end
+  return result
+end
+return 'key probe registered; swallow=' .. tostring(EEEX_PROBE_SWALLOW)
+)LUA";
+
+constexpr const char kKeyWatchChunk[] = R"LUA(
+local k = EEEX_PROBE_KEY
+if k == nil then return 'key: probe not registered' end
+local types = {}
+for kind, count in pairs(k.types) do types[#types + 1] = string.format('0x%x=%d', kind, count) end
+table.sort(types)
+local average = k.calls > 0 and (k.totalUs / k.calls) or 0
+return string.format('key: down=%d up=%d repeats=%d swallowed=%d hookCalls=%d avgUs=%.1f maxUs=%d types{%s} recent=[%s]',
+  k.down, k.up, k.repeats, k.swallowed, k.calls, average, k.maxUs, table.concat(types, ' '),
+  table.concat(k.recent, ' | '))
+)LUA";
+
 // The WRITE part, run exactly ONCE per process (maintainer-approved protocol, ADR-0020): one
 // uniquely named global, set, read back (also through a differently written name: the engine
 // ignores case and spaces), then reset to 0 / "". Then the pause is toggled and toggled back at
@@ -560,6 +628,7 @@ void run_chunk(const char* when, void* L) {
     run_text(when, L, kObjectChunk);
     run_text(when, L, kSpriteChunk);
     run_text(when, L, kGameStateChunk);
+    run_text(when, L, kKeyWatchChunk);
     run_list_probe(when, L);
 }
 
@@ -622,6 +691,38 @@ void log_pointer_facts() {
     for (void* block : blocks) std::free(block);
 }
 
+/// True when `text` is 1-16 ASCII letters or digits: safe to put between quotes in a Lua chunk.
+bool is_plain_key_name(const char* text) {
+    const std::size_t n = std::strlen(text);
+    if (n == 0 || n > 16) return false;
+    for (std::size_t i = 0; i < n; ++i) {
+        const char c = text[i];
+        const bool plain =
+            (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        if (!plain) return false;
+    }
+    return true;
+}
+
+/// Registers the key probe (ADR-0022): sets the optional swallow key from the property, then runs
+/// kKeyRegisterChunk. A property value that is not a plain key name is refused and logged.
+void register_key_probe(void* L) {
+    char value[PROP_VALUE_MAX] = {};
+    if (__system_property_get(kSwallowProperty, value) > 0) {
+        if (is_plain_key_name(value)) {
+            char assign[96];
+            std::snprintf(assign, sizeof assign,
+                          "EEEX_PROBE_SWALLOW = '%s' return 'swallow key set'", value);
+            run_text("key swallow", L, assign);
+        } else {
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "lua probe: %s ignored (letters and digits only, 1-16)",
+                                kSwallowProperty);
+        }
+    }
+    run_text("register key probe", L, kKeyRegisterChunk);
+}
+
 /// Runs after bootstrapLua() returned (and after the bridge registered its natives).
 void after_bootstrap(lua_State* state) {
     void* L = state;
@@ -630,6 +731,7 @@ void after_bootstrap(lua_State* state) {
     log_pointer_facts();
     if (L != nullptr) {
         run_text("register listener", L, kRegisterChunk);
+        register_key_probe(L);
         run_chunk("after bootstrapLua", L);
     }
 }
@@ -659,6 +761,7 @@ std::uintptr_t update_replacement(void* self) {
         run_text("area watch", *g_state_slot, kAreaChunk);
         run_text("party watch", *g_state_slot, kSpriteChunk);         // ADR-0019: cheap, every tick
         run_text("gamestate watch", *g_state_slot, kGameStateChunk);  // ADR-0020: read-only
+        run_text("key watch", *g_state_slot, kKeyWatchChunk);         // ADR-0022: read-only
         // The write protocol runs ONCE, as soon as an area is loaded (the chunk checks that itself
         // and remembers it has run).
         run_text("gamestate write", *g_state_slot, kGameStateWriteChunk);

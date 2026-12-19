@@ -133,6 +133,38 @@ inline constexpr Field kPointerScreenWorldFields[] = {
     {"reference", 0x00, Kind::Pointer, "EEex_CScreenWorld", nullptr},
 };
 
+// ---- SDL events (ADR-0022) -------------------------------------------------------------------
+//
+// The engine statically links SDL 2.0.4 (`SDL_GetVersion` stores 2, 0, 4 in both libraries,
+// ADR-0022 A2), and its `CChitin::ProcessEvents()` reads the buffer that `SDL_PollEvent` fills at
+// fixed offsets (ADR-0022 A3, identical in IWD and PST): the event type (a 32-bit value) at +0x0,
+// the key code at +0x14, the mouse button (a byte) at +0x10. Those are the fields EEex's key hook
+// needs, plus `repeat` at +0xd, which the engine never reads: it comes from the public SDL 2.0.4
+// header layout and is confirmed by the device run (ADR-0022 D3). Every other field of
+// the SDL structures is left out (evidenced fields only, ADR-0015); sizes are not established (0).
+//
+// `SDL_Event` is a union: `key` and `button` are the same bytes seen as two different structures,
+// so both are embedded at +0x0.
+inline constexpr Field kSdlEventFields[] = {
+    {"type", 0x00, Kind::Uint32, "Primitive<unsigned int>", nullptr},
+    {"key", 0x00, Kind::Embedded, "SDL_KeyboardEvent", nullptr},
+    {"button", 0x00, Kind::Embedded, "SDL_MouseButtonEvent", nullptr},
+};
+inline constexpr Field kSdlKeyboardEventFields[] = {
+    {"type", 0x00, Kind::Uint32, "Primitive<unsigned int>", nullptr},
+    {"repeat", 0x0d, Kind::Uint8, "Primitive<unsigned __int8>", nullptr},
+    {"keysym", 0x10, Kind::Embedded, "SDL_Keysym", nullptr},
+};
+// `SDL_Keysym` starts at +0x10 of the keyboard event; its `sym` (the SDL_Keycode, signed) is at
+// +0x4 of it, i.e. +0x14 of the event.
+inline constexpr Field kSdlKeysymFields[] = {
+    {"sym", 0x04, Kind::Int32, "Primitive<int>", nullptr},
+};
+inline constexpr Field kSdlMouseButtonEventFields[] = {
+    {"type", 0x00, Kind::Uint32, "Primitive<unsigned int>", nullptr},
+    {"button", 0x10, Kind::Uint8, "Primitive<unsigned __int8>", nullptr},
+};
+
 // `CPlex` (the block list of CPtrList) and `UnmappedUserType` (what upstream calls any pointer
 // whose type has no binding) have no fields here: they are opaque handles that can be passed
 // around and converted with EEex_UDToPtr.
@@ -162,6 +194,13 @@ inline constexpr Type kArm64Types[] = {
     {"Primitive<unsigned int>", 4, kPrimitiveUintFields, 1},
     {"EEex_CScreenWorld", 0, nullptr, 0},
     {"Pointer<EEex_CScreenWorld>", 8, kPointerScreenWorldFields, 1},
+    // ADR-0022: the SDL event structures the key hook reads. Sizes are not established (0).
+    {"SDL_Event", 0, kSdlEventFields, sizeof kSdlEventFields / sizeof kSdlEventFields[0]},
+    {"SDL_KeyboardEvent", 0, kSdlKeyboardEventFields,
+     sizeof kSdlKeyboardEventFields / sizeof kSdlKeyboardEventFields[0]},
+    {"SDL_Keysym", 0, kSdlKeysymFields, sizeof kSdlKeysymFields / sizeof kSdlKeysymFields[0]},
+    {"SDL_MouseButtonEvent", 0, kSdlMouseButtonEventFields,
+     sizeof kSdlMouseButtonEventFields / sizeof kSdlMouseButtonEventFields[0]},
 };
 
 /// The types shared by every arm64 build (the CPtrList layouts are identical in IWD and PST); the
