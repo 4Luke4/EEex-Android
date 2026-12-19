@@ -311,6 +311,45 @@ void test_long_error_message_is_cut() {
     CHECK(std::strlen(outcome.message) < sizeof outcome.message);
 }
 
+void test_missing_hook_under_strict_globals_is_contained() {
+    // A mod's "strict globals" idiom raises when an undefined global is READ. With the hook missing
+    // that read happens on the game's thread with no Lua frame below it: it must happen inside the
+    // protected call, so the error is reported and the event passes (a raise outside would abort
+    // the process; this test would crash instead of failing).
+    Fixture f;
+    Event e = key_event(kKeyDown, 97);
+    CHECK(
+        run(f.L,
+            "EEex_Key_Hook_AfterEventsPoll = nil "
+            "setmetatable(_G, { __index = function(_, name) error('undeclared ' .. name, 2) end }) "
+            "return 1") == "1");
+    const int top = lua_gettop(f.L);
+    const auto outcome = f.poll(e);
+    CHECK(outcome.status == PollStatus::Failed);
+    CHECK(outcome.result == 1);
+    CHECK(std::strstr(outcome.message, "undeclared EEex_Key_Hook_AfterEventsPoll") != nullptr);
+    CHECK(lua_gettop(f.L) == top);
+}
+
+void test_errors_that_are_not_text_are_reported() {
+    Fixture f;
+    Event e = key_event(kKeyDown, 97);
+    const int top = lua_gettop(f.L);
+    const char* hooks[] = {
+        "function EEex_Key_Hook_AfterEventsPoll() error({}) end return 1",  // a table
+        "function EEex_Key_Hook_AfterEventsPoll() error() end return 1",    // nil
+        "function EEex_Key_Hook_AfterEventsPoll() error(42) end return 1",  // a number
+    };
+    for (const char* hook : hooks) {
+        CHECK(run(f.L, hook) == "1");
+        const auto outcome = f.poll(e);
+        CHECK(outcome.status == PollStatus::Failed);
+        CHECK(outcome.result == 1);
+        CHECK(outcome.message[0] != '\0');  // some text, never a crash or an empty report
+        CHECK(lua_gettop(f.L) == top);
+    }
+}
+
 void test_unregistered_event_type_is_a_contained_failure() {
     // The layout registration failed: `SDL_Event` does not exist. The hook must NOT be called with
     // garbage and the error must stay in Lua (a longjmp out of the engine's thread would crash it).
@@ -570,6 +609,33 @@ void test_replaced_globals_are_what_runs() {
     CHECK(send(f, kKeyDown, 97));
 }
 
+void test_private_functions_are_called_by_global_name() {
+    // The header of EEex_Key.lua lists which global each function calls: a mod that replaces the
+    // private handlers must be obeyed (an implementation that inlined them would not be).
+    Fixture f;
+    CHECK(run(f.L,
+              "trace = {} "
+              "function EEex_Key_Private_OnPressed(key, rep) trace[#trace+1] = 'P' .. key .. "
+              "tostring(rep) "
+              "return true end "
+              "function EEex_Key_Private_OnReleased(key) trace[#trace+1] = 'R' .. key return false "
+              "end "
+              "return 1") == "1");
+    CHECK(send(f, kKeyDown, 7, true));  // the replacement's answer (true) is the hook's answer
+    CHECK(!send(f, kKeyUp, 7));         // and so is false
+    CHECK(run(f.L, "return table.concat(trace, ',')") == "P7true,R7");
+    // OnReleased reaches the held-key list through the global RemoveFromPressedStack by name.
+    Fixture g;
+    CHECK(run(g.L,
+              "removed = {} local real = EEex_Key_Private_RemoveFromPressedStack "
+              "function EEex_Key_Private_RemoveFromPressedStack(key) removed[#removed+1] = key "
+              "return real(key) end return 1") == "1");
+    CHECK(!send(g, kKeyDown, 9));
+    CHECK(!send(g, kKeyUp, 9));
+    CHECK(run(g.L, "return table.concat(removed, ',')") == "9");
+    CHECK(run(g.L, "return EEex_Key_GetPressedCount()") == "0");
+}
+
 void test_state_survives_a_reload_of_the_file() {
     Fixture f;
     CHECK(!send(f, kKeyDown, 97));
@@ -588,6 +654,8 @@ int main() {
     test_answer_decides_the_events_fate();
     test_hook_error_lets_the_event_through_and_is_reported();
     test_long_error_message_is_cut();
+    test_missing_hook_under_strict_globals_is_contained();
+    test_errors_that_are_not_text_are_reported();
     test_unregistered_event_type_is_a_contained_failure();
     test_the_event_is_read_at_the_documented_offsets();
     test_press_and_release_bookkeeping();
@@ -599,6 +667,7 @@ int main() {
     test_capture_mode();
     test_left_button_up_can_be_ignored_once();
     test_replaced_globals_are_what_runs();
+    test_private_functions_are_called_by_global_name();
     test_state_survives_a_reload_of_the_file();
     return TEST_MAIN_RETURN();
 }

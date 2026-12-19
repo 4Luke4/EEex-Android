@@ -16,6 +16,7 @@ namespace eeex::key {
 namespace {
 
 // lua.h type tags (the same numbers lua_gamestate.cpp and lua_userdata.cpp use).
+constexpr int kTypeNil = 0;
 constexpr int kTypeBoolean = 1;
 constexpr int kTypeNumber = 3;
 constexpr int kTypeString = 4;
@@ -42,26 +43,36 @@ void copy_message(char* out, std::size_t capacity, const char* text) noexcept {
 // ---- The call into Lua -------------------------------------------------------------------------
 
 /// Runs INSIDE lua_pcallk. Stack on entry: [1] = light userdata, the engine's event buffer.
-/// Pushes the hook's answer (a boolean) and returns it as the single result; leaves with a Lua
-/// error when the hook raises, so the outer protected call reports Lua's own message.
+/// Returns ONE value: `nil` when the hook function is not defined, otherwise the hook's answer as
+/// a boolean. Leaves with a Lua error when the hook raises, so the outer protected call reports
+/// Lua's own message.
 ///
-/// Why a C function instead of calling the hook directly? Wrapping the event needs `push_typed`,
-/// which raises when the type is not registered (the engine layout failed to register). Inside this
-/// function that raise lands in the outer protected call instead of escaping into the game.
+/// Why a C function instead of calling the hook directly? Everything that can raise has to happen
+/// inside a protected call, because this runs on the game's thread with no Lua frame below it:
+///   * reading the global (`lua_getglobal` honours a metatable on `_G`, and a mod's "strict
+///   globals"
+///     `__index` raises for a name that is not defined),
+///   * wrapping the event (`push_typed` raises when the type is not registered, i.e. the engine
+///     layout failed to register).
+/// Inside this function such a raise lands in the outer protected call instead of escaping.
 int call_hook_body(lua_State* L) {
     g_api->getglobal(L, kHookName);
     if (g_api->type(L, -1) != kTypeFunction) {
-        // Not defined (the embedded Lua did not load): behave as "do not suppress".
-        g_api->pushboolean(L, 0);
+        // Not defined (the embedded Lua did not load): the caller reports "missing" and the event
+        // passes.
+        g_api->pushnil(L);
         return 1;
     }
     // The userdata is a box around the raw pointer (ADR-0014), so the Lua function can read
     // `event.type`, `event.key.keysym.sym`, ... straight from the engine's buffer.
     userdata::push_typed(L, kEventType, g_api->touserdata(L, 1));
-    // An inner protected call so a failing hook is reported with the hook's own message.
+    // An inner protected call so a failing hook is reported with the hook's own message. The error
+    // value is turned into text FIRST (`tolstring` returns null for a non-string such as a table or
+    // nil), because the format of `luaL_error` must never receive a null pointer.
     const int status = g_api->pcallk(L, 1, 1, 0, 0, nullptr);
     if (status != 0) {
-        g_api->error(L, "%s", g_api->tolstring(L, -1, nullptr));
+        const char* text = g_api->tolstring(L, -1, nullptr);
+        g_api->error(L, "%s", text != nullptr ? text : "(error object is not a string)");
         return 0;
     }
     g_api->pushboolean(L, g_api->toboolean(L, -1) != 0 ? 1 : 0);
@@ -88,15 +99,6 @@ PollOutcome after_poll(const lua::Api& api, lua_State* state, void* event,
         copy_message(outcome.message, sizeof outcome.message, "the Lua stack cannot grow");
         return outcome;
     }
-    // Is the hook defined? Checked first (rather than inside the C function) so a missing hook is
-    // reported as such and costs no protected call.
-    api.getglobal(state, kHookName);
-    const bool defined = api.type(state, -1) == kTypeFunction;
-    api.settop(state, top);
-    if (!defined) {
-        outcome.status = PollStatus::Missing;
-        return outcome;
-    }
     api.pushcclosure(state, &call_hook_body, 0);
     api.pushlightuserdata(state, event);
     const int status = api.pcallk(state, 1, 1, 0, 0, nullptr);
@@ -104,6 +106,9 @@ PollOutcome after_poll(const lua::Api& api, lua_State* state, void* event,
         outcome.status = PollStatus::Failed;
         outcome.lua_status = status;
         copy_message(outcome.message, sizeof outcome.message, api.tolstring(state, -1, nullptr));
+    } else if (api.type(state, -1) == kTypeNil) {
+        // The body's "hook not defined" answer: the event passes.
+        outcome.status = PollStatus::Missing;
     } else if (api.toboolean(state, -1) != 0) {
         // "Suppress": report SDL's own answer for an empty queue. The event stays in the buffer
         // (the engine does not read it after a 0), and the next call overwrites it.
