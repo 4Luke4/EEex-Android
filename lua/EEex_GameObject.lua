@@ -1,7 +1,9 @@
 -- SPDX-License-Identifier: LicenseRef-EEex-Android-Source-Available
 --
 -- EEex_GameObject.lua - fetching a game object by its id: EEex_GameObject_Get and the cast it
--- ends with, EEex_GameObject_CastUserType (alias EEex_GameObject_CastUT).
+-- ends with, EEex_GameObject_CastUserType (alias EEex_GameObject_CastUT), and the two functions that
+-- ask which object the pointer is over: EEex_GameObject_GetUnderCursorID and ..._GetUnderCursor
+-- (ADR-0018, at the end of this file).
 --
 -- BEHAVIOUR (read from upstream's CODE, not its documentation; docs/adr/0017-*.md facts 1-4)
 --   * Get asks the engine for the object with that id (CGameObjectArray.GetShare) and casts the
@@ -96,4 +98,50 @@ function EEex_GameObject_Get(objectID)
 	end)
 
 	return EEex_GameObject_CastUT(found)
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The object under the pointer (ADR-0018)
+--
+-- The engine keeps the id of the object the pointer is over in `CGameArea::m_iPicked` (a 32-bit
+-- integer, -1 when nothing is picked; ADR-0017 fact A3). The area in question is the one the player
+-- currently looks at: the slot `m_visibleArea` of the game object's `m_gameAreas` array.
+--
+-- BEHAVIOUR (read from upstream's CODE, ADR-0018 facts 1-2)
+--   * The chain starts at the global `EEex_EngineGlobal_CBaldurChitin` (see EEex_UserDataGlobals.lua)
+--     and is looked up at CALL time, so a mod that replaces the alias is honoured.
+--   * There are NO null checks: before the world exists, or while the visible slot is empty,
+--     indexing nil raises a Lua error (the same stance as EEex_Area_GetVisible, ADR-0015).
+--   * The object variant ends in a call to the GLOBAL `EEex_GameObject_Get`, so a mod that replaces
+--     that function sees the id.
+--   Both bodies are two statements long and their order is forced by the data they walk, which is
+--   why they resemble upstream's (ADR-0018 lists the forced parts).
+-- ---------------------------------------------------------------------------------------------
+
+-- Walks from the engine's global object to the area the player looks at and reads its picked id.
+-- It is a LOCAL on purpose: upstream's two public functions each walk the chain themselves, so
+-- neither calls the other, and a mod that replaces one must not change the other (ADR-0018 fact 2).
+-- Both public functions below use this one body.
+local function readPickedId()
+	local chitin = EEex_EngineGlobal_CBaldurChitin
+	local game = chitin.m_pObjectGame
+	local area = game.m_gameAreas:get(game.m_visibleArea)
+	return area.m_iPicked
+end
+
+--- Returns the id of the interactable object under the cursor, or `-1` if there is none.
+---
+--- Raises a Lua error while the game object or the visible area does not exist yet (as upstream).
+---@return number objectID The id, or -1.
+function EEex_GameObject_GetUnderCursorID()
+	return readPickedId()
+end
+
+--- Returns the interactable object under the cursor, or `nil` if there is none.
+---
+--- The object is cast to its class by `EEex_GameObject_Get` (container, door, sprite or trigger in
+--- practice). Raises a Lua error while the game object or the visible area does not exist yet.
+---@return CGameObject|nil object The object under the cursor.
+function EEex_GameObject_GetUnderCursor()
+	return EEex_GameObject_Get(readPickedId())
 end

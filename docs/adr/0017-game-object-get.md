@@ -58,13 +58,13 @@ One device: Xiaomi 2107113SG, Android 14, arm64, adb over Wi-Fi (the link droppe
 
 A **second SoD cycle** was cut short when the session ended (same three observation points, `scanFound=0`, nothing new). A **third SoD cycle** (the game loaded by the maintainer by hand; the log was dumped from the device's buffer after the link dropped, 105 lines, 0 swallowed errors) gave the positive result of D7. SoD was then restored and the installed APK's SHA-256 `bc79eeef...` verified; the link was offline right after, and a later re-connection confirmed both: the installed SoD APK is `bc79eeef...` and `debug.eeex.lua_probe` is empty.
 
-**Not shown:** any class other than `CGameAIGame` (PST, id 0) and `CGameSprite` (SoD, picked id) through the real engine; a non-negative `m_iPicked` on PST; BG, BG2 and IWD (they share SoD's library but were not run); other devices; 32-bit ABIs. The party's ids still have no evidenced source (valid ids need not be small: `GetShare` checks a key, ADR-0013 fact 2).
+**Not shown:** any class other than `CGameAIGame` (PST, id 0) and `CGameSprite` (SoD, picked id) through the real engine; a non-negative `m_iPicked` on PST (seen later: [ADR-0018](0018-game-object-under-cursor.md) D5); BG, BG2 and IWD (they share SoD's library but were not run); other devices; 32-bit ABIs. The party's ids still have no evidenced source (valid ids need not be small: `GetShare` checks a key, ADR-0013 fact 2).
 
 ## Pending
 
 - **Clean-room note:** the first version of `lua/EEex_GameObject.lua` mirrored upstream's file (same table, same expression). A review caught it before merge; it was rewritten from facts 2 and 4 (own data structure, own names) and compared with upstream's text, and the shared lines are API names and the forced order of the engine calls only.
 
 - The vtable-based cast (decision 2) and the classes' own fields.
-- `EEex_GameObject_GetUnderCursor` and the `EEex_EngineGlobal_CBaldurChitin` alias (decision 5).
+- `EEex_GameObject_GetUnderCursor` and the `EEex_EngineGlobal_CBaldurChitin` alias (decision 5): done in [ADR-0018](0018-game-object-under-cursor.md) (host-tested, not yet run on a device).
 - An evidenced source of party ids (for example `CInfGame::m_charactersPortrait`); `m_iPicked` only yields the object under the pointer.
 - Whether the status byte of `GetShare` is a `byte` in the engine's own signature (it is read as `uint8_t`, consistent with ADR-0013 fact 2 and with the callers' `tst w0, #0xff`).
