@@ -55,8 +55,8 @@ first, and what is not yet verified - is **[docs/PATCHING.md](docs/PATCHING.md)*
 (names and parameter lists only) with an implementation status: 893 functions defined in Lua, 62 aliases,
 10 indented (nested) Lua definitions, and 88 functions that upstream Lua calls but defines nowhere in Lua (probably native; parameters unknown;
 a lower bound). 696 of the 1,053 entries are public.
-`python3 tools/check_api.py` validates it and prints coverage (currently 124 of 696 public names implemented, 17.8 %, none verified). The registry
-covers the engine userdata types only as far as they are implemented (`CPtrList`, the area chain; ADR-0014/0015), not native functions that upstream
+`python3 tools/check_api.py` validates it and prints coverage (currently 185 of 696 public names implemented, 26.6 %, none verified). The registry
+covers the engine userdata types only as far as they are implemented (`CPtrList`, the area chain, `C2DArray`; ADR-0014/0015/0023), not native functions that upstream
 Lua never calls itself, or the type aliases of `EEex_Alias.lua`; see the ROADMAP.
 
 ## Building (contributors)
