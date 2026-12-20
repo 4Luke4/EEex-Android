@@ -569,6 +569,7 @@ constexpr Native kNatives[] = {
     {"EEex_CastUD", &userdata::cast_ud},
     {"EEex_FreeUD", &userdata::free_ud},
     {"EEex_LightUDToPtr", &userdata::light_ud_to_ptr},
+    {"EEex_SetUDGCFunc", &userdata::set_udgc_func},
 };
 constexpr std::size_t kNativeCount = sizeof kNatives / sizeof kNatives[0];
 

@@ -165,6 +165,34 @@ inline constexpr Field kSdlMouseButtonEventFields[] = {
     {"button", 0x10, Kind::Uint8, "Primitive<unsigned __int8>", nullptr},
 };
 
+// ---- 2DA tables (ADR-0023) --------------------------------------------------------------------
+//
+// `C2DArray` is 0x38 bytes with NO vtable, identical in IWD and PST (ADR-0023 facts A1-A4, from
+// `C2DArray::GetAt`, `GetAtLong`, `~C2DArray`, `Load` and the constructor the compiler inlined
+// into `GetMovieStrings`): +0x00 the resource pointer, +0x08 the resource name (a CResRef, 8
+// bytes), +0x10 / +0x18 / +0x20 three heap arrays of CString (column labels, row labels, cells),
+// +0x28 the default value (a CString) and two signed 16-bit counts at +0x30 / +0x32. The first two
+// members are not exposed to Lua (no script needs them, evidenced fields only, ADR-0015).
+//
+// The counts follow upstream's documented meaning, which `Load` confirms: `m_nSizeX` is the number
+// of column labels PLUS ONE, `m_nSizeY` the number of rows; the label arrays hold that many
+// entries; the cell at (x, y) is `m_pArray[y * m_nSizeX + x]` (`GetAtLong`).
+inline constexpr Field kC2DArrayFields[] = {
+    {"m_pNamesX", 0x10, Kind::Pointer, "VariableArray<CString>", nullptr},
+    {"m_pNamesY", 0x18, Kind::Pointer, "VariableArray<CString>", nullptr},
+    {"m_pArray", 0x20, Kind::Pointer, "VariableArray<CString>", nullptr},
+    {"m_default", 0x28, Kind::Embedded, "CString", nullptr},
+    {"m_nSizeX", 0x30, Kind::Int16, "Primitive<__int16>", "Primitive<__int16>"},
+    {"m_nSizeY", 0x32, Kind::Int16, "Primitive<__int16>", "Primitive<__int16>"},
+};
+// `CString` is ONE pointer, to the first character of a NUL-terminated buffer that has a header
+// before it (ADR-0023 fact A5: `~C2DArray` and `Load` read the length 8 bytes before the data).
+// Upstream calls the field `m_pchData`; reading it gives a `CharString` userdata (`get()` reads the
+// text, lua_resource.cpp).
+inline constexpr Field kCStringFields[] = {
+    {"m_pchData", 0x00, Kind::Pointer, "CharString", nullptr},
+};
+
 // `CPlex` (the block list of CPtrList) and `UnmappedUserType` (what upstream calls any pointer
 // whose type has no binding) have no fields here: they are opaque handles that can be passed
 // around and converted with EEex_UDToPtr.
@@ -201,6 +229,14 @@ inline constexpr Type kArm64Types[] = {
     {"SDL_Keysym", 0, kSdlKeysymFields, sizeof kSdlKeysymFields / sizeof kSdlKeysymFields[0]},
     {"SDL_MouseButtonEvent", 0, kSdlMouseButtonEventFields,
      sizeof kSdlMouseButtonEventFields / sizeof kSdlMouseButtonEventFields[0]},
+    // ADR-0023: 2DA tables. `VariableArray<CString>` (an array whose length only the owner knows)
+    // and `CharString` (a text buffer) are opaque apart from their natives; `CResRef` is the
+    // engine's 8-byte, zero-padded resource name.
+    {"C2DArray", 0x38, kC2DArrayFields, sizeof kC2DArrayFields / sizeof kC2DArrayFields[0]},
+    {"VariableArray<CString>", 0, nullptr, 0},
+    {"CString", 8, kCStringFields, sizeof kCStringFields / sizeof kCStringFields[0]},
+    {"CharString", 0, nullptr, 0},
+    {"CResRef", 8, nullptr, 0},
 };
 
 /// The types shared by every arm64 build (the CPtrList layouts are identical in IWD and PST); the

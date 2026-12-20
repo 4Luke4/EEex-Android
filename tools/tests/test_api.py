@@ -212,6 +212,11 @@ class LuaCatsStyleTests(unittest.TestCase):
     # These return nothing, so they carry no `---@return` line.
     NO_RETURN = {
         "EEex_RunWithStack",
+        "EEex_Resource_Free2DA",
+        "EEex_Resource_Iterate2DAColumnIndex",
+        "EEex_Resource_Iterate2DAColumnLabel",
+        "EEex_Resource_Iterate2DARowIndex",
+        "EEex_Resource_Iterate2DARowLabel",
         "EEex_Utility_ProcessIteratorValues",
         "EEex_Utility_RemoveValue",
         "EEex_Utility_FreeCPtrList",

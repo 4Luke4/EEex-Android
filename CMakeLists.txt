@@ -41,7 +41,7 @@ include(cmake/embed_lua.cmake)
 eeex_embed_lua("${CMAKE_CURRENT_SOURCE_DIR}/lua" "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 
 add_library(eeex_core STATIC src/tlk_paths.cpp src/input_mode.cpp src/lua_natives.cpp
-            src/lua_userdata.cpp src/lua_gamestate.cpp src/lua_engine_hooks.cpp src/lua_key.cpp src/build_id.cpp src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
+            src/lua_userdata.cpp src/lua_gamestate.cpp src/lua_resource.cpp src/lua_engine_hooks.cpp src/lua_key.cpp src/build_id.cpp src/lua_chunks.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/lua_chunks_data.cpp")
 target_include_directories(eeex_core PUBLIC src)
 target_compile_options(eeex_core PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
 

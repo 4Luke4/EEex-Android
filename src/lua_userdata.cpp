@@ -59,12 +59,178 @@ const Type* find_type(const char* name) {
     return nullptr;
 }
 
+// ---- Finalizers of engine objects: EEex_SetUDGCFunc (ADR-0023 decision 2)
+// -------------------------
+//
+// WHAT UPSTREAM DOES (read from InfinityLoader's tolua overrides, not from comments)
+//   Every time the engine hands Lua a pointer, a NEW box is created and a counter kept for that
+//   POINTER goes up by one; the `__gc` of each box counts it down; when the count reaches zero the
+//   function stored for the pointer (`EEex_SetUDGCFunc`) is called with the box that died last, and
+//   the record is removed. So a finalizer runs when the LAST box of an object is collected, however
+//   many boxes the script made (`EEex_CastUD`, `EEex_PtrToUD(EEex_UDToPtr(x), ...)`).
+//
+// WHAT WE DO
+//   Our boxes share one metatable per TYPE, so a box cannot carry a `__gc` of its own. Instead:
+//     * `records`  (registry, strong): pointer (light userdata) -> record {1 = func, 2 = count}.
+//     * `boxes`    (registry, weak KEYS): box -> companion table {1 = box, 2 = pointer}. The
+//       companion's metatable has `__gc`; it is referenced only from this table, so it becomes
+//       garbage together with its box, and its finalizer runs with the box still intact.
+//   `EEex_SetUDGCFunc` creates the record and gives the passed box a companion (count + 1). From
+//   then on `push_object` gives every NEW box of that pointer a companion too, at the price of one
+//   registry lookup per box (only after the first call to `EEex_SetUDGCFunc`; before it, none).
+//   DIFFERENCE: boxes created BEFORE the first `EEex_SetUDGCFunc` for a pointer are not counted
+//   (we cannot find them), where upstream counts every box since the pointer was first pushed.
+//   `Load2DA` registers its table at once, so no earlier box of it exists.
+char g_gc_records_key = 0;
+char g_gc_boxes_key = 0;
+char g_gc_meta_key = 0;
+bool g_gc_in_use = false;  // set by the first EEex_SetUDGCFunc; keeps push_object free before
+constexpr int kTypeFunction = 6;
+
+int gc_finalizer(lua_State* L);
+
+/// With the box on top of the stack: counts it on the record of `address` and gives it a
+/// companion. With `create`, a missing record is created; without it nothing happens when there is
+/// no record (the common case of `push_object`). The stack is restored to the box on top.
+void gc_track_top_box(lua_State* L, void* address, bool create) {
+    const int box = g_api->gettop(L);
+    // records [box+1]
+    g_api->rawgetp(L, kRegistry, &g_gc_records_key);
+    if (g_api->type(L, -1) != kTypeTable) {
+        if (!create) {
+            g_api->settop(L, box);
+            return;
+        }
+        g_api->settop(L, box);
+        g_api->createtable(L, 0, 4);
+        g_api->pushvalue(L, -1);
+        g_api->rawsetp(L, kRegistry, &g_gc_records_key);
+    }
+    // record [box+2]
+    g_api->pushlightuserdata(L, address);
+    g_api->rawget(L, box + 1);
+    if (g_api->type(L, -1) != kTypeTable) {
+        if (!create) {
+            g_api->settop(L, box);
+            return;
+        }
+        g_api->settop(L, box + 1);
+        g_api->createtable(L, 2, 0);
+        g_api->pushnumber(L, 2);
+        g_api->pushnumber(L, 0);
+        g_api->rawset(L, box + 2);  // record[2] = 0
+        g_api->pushlightuserdata(L, address);
+        g_api->pushvalue(L, box + 2);
+        g_api->rawset(L, box + 1);  // records[address] = record
+    }
+    // boxes [box+3], weak keys
+    g_api->rawgetp(L, kRegistry, &g_gc_boxes_key);
+    if (g_api->type(L, -1) != kTypeTable) {
+        g_api->settop(L, box + 2);
+        g_api->createtable(L, 0, 4);
+        g_api->createtable(L, 0, 1);
+        g_api->pushstring(L, "k");
+        g_api->setfield(L, -2, "__mode");
+        g_api->setmetatable(L, -2);
+        g_api->pushvalue(L, -1);
+        g_api->rawsetp(L, kRegistry, &g_gc_boxes_key);
+    }
+    g_api->pushvalue(L, box);
+    g_api->rawget(L, box + 3);
+    if (g_api->type(L, -1) == kTypeTable) {  // this box is already counted
+        g_api->settop(L, box);
+        return;
+    }
+    // companion [box+4]
+    g_api->settop(L, box + 3);
+    g_api->createtable(L, 2, 0);
+    g_api->pushnumber(L, 1);
+    g_api->pushvalue(L, box);
+    g_api->rawset(L, box + 4);  // companion[1] = box
+    g_api->pushnumber(L, 2);
+    g_api->pushlightuserdata(L, address);
+    g_api->rawset(L, box + 4);  // companion[2] = pointer
+    g_api->rawgetp(L, kRegistry, &g_gc_meta_key);
+    if (g_api->type(L, -1) != kTypeTable) {
+        g_api->settop(L, box + 4);
+        g_api->createtable(L, 0, 1);
+        g_api->pushcclosure(L, &gc_finalizer, 0);
+        g_api->setfield(L, -2, "__gc");
+        g_api->pushvalue(L, -1);
+        g_api->rawsetp(L, kRegistry, &g_gc_meta_key);
+    }
+    // `__gc` must exist in the metatable BEFORE it is set, or Lua 5.2 never finalizes.
+    g_api->setmetatable(L, box + 4);
+    g_api->pushvalue(L, box);
+    g_api->pushvalue(L, box + 4);
+    g_api->rawset(L, box + 3);  // boxes[box] = companion
+    g_api->rawgeti(L, box + 2, 2);
+    const double count = g_api->tonumberx(L, -1, nullptr);
+    g_api->settop(L, box + 4);
+    g_api->pushnumber(L, 2);
+    g_api->pushnumber(L, count + 1);
+    g_api->rawset(L, box + 2);  // record[2] = count + 1
+    g_api->settop(L, box);
+}
+
+/// `__gc` of a companion table (argument 1): counts its pointer down and, at zero, removes the
+/// record and runs the stored function with the box. A failing function must not escape (an error
+/// inside a Lua 5.2 finalizer propagates out of whatever allocation triggered the collection), so
+/// its message goes to the log through the global `EEex_Print`, when there is one.
+int gc_finalizer(lua_State* L) {
+    g_api->rawgeti(L, 1, 2);  // [2] pointer
+    g_api->rawgetp(L, kRegistry, &g_gc_records_key);
+    if (g_api->type(L, -1) != kTypeTable) {
+        g_api->settop(L, 1);
+        return 0;
+    }
+    g_api->pushvalue(L, 2);
+    g_api->rawget(L, 3);  // [4] record
+    if (g_api->type(L, -1) != kTypeTable) {
+        g_api->settop(L, 1);
+        return 0;
+    }
+    g_api->rawgeti(L, 4, 2);
+    const double remaining = g_api->tonumberx(L, -1, nullptr) - 1;
+    g_api->settop(L, 4);
+    if (remaining > 0) {
+        g_api->pushnumber(L, 2);
+        g_api->pushnumber(L, remaining);
+        g_api->rawset(L, 4);
+        g_api->settop(L, 1);
+        return 0;
+    }
+    g_api->rawgeti(L, 4, 1);  // [5] func
+    g_api->pushvalue(L, 2);
+    g_api->pushnil(L);
+    g_api->rawset(L, 3);  // records[pointer] = nil
+    if (g_api->type(L, 5) == kTypeFunction) {
+        g_api->rawgeti(L, 1, 1);  // [6] the box
+        if (g_api->pcallk(L, 1, 0, 0, 0, nullptr) != 0) {
+            // The error value is at index 5. Report it, never raise.
+            g_api->getglobal(L, "EEex_Print");
+            if (g_api->type(L, -1) == kTypeFunction) {
+                g_api->pushstring(L, "EEex_SetUDGCFunc() - the finalizer failed:");
+                if (g_api->pcallk(L, 1, 0, 0, 0, nullptr) == 0) {
+                    g_api->getglobal(L, "EEex_Print");
+                    g_api->pushvalue(L, 5);
+                    (void)g_api->pcallk(L, 1, 0, 0, 0, nullptr);
+                }
+            }
+        }
+    }
+    g_api->settop(L, 1);
+    return 0;
+}
+
 /// Pushes a new box holding `address`, typed `type` (nothing else is touched).
 void push_object(lua_State* L, const Type& type, void* address) {
     void** box = static_cast<void**>(g_api->newuserdata(L, sizeof(void*)));
     *box = address;
     g_api->rawgetp(L, kRegistry, &type);  // the type's metatable
     g_api->setmetatable(L, -2);           // pops it, applies it to the box below
+    // A pointer that has a finalizer (EEex_SetUDGCFunc) counts every box of it.
+    if (g_gc_in_use) gc_track_top_box(L, address, false);
 }
 
 /// Pushes a userdata of the type NAMED `name`; raises a Lua error when no such type exists.
@@ -899,6 +1065,39 @@ int light_ud_to_ptr(lua_State* L) {
     }
     g_api->pushnumber(L, number);
     return 1;
+}
+
+int set_udgc_func(lua_State* L) {
+    const int box_tag = g_api->type(L, 1);
+    if (box_tag != kTypeUserdata) {
+        g_api->error(L, "bad argument #1 to 'EEex_SetUDGCFunc' (userdata expected, got %s)",
+                     g_api->typename_of(L, box_tag));
+        return 0;
+    }
+    const int func_tag = g_api->gettop(L) >= 2 ? g_api->type(L, 2) : kTypeNil;
+    if (func_tag != kTypeFunction && func_tag != kTypeNil) {
+        g_api->error(L, "bad argument #2 to 'EEex_SetUDGCFunc' (function or nil expected, got %s)",
+                     g_api->typename_of(L, func_tag));
+        return 0;
+    }
+    void* address = box_address(L, 1);
+    if (address == nullptr) {
+        g_api->error(L, "bad argument #1 to 'EEex_SetUDGCFunc' (an engine object expected)");
+        return 0;
+    }
+    g_api->settop(L, 2);  // [box, func-or-nil]
+    g_gc_in_use = true;
+    g_api->pushvalue(L, 1);              // [box, func, box]
+    gc_track_top_box(L, address, true);  // counts the box, creates the record
+    g_api->settop(L, 2);
+    g_api->rawgetp(L, kRegistry, &g_gc_records_key);  // [box, func, records]
+    g_api->pushlightuserdata(L, address);
+    g_api->rawget(L, 3);  // [box, func, records, record]
+    g_api->pushnumber(L, 1);
+    g_api->pushvalue(L, 2);
+    g_api->rawset(L, 4);  // record[1] = func (nil clears: the record keeps counting boxes)
+    g_api->settop(L, 2);
+    return 0;
 }
 
 }  // namespace eeex::userdata

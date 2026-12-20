@@ -146,6 +146,13 @@ int cast_ud(lua_State* L);
 /// (ADR-0016 decision 3). The box keeps the dangling address, as upstream.
 int free_ud(lua_State* L);
 
+/// EEex_SetUDGCFunc(userdata, func): attaches `func` to this object (the box), to be called with
+/// the box when the box is garbage-collected; a later call replaces it and nil clears it (the call
+/// then does nothing). A non-userdata or a `func` that is neither a function nor nil raises a Lua
+/// error. A failing `func` never propagates: its message goes to `EEex_Print` (ADR-0023
+/// decision 2).
+int set_udgc_func(lua_State* L);
+
 /// EEex_LightUDToPtr(lightUserdata): the address of a light userdata as an EEex pointer number;
 /// nil for a NULL light userdata or a non-userdata. A full userdata raises a Lua error, and so
 /// does an address whose tag was never learned (ADR-0016 decision 4).
