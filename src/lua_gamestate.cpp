@@ -13,16 +13,13 @@
 #include <cstddef>
 #include <cstring>
 
-#include "lua_arith.h"
+#include "lua_args.h"
 #include "lua_userdata.h"
 
 namespace eeex::gamestate {
 
 namespace {
 
-constexpr int kTypeBoolean = 1;
-constexpr int kTypeNumber = 3;
-constexpr int kTypeString = 4;
 constexpr int kTypeTable = 5;
 
 const lua::Api* g_api = nullptr;
@@ -30,74 +27,16 @@ const Engine* g_engine = nullptr;
 
 // ---- Argument reading ---------------------------------------------------------------------------
 
-/// The text of argument `index` for function `function`: a string, or a number (Lua converts it,
-/// like `lua_tolstring`); anything else raises. Returns nullptr after raising.
+/// The shared argument rules (lua_args.h) bound to this file's Api table.
 const char* text_argument(lua_State* L, int index, const char* function) {
-    const int tag = g_api->type(L, index);
-    if (tag != kTypeString && tag != kTypeNumber) {
-        g_api->error(L, "bad argument #%d to '%s' (string expected, got %s)", index, function,
-                     g_api->typename_of(L, tag));
-        return nullptr;
-    }
-    return g_api->tolstring(L, index, nullptr);
+    return lua::args::text_argument(*g_api, L, index, function);
 }
-
-/// Reads argument `index` as an integer in [`min`, `max`] with the rules and messages of upstream's
-/// `tolua_function_tointeger<T>` (read in InfinityLoader's `lua_bindings_core_api.h`): a missing
-/// argument raises; a boolean is 0/1; a number is converted like `lua_tointeger`, a NEGATIVE one
-/// is first wrapped to the type's width when the type is UNSIGNED (a script may pass -1 for 255),
-/// and the result must fit; anything else raises. The argument number in a message is the Lua
-/// stack index (so the first argument after `self` is #2). Returns false after raising.
 bool integer_argument(lua_State* L, int index, const char* function, std::int64_t min,
                       std::int64_t max, bool is_unsigned, std::int64_t& out) {
-    if (g_api->gettop(L) < index) {
-        g_api->error(L,
-                     "integer argument #%d missing in function '%s'; 'number' or 'boolean' "
-                     "expected.",
-                     index, function);
-        return false;
-    }
-    const int tag = g_api->type(L, index);
-    if (tag == kTypeBoolean) {
-        out = g_api->toboolean(L, index) != 0 ? 1 : 0;
-        return true;
-    }
-    if (tag != kTypeNumber) {
-        g_api->error(L,
-                     "invalid type '%s' for integer argument #%d in function '%s'; 'number' or "
-                     "'boolean' expected.",
-                     g_api->typename_of(L, tag), index, function);
-        return false;
-    }
-    std::int64_t value = arith::to_int64(g_api->tonumberx(L, index, nullptr));
-    if (is_unsigned && value < 0) {
-        value = static_cast<std::int64_t>(static_cast<std::uint64_t>(value) &
-                                          static_cast<std::uint64_t>(max));
-    }
-    if (value < min || value > max) {
-        char text[24];
-        char low[24];
-        char high[24];
-        arith::to_decimal(value, text);
-        arith::to_decimal(min, low);
-        arith::to_decimal(max, high);
-        g_api->error(L,
-                     "invalid integer '%s' for integer argument #%d in function '%s'; "
-                     "'[%s-%s]' expected.",
-                     text, index, function, low, high);
-        return false;
-    }
-    out = value;
-    return true;
+    return lua::args::integer_argument(*g_api, L, index, function, min, max, is_unsigned, out);
 }
-
-/// The object address of the userdata at argument 1, or a Lua error in upstream's words.
 void* self_argument(lua_State* L, const char* function) {
-    void* self = userdata::box_address(L, 1);
-    if (self == nullptr) {
-        g_api->error(L, "invalid 'self' in calling function '%s'", function);
-    }
-    return self;
+    return lua::args::self_argument(*g_api, L, function);
 }
 
 // ---- Fixed 32-byte character arrays (LCharString<32>)
