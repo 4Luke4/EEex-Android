@@ -9080,7 +9080,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Find2DAColumnLabel",
@@ -9093,7 +9093,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Find2DARowIndex",
@@ -9107,7 +9107,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Find2DARowLabel",
@@ -9120,7 +9120,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Free2DA",
@@ -9132,7 +9132,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_FreeIDS",
@@ -9169,7 +9169,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DADefault",
@@ -9181,7 +9181,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DADimensions",
@@ -9193,7 +9193,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowColumnsByLabelIterator",
@@ -9207,7 +9207,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowColumnsByLabelItr",
@@ -9221,7 +9221,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Resource_Get2DARowColumnsByLabelIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowColumnsIterator",
@@ -9235,7 +9235,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowColumnsItr",
@@ -9249,7 +9249,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Resource_Get2DARowColumnsIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowLabel",
@@ -9262,7 +9262,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowTableIterator",
@@ -9275,7 +9275,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowTableItr",
@@ -9288,7 +9288,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Resource_Get2DARowTableIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowValuesIterator",
@@ -9301,7 +9301,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Get2DARowValuesItr",
@@ -9314,7 +9314,7 @@
    "visibility": "public",
    "source": "alias",
    "alias_of": "EEex_Resource_Get2DARowValuesIterator",
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_GetAt2DALabels",
@@ -9328,7 +9328,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_GetAt2DAPoint",
@@ -9342,7 +9342,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_GetCItemAbility",
@@ -9431,7 +9431,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_GetSpellAbility",
@@ -9556,7 +9556,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Iterate2DAColumnLabel",
@@ -9570,7 +9570,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Iterate2DARowIndex",
@@ -9584,7 +9584,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_Iterate2DARowLabel",
@@ -9598,7 +9598,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_IterateIDSEntries",
@@ -9660,7 +9660,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_LoadIDS",
@@ -9891,7 +9891,7 @@
    "visibility": "public",
    "source": "called-only",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_SpellObjectOffset",

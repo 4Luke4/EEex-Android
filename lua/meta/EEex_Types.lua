@@ -233,3 +233,82 @@ function EngineGlobals.SDL_GetKeyFromName(name) end
 ---@param key integer
 ---@return string name
 function EngineGlobals.SDL_GetKeyName(key) end
+
+-- ---- 2DA tables (ADR-0023) -------------------------------------------------------------------
+
+---@class CharString
+local CharString = {}
+--- The NUL-terminated text this pointer refers to.
+---@return string text
+function CharString:get() end
+
+---@class CString
+---@field m_pchData CharString The characters of the text (`:get()` reads them).
+
+---@class VariableArray<CString>
+local VariableArray = {}
+--- The CString at `index`. There is no bounds check (the array does not know its length): use
+--- the table's `m_nSizeX` / `m_nSizeY`. A negative index raises an error.
+---@param index integer
+---@return CString string
+function VariableArray:getReference(index) end
+
+---@class CResRef An engine resource name: 8 bytes, upper case, zero padded.
+
+---@class C2DArray The engine's in-memory 2DA table.
+---@field m_pNamesX VariableArray<CString> The column labels (`m_nSizeX` entries, the last one empty; nil on a table that was never loaded).
+---@field m_pNamesY VariableArray<CString> The row labels (`m_nSizeY` entries; nil on a table that was never loaded).
+---@field m_pArray VariableArray<CString> The cells, row by row, with a stride of `m_nSizeX` (nil on a table that was never loaded).
+---@field m_default CString The value every out-of-range read gives.
+---@field m_nSizeX integer The number of columns plus one (the row-label column).
+---@field m_nSizeY integer The number of rows.
+C2DArray = {}
+--- Puts a block of `C2DArray.sizeof` bytes into the engine's empty-table state.
+function C2DArray:Construct() end
+--- Releases what the table owns (not the block itself).
+function C2DArray:Destruct() end
+--- Loads the 2DA with this resource name. A Lua string is also accepted (ADR-0023 decision 3).
+---@param resref CResRef|string
+function C2DArray:Load(resref) end
+--- The cell at a column and a row index, or `m_default` outside the table.
+---@param x integer
+---@param y integer
+---@return CString cell
+function C2DArray:GetAtPoint(x, y) end
+--- The cell where a column label and a row label meet (case does not matter), or `m_default`.
+---@param columnLabel string
+---@param rowLabel string
+---@return CString cell
+function C2DArray:GetAtLabels(columnLabel, rowLabel) end
+--- The index of a column label (case does not matter), or -1.
+---@param label string
+---@return integer index
+function C2DArray:FindColumnLabel(label) end
+--- The index of a row label (case does not matter), or -1.
+---@param label string
+---@return integer index
+function C2DArray:FindRowLabel(label) end
+C2DArray.free = EEex_Resource_Free2DA
+C2DArray.getColumnLabel = EEex_Resource_Get2DAColumnLabel
+C2DArray.getDefault = EEex_Resource_Get2DADefault
+C2DArray.getDimensions = EEex_Resource_Get2DADimensions
+C2DArray.getRowLabel = EEex_Resource_Get2DARowLabel
+C2DArray.getAtLabels = EEex_Resource_GetAt2DALabels
+C2DArray.getAtPoint = EEex_Resource_GetAt2DAPoint
+C2DArray.getMaxIndices = EEex_Resource_GetMax2DAIndices
+C2DArray.iterateColumnIndex = EEex_Resource_Iterate2DAColumnIndex
+C2DArray.iterateColumnLabel = EEex_Resource_Iterate2DAColumnLabel
+C2DArray.iterateRowIndex = EEex_Resource_Iterate2DARowIndex
+C2DArray.iterateRowLabel = EEex_Resource_Iterate2DARowLabel
+C2DArray.findColumnIndex = EEex_Resource_Find2DAColumnIndex
+C2DArray.findColumnLabel = EEex_Resource_Find2DAColumnLabel
+C2DArray.findRowIndex = EEex_Resource_Find2DARowIndex
+C2DArray.findRowLabel = EEex_Resource_Find2DARowLabel
+C2DArray.getRowTableIterator = EEex_Resource_Get2DARowTableIterator
+C2DArray.getRowTableItr = EEex_Resource_Get2DARowTableIterator
+C2DArray.getRowValuesIterator = EEex_Resource_Get2DARowValuesIterator
+C2DArray.getRowValuesItr = EEex_Resource_Get2DARowValuesIterator
+C2DArray.getRowColumnsIterator = EEex_Resource_Get2DARowColumnsIterator
+C2DArray.getRowColumnsItr = EEex_Resource_Get2DARowColumnsIterator
+C2DArray.getRowColumnsByLabelIterator = EEex_Resource_Get2DARowColumnsByLabelIterator
+C2DArray.getRowColumnsByLabelItr = EEex_Resource_Get2DARowColumnsByLabelIterator

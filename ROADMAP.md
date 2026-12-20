@@ -67,6 +67,8 @@ to replace strings without touching game data.
     on ARM. Decide, with mod authors, on an architecture-neutral replacement and document which
     mods are affected.
 
+12. 🚧 **Resource loaders** (`EEex_Resource`). ✅ Slice 1, the 2DA family ([ADR-0023](docs/adr/0023-resource-2da.md)): `EEex_Resource_Load2DA`/`Free2DA`, the readers, finders, iterators and instance methods over the engine's `C2DArray` (same layout in IWD and PST), and `EEex_SetUDGCFunc` (per-object finalizer). Host-tested, differential test against upstream 0 mismatches in 1098 runs; ✅ run on one tablet (OnePlus Pad 3, Android 16): IWD 2.7.3.2 (`KITLIST` 9x42, `CLASWEAP` 8x57) and PST 3.2.2.0 (`CLASWEAP` 6x8) loaded, every cell read back consistently three ways, `free()` worked and, with the engine's destructor counted, a table was released exactly once and only after its last box was collected; ❓ values compared with the real `.2DA` text, tables from `override/`, BG/BG2/SoD, other devices. ⬜ Next slices: IDS (`LoadIDS`, `CAIIdList`), scripts (`LoadScript`, `CAIScriptFile`), `Fetch`/`Demand`/`ExtToType`, the item/spell/store helpers, the Kit/ItemCategory tables, `EEex_RunWithStackManager`.
+
 ## Later
 
 - 🚧 `eeex_install.py` downloads the libraries from the public release and verifies them against `SHA256SUMS`; a fresh install was verified on one phone (PST:EE 3.2.2.0, host `adb`); the run inside Termux itself and the same-key in-place upgrade are still pending ([ADR-0006](docs/adr/0006-termux-automated-install.md)).

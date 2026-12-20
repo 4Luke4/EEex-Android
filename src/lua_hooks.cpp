@@ -33,6 +33,7 @@
 #include "lua_gamestate.h"
 #include "lua_key.h"
 #include "lua_natives.h"
+#include "lua_resource.h"
 #include "lua_userdata.h"
 
 namespace eeex::luahooks {
@@ -69,6 +70,13 @@ constexpr const char* kSymDestroyGame = "_ZN8CInfGame11DestroyGameEhh";
 constexpr const char* kSymShutDown = "_ZN7CChitin8ShutDownEiPKcS1_";
 constexpr const char* kSymUiDoFile = "_Z8uiDoFilePKc";
 // The engine functions behind the GameState/Variable natives (ADR-0020 fact A9).
+// The 2DA natives (ADR-0023 fact A6): the destructor is exported under its base-object name `D2`;
+// `_afxPchNil` is the engine's variable holding the shared empty-string data.
+constexpr const char* kSymC2DArrayDtor = "_ZN8C2DArrayD2Ev";
+constexpr const char* kSymC2DArrayLoad = "_ZN8C2DArray4LoadERK7CResRef";
+constexpr const char* kSymResRefAssign = "_ZN7CResRefaSEPKc";
+constexpr const char* kSymCStringMakeUpper = "_ZN7CString9MakeUpperEv";
+constexpr const char* kSymAfxPchNil = "_afxPchNil";
 constexpr const char* kSymCStringCtor = "_ZN7CStringC1EPKc";
 constexpr const char* kSymCStringDtor = "_ZN7CStringD1Ev";
 constexpr const char* kSymFindKey = "_ZN13CVariableHash7FindKeyE7CString";
@@ -98,6 +106,9 @@ userdata::GetShareFn g_get_share = nullptr;
 // The engine functions of the GameState natives; filled in install() (all or nothing).
 gamestate::Engine g_engine;
 bool g_engine_ready = false;
+// The engine pieces of the 2DA natives; filled in install() (all or none).
+resource::Engine g_resource_engine;
+bool g_resource_ready = false;
 // The SDL functions of the key natives; filled in install() (both or none).
 key::Engine g_key_engine;
 bool g_key_ready = false;
@@ -193,6 +204,20 @@ void bootstrap_lua_replacement() {
                 ANDROID_LOG_ERROR, kTag,
                 "Lua bridge: game-state registration failed (status %d, stack %s): %s",
                 state.status, state.stack_restored ? "restored" : "NOT restored", state.message);
+        }
+    }
+    // The 2DA natives (ADR-0023): like the GameState natives they need a known build (the layout
+    // of C2DArray is evidenced for the known builds only) and every engine piece they call.
+    if (g_build != nullptr && g_resource_ready) {
+        const lua::RegisterResult tables = resource::register_resource(g_api, L, g_resource_engine);
+        if (tables.ok) {
+            __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: registered %zu 2DA native(s)",
+                                tables.count);
+        } else {
+            __android_log_print(
+                ANDROID_LOG_ERROR, kTag,
+                "Lua bridge: 2DA native registration failed (status %d, stack %s): %s",
+                tables.status, tables.stack_restored ? "restored" : "NOT restored", tables.message);
         }
     }
     // The two SDL helpers of EEex_Key (EngineGlobals.SDL_GetKeyName / SDL_GetKeyFromName). They
@@ -563,6 +588,50 @@ InstallResult install(const il_host_info* host) noexcept {
             g_engine.toggle_pause = reinterpret_cast<decltype(g_engine.toggle_pause)>(toggle);
             g_engine.popup_active = reinterpret_cast<decltype(g_engine.popup_active)>(popup);
             g_engine_ready = g_engine.complete();
+        }
+    }
+
+    // The engine pieces behind the 2DA natives: all or none (ADR-0023).
+    {
+        struct Fn {
+            const char* name;
+            void** slot;
+        };
+        void* dtor = nullptr;
+        void* load = nullptr;
+        void* assign = nullptr;
+        void* ctor = nullptr;
+        void* cdtor = nullptr;
+        void* upper = nullptr;
+        void* nil = nullptr;
+        const Fn fns[] = {{kSymC2DArrayDtor, &dtor},   {kSymC2DArrayLoad, &load},
+                          {kSymResRefAssign, &assign}, {kSymCStringCtor, &ctor},
+                          {kSymCStringDtor, &cdtor},   {kSymCStringMakeUpper, &upper},
+                          {kSymAfxPchNil, &nil}};
+        bool all_found = true;
+        for (const Fn& fn : fns) {
+            std::size_t size = 0;
+            if (api->resolve_symbol(kEngineLib, fn.name, fn.slot, &size) != 0) {
+                __android_log_print(ANDROID_LOG_WARN, kTag, "Lua bridge: cannot resolve %s",
+                                    fn.name);
+                all_found = false;
+            }
+        }
+        if (all_found) {
+            g_resource_engine.c2da_destruct =
+                reinterpret_cast<decltype(g_resource_engine.c2da_destruct)>(dtor);
+            g_resource_engine.c2da_load =
+                reinterpret_cast<decltype(g_resource_engine.c2da_load)>(load);
+            g_resource_engine.resref_assign =
+                reinterpret_cast<decltype(g_resource_engine.resref_assign)>(assign);
+            g_resource_engine.cstring_construct =
+                reinterpret_cast<decltype(g_resource_engine.cstring_construct)>(ctor);
+            g_resource_engine.cstring_destruct =
+                reinterpret_cast<decltype(g_resource_engine.cstring_destruct)>(cdtor);
+            g_resource_engine.cstring_make_upper =
+                reinterpret_cast<decltype(g_resource_engine.cstring_make_upper)>(upper);
+            g_resource_engine.cstring_nil = static_cast<void* const*>(nil);
+            g_resource_ready = g_resource_engine.complete();
         }
     }
 

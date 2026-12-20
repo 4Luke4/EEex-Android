@@ -250,6 +250,16 @@ function EEex_CastUD(object, typeName) end
 ---@param object userdata? A userdata returned by EEex, for example by `EEex_NewUD`.
 function EEex_FreeUD(object) end
 
+--- Attaches `func` to an engine object: when the LAST userdata that refers to the object (every
+--- cast or `EEex_PtrToUD` of its address makes another one) is garbage-collected, `func` is called
+--- with that last userdata. A second call replaces the function and nil removes it. An error raised
+--- by `func` is reported through `EEex_Print` and never reaches the game. Userdata created before
+--- the first call for this object are not counted (ADR-0023). A non-userdata, a userdata that is not
+--- an engine object, or a `func` that is neither a function nor nil raises a Lua error.
+---@param object userdata A userdata for the object, for example from `EEex_NewUD`.
+---@param func? fun(object: userdata) Called with the last userdata when it is collected; nil clears it.
+function EEex_SetUDGCFunc(object, func) end
+
 --- Returns the address of a light userdata (a bare pointer value, as the engine's menu code
 --- stores) as an EEex pointer number; nil for a null light userdata or a value that is not a
 --- userdata. A full userdata raises a Lua error, and so does an address whose pointer tag the
