@@ -312,3 +312,40 @@ C2DArray.getRowColumnsIterator = EEex_Resource_Get2DARowColumnsIterator
 C2DArray.getRowColumnsItr = EEex_Resource_Get2DARowColumnsIterator
 C2DArray.getRowColumnsByLabelIterator = EEex_Resource_Get2DARowColumnsByLabelIterator
 C2DArray.getRowColumnsByLabelItr = EEex_Resource_Get2DARowColumnsByLabelIterator
+
+---@class CAIId One line of an .IDS file (ADR-0024).
+---@field m_id integer The number.
+---@field m_line CString The text after the number.
+---@field m_start CString That text up to its first `(`.
+
+---@class CAIIdArray The engine type `VariableArray<CAIId*>`: an array of entry pointers indexed by id.
+local IdArray = {}
+--- The entry at `index`, or nil for an empty slot. There is no upper bound check (the array does
+--- not know its length): compare with `CAIIdList.m_nArray`. A negative index raises an error.
+---@param index integer
+---@return CAIId? entry
+function IdArray:get(index) end
+
+---@class CAIIdList The engine's in-memory .IDS list.
+---@field m_idList userdata The entries in file order (`EEex_Utility_IterateCPtrList` walks it).
+---@field m_pIdArray CAIIdArray? The array indexed by id; nil unless it was built.
+---@field m_nArray integer The length of that array (0 when there is none).
+CAIIdList = {}
+--- Zeroes the block, then runs the engine's constructor (upstream name `Construct1`).
+function CAIIdList:Construct_Overload_Default() end
+--- Releases what the list owns (not the block itself).
+function CAIIdList:Destruct() end
+--- Loads the .IDS with this resource name (upstream name `LoadList2`). A Lua string is also accepted.
+---@param resref CResRef|string
+---@param faster boolean|integer? Ask for the array indexed by id.
+function CAIIdList:LoadList_Overload_Resref(resref, faster) end
+CAIIdList.Construct1 = CAIIdList.Construct_Overload_Default
+CAIIdList.LoadList2 = CAIIdList.LoadList_Overload_Resref
+CAIIdList.free = EEex_Resource_FreeIDS
+CAIIdList.getCount = EEex_Resource_GetIDSCount
+CAIIdList.getEntry = EEex_Resource_GetIDSEntry
+CAIIdList.getLine = EEex_Resource_GetIDSLine
+CAIIdList.getStart = EEex_Resource_GetIDSStart
+CAIIdList.hasID = EEex_Resource_IDSHasID
+CAIIdList.iterateEntries = EEex_Resource_IterateIDSEntries
+CAIIdList.iterateUnpackedEntries = EEex_Resource_IterateUnpackedIDSEntries

@@ -18,6 +18,17 @@
 //     VariableArray<CString>.getReference(array, index)       the CString at that index
 //     CharString.get(chars)                  the NUL-terminated text a char pointer refers to
 //
+//   and, for the IDS tables (ADR-0024), on the type `CAIIdList` (its upstream instance names are
+//   aliases defined in lua/EEex_Resource.lua):
+//
+//     CAIIdList.Construct_Overload_Default(ids)       zero the block, run the engine's constructor
+//     CAIIdList.Destruct(ids)                         the engine's destructor (frees every entry)
+//     CAIIdList.LoadList_Overload_Resref(ids, resref, faster)
+//                                                     the engine's loader; `resref` is a CResRef
+//                                                     userdata or a Lua string, `faster` a boolean
+//                                                     or a number (required)
+//     VariableArray<CAIId*>.get(array, index)         the CAIId at that index, or nil when null
+//
 // WHY A FUNCTION TABLE (`Engine`)
 //   As in lua_gamestate.h: the engine functions are resolved by their exported names at install
 //   time (lua_hooks.cpp) and handed in as plain pointers, so the host tests pass fakes that act on
@@ -50,6 +61,22 @@ struct Engine {
     /// string. A CString holding it is a valid empty string (ADR-0023 fact A3).
     void* const* cstring_nil = nullptr;
 
+    /// The IDS pieces (ADR-0024 facts A1-A5). They are a SEPARATE group: a build that lacks one
+    /// of them still gets the 2DA natives.
+    /// `CAIIdList::CAIIdList()` (the exported name is the `C1` complete-object constructor).
+    void (*ids_construct)(void* self) = nullptr;
+    /// `CAIIdList::~CAIIdList()` (`D1`, the complete-object destructor; never the deleting `D0`).
+    void (*ids_destruct)(void* self) = nullptr;
+    /// `CAIIdList::LoadList(CResRef, int)`. The `CResRef` is an 8-byte class that this ABI passes
+    /// BY VALUE in a register (the engine's own code stores `x1` straight into the member), so it
+    /// is declared as the 64-bit integer holding its bytes.
+    void (*ids_load_list)(void* self, std::uint64_t resref, int faster) = nullptr;
+
+    [[nodiscard]] bool ids_complete() const noexcept {
+        return ids_construct != nullptr && ids_destruct != nullptr && ids_load_list != nullptr &&
+               resref_assign != nullptr;
+    }
+
     [[nodiscard]] bool complete() const noexcept {
         return c2da_destruct != nullptr && c2da_load != nullptr && resref_assign != nullptr &&
                cstring_construct != nullptr && cstring_destruct != nullptr &&
@@ -68,6 +95,10 @@ inline constexpr std::uint32_t kDefaultOffset = 0x28;
 inline constexpr std::uint32_t kSizeXOffset = 0x30;
 inline constexpr std::uint32_t kSizeYOffset = 0x32;
 inline constexpr std::uint32_t kResRefSize = 8;
+
+/// `sizeof(CAIIdList)` (ADR-0024 fact A2) and the offsets `construct` clears: the constructor
+/// leaves +0x60 and +0x68 untouched, so the native zeroes the whole block first.
+inline constexpr std::uint32_t kCAIIdListSize = 0x70;
 
 /// Registers the natives listed above in `L`, inside a protected call that leaves the stack as it
 /// found it. `userdata::register_types` must have run (the type tables must exist) and the
