@@ -468,6 +468,85 @@ out[#out + 1] = 'portrait0=' .. (okP and classOf(p0) or ('error: ' .. tostring(p
 return 'party: ' .. table.concat(out, ' ')
 )LUA";
 
+// 2DA probe (ADR-0023). Loads real game tables through EEex_Resource_Load2DA and cross-checks
+// the readers against each other on REAL data: the cell at (x, y) must be the same through
+// getAtPoint, getAtLabels (column and row labels read back from the table) and the iterators, and
+// an explicit free() must be accepted. It allocates and releases tables of its own, and the engine
+// reads the same game files itself. It runs ONCE, after the first frames, and
+// prints facts, never raises (the C++ side runs it once). A table that does not exist in this game
+// reads as empty (0 columns).
+constexpr const char kResourceChunk[] = R"LUA(
+local out = {}
+local function try(f, ...)
+  local ok, v = pcall(f, ...)
+  return ok and v or ('error: ' .. tostring(v))
+end
+for _, name in ipairs({'KITLIST', 'CLASWEAP', 'RACES', 'SPLSTATE', 'NOSUCH'}) do
+  local ok, a = pcall(EEex_Resource_Load2DA, name)
+  if not ok then
+    out[#out + 1] = name .. ': error: ' .. tostring(a)
+  else
+    local sx, sy = a:getDimensions()
+    local line = name .. ': dims=' .. sx .. 'x' .. sy .. ' default=' .. tostring(a:getDefault())
+    if sx > 1 and sy > 0 then
+      line = line .. ' col0=' .. tostring(a:getColumnLabel(0)) .. ' row0=' .. tostring(a:getRowLabel(0))
+      line = line .. ' cell00=' .. tostring(a:getAtPoint(0, 0))
+      -- Cross-checks over EVERY cell: by index, by labels, by the row iterator.
+      local mismatches, cells = 0, 0
+      for y = 0, sy - 1 do
+        local rowLabel = a:getRowLabel(y)
+        local fromRow = {}
+        a:iterateRowIndex(y, function(x, v) fromRow[x] = v end)
+        for x = 0, sx - 2 do
+          cells = cells + 1
+          local byPoint = a:getAtPoint(x, y)
+          local byLabels = a:getAtLabels(a:getColumnLabel(x), rowLabel)
+          -- Duplicate labels make the by-label read return the FIRST match: only count a
+          -- mismatch when the labels are unique.
+          if byPoint ~= fromRow[x] then mismatches = mismatches + 1 end
+          if byLabels ~= byPoint and a:findRowLabel(rowLabel) == y and a:findColumnLabel(a:getColumnLabel(x)) == x then
+            mismatches = mismatches + 1
+          end
+        end
+      end
+      line = line .. ' cells=' .. cells .. ' mismatches=' .. mismatches
+      line = line .. ' outside=' .. tostring(a:getAtPoint(sx, 0) == a:getDefault()) .. '/' ..
+        tostring(a:getAtLabels('ZZNOPE', 'ZZNOPE') == a:getDefault())
+    end
+    if name == 'KITLIST' then a:free() line = line .. ' freed' end
+    out[#out + 1] = line
+  end
+end
+-- The collector, for real: count the engine's destructor calls (Free2DA reaches it through the
+-- type table). Two tables are loaded and dropped, a third is kept alive by a SECOND box of the
+-- same object (a cast): only the two dropped ones may be destroyed until that box dies as well.
+-- The tables live in globals and the work happens in functions, so no dead stack slot keeps them.
+collectgarbage() collectgarbage()  -- the tables of the loop above are finalized BEFORE counting
+local destructs = 0
+local realDestruct = C2DArray.Destruct
+C2DArray.Destruct = function(self) destructs = destructs + 1 return realDestruct(self) end
+local function make()
+  EEex_Probe_T1 = EEex_Resource_Load2DA('CLASWEAP')
+  EEex_Probe_T2 = EEex_Resource_Load2DA('CLASWEAP')
+  EEex_Probe_T3 = EEex_Resource_Load2DA('CLASWEAP')
+  EEex_Probe_Box = EEex_CastUD(EEex_Probe_T3, 'C2DArray')
+end
+local function dropTables() EEex_Probe_T1, EEex_Probe_T2, EEex_Probe_T3 = nil, nil, nil end
+local function dropBox() EEex_Probe_Box = nil end
+local okMake, errMake = pcall(make)
+dropTables()
+collectgarbage() collectgarbage()
+local afterTables = destructs
+local stillReadable = pcall(function() return EEex_Probe_Box:getAtPoint(0, 0) end)
+dropBox()
+collectgarbage() collectgarbage()
+C2DArray.Destruct = realDestruct
+out[#out + 1] = 'gc: made=' .. tostring(okMake) .. (okMake and '' or (' ' .. tostring(errMake))) ..
+  ' destructsAfterDroppingTables=' .. afterTables .. ' (expect 2) boxStillReadable=' ..
+  tostring(stillReadable) .. ' destructsAfterDroppingBox=' .. destructs .. ' (expect 3)'
+return '2da: ' .. table.concat(out, ' | ')
+)LUA";
+
 // GameState probe (ADR-0020). The READ-ONLY part runs at every observation point: the input mode,
 // whether the world screen would take key input, whether a popup is open, a read of a global that
 // cannot exist, and how often the initialized listener (registered by kRegisterChunk below, BEFORE
@@ -747,6 +826,7 @@ void after_lua_init(lua_State* state) {
     }
 }
 
+std::atomic<bool> g_resource_probe_done{false};  // the 2DA probe runs once (ADR-0023)
 std::atomic<int> g_watch_ticks{0};  // area-watch ticks seen, to thin out the object scan
 
 /// Replacement for CChitin::Update(): delegate, count the frame, observe at frame 150 and then
@@ -762,6 +842,9 @@ std::uintptr_t update_replacement(void* self) {
         run_text("party watch", *g_state_slot, kSpriteChunk);         // ADR-0019: cheap, every tick
         run_text("gamestate watch", *g_state_slot, kGameStateChunk);  // ADR-0020: read-only
         run_text("key watch", *g_state_slot, kKeyWatchChunk);         // ADR-0022: read-only
+        if (!g_resource_probe_done.exchange(true)) {
+            run_text("2da watch", *g_state_slot, kResourceChunk);  // ADR-0023: once
+        }
         // The write protocol runs ONCE, as soon as an area is loaded (the chunk checks that itself
         // and remembers it has run).
         run_text("gamestate write", *g_state_slot, kGameStateWriteChunk);
