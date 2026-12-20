@@ -106,6 +106,15 @@ if(EEEX_BUILD_TESTS)
         EEEX_VARIABLE_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Variable.lua"
         EEEX_GAMESTATE_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_GameState.lua")
     add_test(NAME lua_gamestate COMMAND test_lua_gamestate)
+    add_executable(test_lua_resource tests/test_lua_resource.cpp)
+    target_include_directories(test_lua_resource PRIVATE "${EEEX_LUA_INCLUDE}")
+    target_link_libraries(test_lua_resource PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
+    target_compile_options(test_lua_resource PRIVATE -Wall -Wextra -Werror)
+    target_compile_definitions(test_lua_resource PRIVATE
+        EEEX_UTILITY_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Utility.lua"
+        EEEX_SUPPORT_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Support.lua"
+        EEEX_RESOURCE_LUA="${CMAKE_CURRENT_SOURCE_DIR}/lua/EEex_Resource.lua")
+    add_test(NAME lua_resource COMMAND test_lua_resource)
     add_executable(test_lua_engine_hooks tests/test_lua_engine_hooks.cpp)
     target_include_directories(test_lua_engine_hooks PRIVATE "${EEEX_LUA_INCLUDE}")
     target_link_libraries(test_lua_engine_hooks PRIVATE eeex_core "${EEEX_LUA_LIBRARY}")
