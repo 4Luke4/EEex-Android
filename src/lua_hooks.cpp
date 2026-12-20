@@ -74,6 +74,12 @@ constexpr const char* kSymUiDoFile = "_Z8uiDoFilePKc";
 // `_afxPchNil` is the engine's variable holding the shared empty-string data.
 constexpr const char* kSymC2DArrayDtor = "_ZN8C2DArrayD2Ev";
 constexpr const char* kSymC2DArrayLoad = "_ZN8C2DArray4LoadERK7CResRef";
+// ADR-0024 fact A5: exported by name on both known builds (the `C1`/`D1` names are the
+// complete-object constructor and destructor; the engine also exports `C2`/`D2` at the same
+// addresses and the deleting `D0`, which is never used here).
+constexpr const char* kSymIdListCtor = "_ZN9CAIIdListC1Ev";
+constexpr const char* kSymIdListDtor = "_ZN9CAIIdListD1Ev";
+constexpr const char* kSymIdListLoad = "_ZN9CAIIdList8LoadListE7CResRefi";
 constexpr const char* kSymResRefAssign = "_ZN7CResRefaSEPKc";
 constexpr const char* kSymCStringMakeUpper = "_ZN7CString9MakeUpperEv";
 constexpr const char* kSymAfxPchNil = "_afxPchNil";
@@ -211,8 +217,8 @@ void bootstrap_lua_replacement() {
     if (g_build != nullptr && g_resource_ready) {
         const lua::RegisterResult tables = resource::register_resource(g_api, L, g_resource_engine);
         if (tables.ok) {
-            __android_log_print(ANDROID_LOG_INFO, kTag, "Lua bridge: registered %zu 2DA native(s)",
-                                tables.count);
+            __android_log_print(ANDROID_LOG_INFO, kTag,
+                                "Lua bridge: registered %zu 2DA/IDS native(s)", tables.count);
         } else {
             __android_log_print(
                 ANDROID_LOG_ERROR, kTag,
@@ -632,6 +638,29 @@ InstallResult install(const il_host_info* host) noexcept {
                 reinterpret_cast<decltype(g_resource_engine.cstring_make_upper)>(upper);
             g_resource_engine.cstring_nil = static_cast<void* const*>(nil);
             g_resource_ready = g_resource_engine.complete();
+        }
+    }
+
+    // The engine pieces behind the IDS natives: all or none, independent of the 2DA group so that
+    // a build lacking one of them still gets the 2DA natives (ADR-0024).
+    {
+        void* ctor = nullptr;
+        void* dtor = nullptr;
+        void* load = nullptr;
+        std::size_t size = 0;
+        if (api->resolve_symbol(kEngineLib, kSymIdListCtor, &ctor, &size) == 0 &&
+            api->resolve_symbol(kEngineLib, kSymIdListDtor, &dtor, &size) == 0 &&
+            api->resolve_symbol(kEngineLib, kSymIdListLoad, &load, &size) == 0) {
+            g_resource_engine.ids_construct =
+                reinterpret_cast<decltype(g_resource_engine.ids_construct)>(ctor);
+            g_resource_engine.ids_destruct =
+                reinterpret_cast<decltype(g_resource_engine.ids_destruct)>(dtor);
+            g_resource_engine.ids_load_list =
+                reinterpret_cast<decltype(g_resource_engine.ids_load_list)>(load);
+        } else {
+            __android_log_print(
+                ANDROID_LOG_WARN, kTag,
+                "Lua bridge: cannot resolve the CAIIdList functions; no IDS natives");
         }
     }
 

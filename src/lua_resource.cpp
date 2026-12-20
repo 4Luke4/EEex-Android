@@ -230,6 +230,92 @@ int char_string_get(lua_State* L) {
     return 1;
 }
 
+// ---- The natives of CAIIdList (ADR-0024)
+// -------------------------------------------------------------------
+
+/// Lua: `ids:Construct_Overload_Default()` (upstream's `Construct1`). The engine's constructor
+/// writes the vtable, the empty resource name, the empty entry list and the "no array" flag, but
+/// NOT the array pointer and its length at +0x60 / +0x68 (ADR-0024 fact A3). Memory from
+/// `EEex_NewUD` is not cleared (ADR-0016), so the whole block is zeroed first: a list that was
+/// never loaded then reads `m_pIdArray` as nil and `m_nArray` as 0 instead of garbage.
+int ids_construct(lua_State* L) {
+    void* self = lua::args::self_argument(*g_api, L, "Construct_Overload_Default");
+    if (self == nullptr) return 0;
+    std::memset(self, 0, kCAIIdListSize);
+    g_engine->ids_construct(self);
+    return 0;
+}
+
+/// Lua: `ids:Destruct()`. The engine frees every entry, the entry list and the array; the memory
+/// of `ids` itself stays (the caller frees it with `EEex_FreeUD`).
+int ids_destruct(lua_State* L) {
+    void* self = lua::args::self_argument(*g_api, L, "Destruct");
+    if (self == nullptr) return 0;
+    g_engine->ids_destruct(self);
+    return 0;
+}
+
+/// Lua: `ids:LoadList_Overload_Resref(resref, faster)`. `resref` is a `CResRef` userdata or (an
+/// extension, ADR-0024 decision 3) a Lua string. `faster` asks for the array indexed by id; the
+/// engine builds it only when no id is negative. It is required, and a Lua boolean is accepted as
+/// well as a number (upstream's code passes `cacheAsArray or false`): true is 1, false is 0.
+int ids_load_list(lua_State* L) {
+    void* self = lua::args::self_argument(*g_api, L, "LoadList_Overload_Resref");
+    if (self == nullptr) return 0;
+    // Validate every argument before any engine object exists (see the file comment).
+    const int tag = g_api->type(L, 2);
+    const char* text = nullptr;
+    std::uint64_t resref = 0;
+    if (tag == kTypeString) {
+        text = g_api->tolstring(L, 2, nullptr);
+    } else if (tag == kTypeUserdata) {
+        const void* box = userdata::box_address(L, 2);
+        if (box == nullptr) {
+            g_api->error(L, "invalid 'resref' in calling function 'LoadList_Overload_Resref'");
+            return 0;
+        }
+        resref = read_at<std::uint64_t>(box, 0);
+    } else {
+        g_api->error(
+            L, "bad argument #2 to 'LoadList_Overload_Resref' (CResRef or string expected, got %s)",
+            g_api->typename_of(L, tag));
+        return 0;
+    }
+    // `faster` follows the shared integer rules (lua_args.h): a boolean is 0 or 1, a number is
+    // truncated, a missing argument raises with upstream's wording.
+    std::int64_t faster = 0;
+    if (!lua::args::integer_argument(*g_api, L, 3, "LoadList_Overload_Resref", -2147483648LL,
+                                     2147483647LL, false, faster)) {
+        return 0;
+    }
+    if (text != nullptr) {
+        alignas(8) unsigned char name[kResRefSize];
+        (void)g_engine->resref_assign(name, text);
+        resref = read_at<std::uint64_t>(name, 0);
+    }
+    g_engine->ids_load_list(self, resref, static_cast<int>(faster));
+    return 0;
+}
+
+/// Lua: `array:get(index)`: the `CAIId` the pointer at `index` refers to, or nil for a null slot.
+/// Like upstream there is no upper bound (the array does not know its length: the caller compares
+/// with `m_nArray`); a negative index is refused (ADR-0024 decision 4).
+int id_array_get(lua_State* L) {
+    void* self = lua::args::self_argument(*g_api, L, "get");
+    if (self == nullptr) return 0;
+    std::int64_t index = 0;
+    if (!lua::args::integer_argument(*g_api, L, 2, "get", 0, 2147483647LL, false, index)) {
+        return 0;
+    }
+    void* entry = read_at<void*>(self, static_cast<std::size_t>(index) * sizeof(void*));
+    if (entry == nullptr) {
+        g_api->pushnil(L);
+    } else {
+        userdata::push_typed(L, "CAIId", entry);
+    }
+    return 1;
+}
+
 // ---- Registration
 // ---------------------------------------------------------------------------------------
 
@@ -259,7 +345,17 @@ int register_body(lua_State* L) {
     return 0;
 }
 
+/// The IDS natives; registered only when every IDS engine piece resolved (ADR-0024).
+int register_ids_body(lua_State* L) {
+    add_method(L, "CAIIdList", "Construct_Overload_Default", &ids_construct);
+    add_method(L, "CAIIdList", "Destruct", &ids_destruct);
+    add_method(L, "CAIIdList", "LoadList_Overload_Resref", &ids_load_list);
+    add_method(L, "VariableArray<CAIId*>", "get", &id_array_get);
+    return 0;
+}
+
 constexpr std::size_t kRegisteredCount = 9;
+constexpr std::size_t kRegisteredIdsCount = 4;
 
 }  // namespace
 
@@ -279,6 +375,12 @@ lua::RegisterResult register_resource(const lua::Api& api, lua_State* L,
     result.status = api.pcallk(L, 0, 0, 0, 0, nullptr);
     result.ok = result.status == 0;
     result.count = result.ok ? kRegisteredCount : 0;
+    if (result.ok && engine.ids_complete()) {
+        api.pushcclosure(L, &register_ids_body, 0);
+        result.status = api.pcallk(L, 0, 0, 0, 0, nullptr);
+        result.ok = result.status == 0;
+        if (result.ok) result.count += kRegisteredIdsCount;
+    }
     if (!result.ok) {
         const char* text = api.tolstring(L, -1, nullptr);
         if (text != nullptr) std::strncpy(result.message, text, sizeof result.message - 1);

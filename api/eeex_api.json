@@ -9144,7 +9144,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_FreeScript",
@@ -9367,7 +9367,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_GetIDSEntry",
@@ -9380,7 +9380,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_GetIDSLine",
@@ -9393,7 +9393,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_GetIDSStart",
@@ -9406,7 +9406,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_GetItemAbility",
@@ -9518,7 +9518,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_ItemCategoryIDSToSymbol",
@@ -9611,7 +9611,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_IterateUnpackedIDSEntries",
@@ -9624,7 +9624,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_KitIDSToSymbol",
@@ -9673,7 +9673,7 @@
    "visibility": "public",
    "source": "lua",
    "alias_of": null,
-   "status": "unimplemented"
+   "status": "implemented"
   },
   {
    "name": "EEex_Resource_LoadScript",

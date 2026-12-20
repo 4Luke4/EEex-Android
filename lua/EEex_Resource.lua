@@ -25,6 +25,13 @@
 --     (`array:getAtPoint(...)` and so on): they are the instance names assigned at the end of each
 --     function, and the iterators call THESE, so a mod that replaces a method is honoured.
 --
+-- THE IDS PART (docs/adr/0024-resource-ids.md, at the end of this file)
+--   An .IDS file maps numbers to symbols ("0x4010 ... SPIN101"). The engine keeps one `CAIId` per
+--   line (`m_id`, `m_line` = the text after the number, `m_start` = that text up to its first '(')
+--   in a list (`m_idList`) and, when the file was loaded with `cacheAsArray` and no id is negative,
+--   also in an array indexed by id (`m_pIdArray`, `m_nArray` entries). Looking an id up uses the
+--   array when it exists and walks the list otherwise.
+--
 -- DIFFERENCES FROM UPSTREAM (deliberate, named in the ADR)
 --   * `array:Load(resref)` also accepts a Lua string (decision 3), so Load2DA needs no scratch
 --     structure; a script that passes a CResRef userdata works as before.
@@ -45,6 +52,8 @@ end
 
 ---@alias EEex_Resource_ColumnFunc fun(rowIndex: integer, value: string): boolean?
 ---@alias EEex_Resource_RowFunc fun(columnIndex: integer, value: string): boolean?
+---@alias EEex_Resource_IDSEntryFunc fun(entry: CAIId): boolean?
+---@alias EEex_Resource_IDSUnpackedFunc fun(id: integer, line: string, start: string): boolean?
 
 --- Releases the memory of a 2DA table at once. Only for a table the script wants to get rid of
 --- before the garbage collector would: a table from `EEex_Resource_Load2DA` is released by the
@@ -372,3 +381,140 @@ end
 EEex_Resource_Get2DARowColumnsByLabelItr = EEex_Resource_Get2DARowColumnsByLabelIterator
 bindMethod("getRowColumnsByLabelIterator", EEex_Resource_Get2DARowColumnsByLabelItr)
 bindMethod("getRowColumnsByLabelItr", EEex_Resource_Get2DARowColumnsByLabelItr)
+
+-- ---------------------------------------------------------------------------------------------
+-- IDS files (ADR-0024)
+-- ---------------------------------------------------------------------------------------------
+
+-- Gives the table type `CAIIdList` an instance method, and keeps the type usable when it is
+-- missing (see `bindMethod` above for why a missing type must not stop the chunk).
+local function bindIdsMethod(name, func)
+	if CAIIdList ~= nil then
+		CAIIdList[name] = func
+	end
+end
+
+-- The names upstream scripts use for the overloads of the engine's constructor and loader. The
+-- natives are registered under the long names; the short ones are what `EEex_Resource_LoadIDS`
+-- (and mods that build a list themselves) call.
+if CAIIdList ~= nil then
+	CAIIdList.Construct1 = CAIIdList.Construct_Overload_Default
+	CAIIdList.LoadList2 = CAIIdList.LoadList_Overload_Resref
+end
+
+--- Releases an .IDS list at once. A list from `EEex_Resource_LoadIDS` is released by the garbage
+--- collector, so this must not be called on it; it exists for a list the script built itself.
+---@param ids CAIIdList The list to release; it must not be used afterwards.
+function EEex_Resource_FreeIDS(ids)
+	EEex_SetUDGCFunc(ids, nil)
+	ids:Destruct()
+	EEex_FreeUD(ids)
+end
+bindIdsMethod("free", EEex_Resource_FreeIDS)
+
+--- Returns how many slots the array indexed by id has (the highest id plus one, and at least 1: the
+--- engine starts counting at 0, so an existing file with no entry loaded with `cacheAsArray` has 1).
+--- Only meaningful for a list that has the array (`cacheAsArray` and no negative id); any other list
+--- has 0 (the block is cleared before loading, ADR-0024 decision 5).
+---@param ids CAIIdList The list to read.
+---@return integer count The number of slots of the array.
+function EEex_Resource_GetIDSCount(ids)
+	return ids.m_nArray
+end
+bindIdsMethod("getCount", EEex_Resource_GetIDSCount)
+
+--- Returns the `CAIId` entry that has the given id, or nil when the file has no such id. With the
+--- array the answer is one read; without it the entries are walked in file order (so the first
+--- of several lines with the same id wins).
+---@param ids CAIIdList The list to search.
+---@param id integer The number to look up.
+---@return CAIId? entry The entry, or nil.
+function EEex_Resource_GetIDSEntry(ids, id)
+	local byId = ids.m_pIdArray
+	if byId then
+		-- The slots of the array are 0 .. m_nArray - 1. A negative id has no slot (and the engine
+		-- builds no array for a file that has negative ids): answer nil instead of reading before
+		-- the array (ADR-0024 decision 4).
+		if id >= 0 and id < ids.m_nArray then
+			return byId:get(id)
+		end
+		return nil
+	end
+	local found = nil
+	ids:iterateEntries(function(entry)
+		if entry.m_id == id then
+			found = entry
+			return true
+		end
+	end)
+	return found
+end
+bindIdsMethod("getEntry", EEex_Resource_GetIDSEntry)
+
+--- Returns the symbol text of an id (everything after the number on its line), or nil.
+---@param ids CAIIdList The list to search.
+---@param id integer The number to look up.
+---@return string? line The text, or nil when the id is not in the file.
+function EEex_Resource_GetIDSLine(ids, id)
+	local entry = ids:getEntry(id)
+	if entry then
+		return entry.m_line.m_pchData:get()
+	end
+	return nil
+end
+bindIdsMethod("getLine", EEex_Resource_GetIDSLine)
+
+--- Returns the symbol text of an id up to (not including) its first `(`, or nil.
+---@param ids CAIIdList The list to search.
+---@param id integer The number to look up.
+---@return string? start The text, or nil when the id is not in the file.
+function EEex_Resource_GetIDSStart(ids, id)
+	local entry = ids:getEntry(id)
+	if entry then
+		return entry.m_start.m_pchData:get()
+	end
+	return nil
+end
+bindIdsMethod("getStart", EEex_Resource_GetIDSStart)
+
+--- Returns true when the file has an entry for `id`.
+---@param ids CAIIdList The list to search.
+---@param id integer The number to look up.
+---@return boolean found Whether the id is present.
+function EEex_Resource_IDSHasID(ids, id)
+	return ids:getEntry(id) ~= nil
+end
+bindIdsMethod("hasID", EEex_Resource_IDSHasID)
+
+--- Calls `func(entry)` for every entry in file order; a true result from `func` ends the walk.
+---@param ids CAIIdList The list to walk.
+---@param func EEex_Resource_IDSEntryFunc Called with each `CAIId`.
+function EEex_Resource_IterateIDSEntries(ids, func)
+	EEex_Utility_IterateCPtrList(ids.m_idList, func)
+end
+bindIdsMethod("iterateEntries", EEex_Resource_IterateIDSEntries)
+
+--- Like `EEex_Resource_IterateIDSEntries`, but `func` receives the entry's members as
+--- `(id, line, start)` (the two texts as Lua strings); a true result ends the walk.
+---@param ids CAIIdList The list to walk.
+---@param func EEex_Resource_IDSUnpackedFunc Called with each entry's members.
+function EEex_Resource_IterateUnpackedIDSEntries(ids, func)
+	ids:iterateEntries(function(entry)
+		return func(entry.m_id, entry.m_line.m_pchData:get(), entry.m_start.m_pchData:get())
+	end)
+end
+bindIdsMethod("iterateUnpackedEntries", EEex_Resource_IterateUnpackedIDSEntries)
+
+--- Loads an .IDS file from the game's resources. The list is released by the garbage collector.
+---@param resref string The resource name, without the extension (for example `"KIT"`).
+---@param cacheAsArray boolean? When true the engine also builds an array indexed by id (fast
+--- lookups, memory proportional to the HIGHEST id: a bad idea for a file with huge ids such as
+--- `KIT.IDS`). The engine skips the array when any id is negative.
+---@return CAIIdList ids The list. A name the game does not have gives an empty list.
+function EEex_Resource_LoadIDS(resref, cacheAsArray)
+	local ids = EEex_NewUD("CAIIdList") --[[@as CAIIdList]]
+	ids:Construct1()
+	ids:LoadList2(resref, cacheAsArray or false)
+	EEex_SetUDGCFunc(ids, EEex_Resource_FreeIDS)
+	return ids
+end

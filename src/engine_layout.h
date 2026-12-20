@@ -193,6 +193,52 @@ inline constexpr Field kCStringFields[] = {
     {"m_pchData", 0x00, Kind::Pointer, "CharString", nullptr},
 };
 
+// ---- IDS tables (ADR-0024) --------------------------------------------------------------------
+//
+// `CAIIdList` is 0x70 bytes WITH a vtable, identical in IWD and PST (ADR-0024 facts A1-A4, from the
+// engine's `CAIIdList::CAIIdList()`, `LoadList(int)`, `Find(int)` and `~CAIIdList()`; the
+// consecutive members of `CAIScriptFile` sit 0x70 apart). Layout: +0x00 vtable, +0x08 the resource
+// pointer, +0x10 the resource name (a CResRef), +0x18 a CString, +0x20 the entry list (a CPtrList
+// whose payloads are `CAIId*`), +0x58 the "array was built" flag, +0x60 the array of entries
+// indexed by id and +0x68 its length. Only the three fields upstream's code reads are exposed
+// (ADR-0015).
+//
+// `CAIId` is 0x18 bytes (the size `LoadList(int)` passes to `operator new`): +0x00 the id (a 32-bit
+// integer), +0x08 the text after the id ("line") and +0x10 the part of that text before the first
+// '(' ("start"), both CStrings.
+inline constexpr Field kCAIIdFields[] = {
+    {"m_id", 0x00, Kind::Int32, "Primitive<int>", "Primitive<int>"},
+    {"m_line", 0x08, Kind::Embedded, "CString", nullptr},
+    {"m_start", 0x10, Kind::Embedded, "CString", nullptr},
+};
+inline constexpr Field kCAIIdListFields[] = {
+    {"m_idList", 0x20, Kind::Embedded, "CTypedPtrList<CPtrList,CAIId*>", nullptr},
+    {"m_pIdArray", 0x60, Kind::Pointer, "VariableArray<CAIId*>", nullptr},
+    {"m_nArray", 0x68, Kind::Int32, "Primitive<int>", "Primitive<int>"},
+};
+// The entry list has exactly the CPtrList fields; its nodes carry a `CAIId*` in `data`.
+inline constexpr Field kIdListFields[] = {
+    {"m_pNodeHead", 0x08, Kind::Pointer, "CTypedPtrList<CPtrList,CAIId*>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,CAIId*>::CNode>"},
+    {"m_pNodeTail", 0x10, Kind::Pointer, "CTypedPtrList<CPtrList,CAIId*>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,CAIId*>::CNode>"},
+    {"m_nCount", 0x18, Kind::Int32, "Primitive<int>", "Primitive<int>"},
+    {"m_pNodeFree", 0x20, Kind::Pointer, "CTypedPtrList<CPtrList,CAIId*>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,CAIId*>::CNode>"},
+    {"m_pBlocks", 0x28, Kind::Pointer, "CPlex", "Pointer<CPlex>"},
+    {"m_nBlockSize", 0x30, Kind::Int32, "Primitive<int>", "Primitive<int>"},
+};
+inline constexpr Field kIdNodeFields[] = {
+    {"pNext", 0x00, Kind::Pointer, "CTypedPtrList<CPtrList,CAIId*>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,CAIId*>::CNode>"},
+    {"pPrev", 0x08, Kind::Pointer, "CTypedPtrList<CPtrList,CAIId*>::CNode",
+     "Pointer<CTypedPtrList<CPtrList,CAIId*>::CNode>"},
+    {"data", 0x10, Kind::Pointer, "CAIId", nullptr},
+};
+inline constexpr Field kPointerIdNodeFields[] = {
+    {"reference", 0x00, Kind::Pointer, "CTypedPtrList<CPtrList,CAIId*>::CNode", nullptr},
+};
+
 // `CPlex` (the block list of CPtrList) and `UnmappedUserType` (what upstream calls any pointer
 // whose type has no binding) have no fields here: they are opaque handles that can be passed
 // around and converted with EEex_UDToPtr.
@@ -237,6 +283,15 @@ inline constexpr Type kArm64Types[] = {
     {"CString", 8, kCStringFields, sizeof kCStringFields / sizeof kCStringFields[0]},
     {"CharString", 0, nullptr, 0},
     {"CResRef", 8, nullptr, 0},
+    // ADR-0024: IDS tables. `VariableArray<CAIId*>` is opaque apart from its native `get`.
+    {"CAIIdList", 0x70, kCAIIdListFields, sizeof kCAIIdListFields / sizeof kCAIIdListFields[0]},
+    {"CAIId", 0x18, kCAIIdFields, sizeof kCAIIdFields / sizeof kCAIIdFields[0]},
+    {"CTypedPtrList<CPtrList,CAIId*>", 0, kIdListFields,
+     sizeof kIdListFields / sizeof kIdListFields[0]},
+    {"CTypedPtrList<CPtrList,CAIId*>::CNode", 0x18, kIdNodeFields,
+     sizeof kIdNodeFields / sizeof kIdNodeFields[0]},
+    {"Pointer<CTypedPtrList<CPtrList,CAIId*>::CNode>", 8, kPointerIdNodeFields, 1},
+    {"VariableArray<CAIId*>", 0, nullptr, 0},
 };
 
 /// The types shared by every arm64 build (the CPtrList layouts are identical in IWD and PST); the

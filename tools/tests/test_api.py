@@ -213,6 +213,9 @@ class LuaCatsStyleTests(unittest.TestCase):
     NO_RETURN = {
         "EEex_RunWithStack",
         "EEex_Resource_Free2DA",
+        "EEex_Resource_FreeIDS",
+        "EEex_Resource_IterateIDSEntries",
+        "EEex_Resource_IterateUnpackedIDSEntries",
         "EEex_Resource_Iterate2DAColumnIndex",
         "EEex_Resource_Iterate2DAColumnLabel",
         "EEex_Resource_Iterate2DARowIndex",
