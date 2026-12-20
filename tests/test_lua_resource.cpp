@@ -570,6 +570,11 @@ void test_set_udgc_func(const eeex::userdata::TypeSet& types) {
     lua_setglobal(f.L, "obj");
     CHECK(contains(run(f.L, "EEex_SetUDGCFunc(obj, 5)"),
                    "bad argument #2 to 'EEex_SetUDGCFunc' (function or nil expected, got number)"));
+    // A full userdata that is not an engine object (no registered metatable) is refused.
+    lua_newuserdata(f.L, sizeof(void*));
+    lua_setglobal(f.L, "plain");
+    CHECK(contains(run(f.L, "EEex_SetUDGCFunc(plain, nil)"),
+                   "bad argument #1 to 'EEex_SetUDGCFunc' (an engine object expected)"));
     CHECK(contains(run(f.L, "EEex_SetUDGCFunc()"),
                    "bad argument #1 to 'EEex_SetUDGCFunc' (userdata expected, got no value)"));
 }

@@ -146,11 +146,13 @@ int cast_ud(lua_State* L);
 /// (ADR-0016 decision 3). The box keeps the dangling address, as upstream.
 int free_ud(lua_State* L);
 
-/// EEex_SetUDGCFunc(userdata, func): attaches `func` to this object (the box), to be called with
-/// the box when the box is garbage-collected; a later call replaces it and nil clears it (the call
-/// then does nothing). A non-userdata or a `func` that is neither a function nor nil raises a Lua
-/// error. A failing `func` never propagates: its message goes to `EEex_Print` (ADR-0023
-/// decision 2).
+/// EEex_SetUDGCFunc(userdata, func): attaches `func` to the OBJECT the userdata refers to (not to
+/// one box): `func` is called, with the last box, when the LAST box of that object is garbage
+/// collected, however many boxes a script made. Boxes made after this call are counted; boxes made
+/// before it are not (ADR-0023 decision 2). A later call replaces `func` and nil clears it (the
+/// boxes are still counted, so nothing runs, and nothing breaks, when they die). A non-userdata, a
+/// userdata that is not an engine object, or a `func` that is neither a function nor nil raises a
+/// Lua error. A failing `func` never propagates: its message goes to `EEex_Print`.
 int set_udgc_func(lua_State* L);
 
 /// EEex_LightUDToPtr(lightUserdata): the address of a light userdata as an EEex pointer number;
